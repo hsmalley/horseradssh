@@ -95,133 +95,91 @@ def _dsa_key(*args, **kwargs):
     return _DSSKey(*args, **kwargs)
 
 
+# Key types _importKey tries, in order. DSA goes through _dsa_key because
+# Paramiko 4+ removed the DSSKey class.
+_KEY_TYPES = (
+    ("RSA", paramiko.RSAKey),
+    ("ECDSA", paramiko.ECDSAKey),
+    ("Ed25519", paramiko.Ed25519Key),
+    ("DSA", _dsa_key),
+)
+
+
 def _importKey(filename, allow_prompt=True, logger=None):
     """
-    Import a RSA or DSA key from file contents
-    If the key file requires a passphrase, ask for it only if allow_prompt is
-    True. Otherwise, reraise the paramiko.PasswordRequiredException. If the
-    key fails to load as a RSA key, try loading as DSA key. If it fails both,
-    then raises a ValueError with the reported errors from both RSA and DSA
-    attempts.
+    Import an SSH private key, trying RSA, ECDSA, Ed25519, and DSA in order.
+
+    Returns a paramiko.PKey on success. On failure returns an exception
+    instance rather than raising, because the caller stores the return value
+    in the deferred_keys table in place of a key: a locked key with
+    allow_prompt=False, three failed passphrase attempts, and an unreadable
+    or unrecognized file all return RuntimeError (the last one carrying what
+    each key type reported).
     """
-    # Try RSA first
-    try:
-        key = paramiko.RSAKey(filename=filename)
-        if logger:
-            logger.debug("Loaded unprotected RSA key from %s", filename)
-        return key
-    except paramiko.PasswordRequiredException:
-        # Need passphrase for RSA key
-        if not allow_prompt:
-            return RuntimeError("RSA Key is Passphrase-Protected")
-        retries = 3
-        while retries:
+
+    def try_types(passphrase, failures):
+        """Return a key loaded with `passphrase`, or None if no type matched.
+
+        PasswordRequiredException propagates: it means the file is encrypted,
+        which only the passphrase-less first pass can detect. Failures for
+        individual key types land in `failures`.
+        """
+        for label, key_class in _KEY_TYPES:
             try:
-                passphrase = user_password(f"Enter passphrase for RSA key [{filename}]: ")
-                key = paramiko.RSAKey(filename=filename, password=passphrase)
-                if logger:
-                    logger.debug("Loaded passphrase protected RSA key from %s", filename)
-                return key
+                return key_class(filename=filename, password=passphrase)
+            except paramiko.PasswordRequiredException:
+                raise
             except paramiko.SSHException as e:
-                print(repr(e))
-                retries -= 1
-        return Exception(f"3 failed passphrase attempts for {filename}")
-    except paramiko.SSHException as e:
-        rsa_exception = e
-    if logger:
-        logger.debug("Failed to load %s as RSA key\n\t%s", filename, repr(rsa_exception))
+                failures.append(f"{label} failure: {e!r}")
+                if logger:
+                    logger.debug("Failed to load %s as %s key\n\t%s", filename, label, repr(e))
+        return None
 
-    # Format error - could be ECDSA key instead...
+    failures = []
     try:
-        key = paramiko.ECDSAKey(filename=filename)
-        if logger:
-            logger.debug("Loaded unprotected ECDSA key from %s", filename)
-        return key
+        key = try_types(None, failures)
     except paramiko.PasswordRequiredException:
-        # Need passphrase for ECDSA key
+        # The file is encrypted, and which type it is stays unknown until it
+        # decrypts - prompting only RSAKey (as this used to) can never open an
+        # encrypted ed25519 or ecdsa key, because the right passphrase then
+        # fails the RSA type check. So try every type per passphrase guess.
         if not allow_prompt:
-            return RuntimeError("ECDSA Key is Passphrase-Protected")
-        retries = 3
-        while retries:
+            return RuntimeError(f"private key is passphrase-protected: {filename}")
+        for _attempt in range(3):
+            passphrase = user_password(f"Enter passphrase for private key [{filename}]: ")
+            round_failures = []
             try:
-                passphrase = user_password(f"Enter passphrase for ECDSA key [{filename}]: ")
-                key = paramiko.ECDSAKey(filename=filename, password=passphrase)
+                key = try_types(passphrase, round_failures)
+            except paramiko.PasswordRequiredException:
+                key = None
+            if key is not None:
                 if logger:
-                    logger.debug("Loaded passphrase protected ECDSA key from %s", filename)
+                    logger.debug(
+                        "Loaded passphrase-protected %s key from %s", key.get_name(), filename
+                    )
                 return key
-            except paramiko.SSHException as e:
-                print(repr(e))
-                retries -= 1
-        return Exception(f"3 failed passphrase attempts for {filename}")
-    except paramiko.SSHException as e:
-        ecdsa_exception = e
+            if logger:
+                logger.debug(
+                    "Passphrase attempt failed for %s: %s",
+                    filename,
+                    " | ".join(round_failures),
+                )
+            print(
+                f"Passphrase did not open {filename}: "
+                f"{round_failures[0] if round_failures else 'no detail'}"
+            )
+        return RuntimeError(f"3 failed passphrase attempts for {filename}")
 
-    if logger:
-        logger.debug("Failed to load %s as ECDSA key\n\t%s", filename, repr(ecdsa_exception))
-
-    # Format error - could be ed25519 key instead...
-    try:
-        key = paramiko.Ed25519Key(filename=filename)
+    if key is not None:
         if logger:
-            logger.debug("Loaded unprotected Ed25519 key from %s", filename)
+            logger.debug("Loaded %s key from %s", key.get_name(), filename)
         return key
-    except paramiko.PasswordRequiredException:
-        # Need passphrase for Ed25519 key
-        if not allow_prompt:
-            return RuntimeError("Ed25519 Key is Passphrase-Protected")
-        retries = 3
-        while retries:
-            try:
-                passphrase = user_password(f"Enter passphrase for Ed25519 key [{filename}]: ")
-                key = paramiko.Ed25519Key(filename=filename, password=passphrase)
-                if logger:
-                    logger.debug("Loaded passphrase protected Ed25519 key from %s", filename)
-                return key
-            except paramiko.SSHException as e:
-                print(repr(e))
-                retries -= 1
-        return Exception(f"3 failed passphrase attempts for {filename}")
-    except paramiko.SSHException as e:
-        ecdsa_exception = e
-
+    summary = " | ".join(failures)
     if logger:
-        logger.debug("Failed to load %s as Ed25519 key\n\t%s", filename, repr(ecdsa_exception))
-
-    # Format error - could be DSA key instead...
-    try:
-        key = _dsa_key(filename=filename)
-        if logger:
-            logger.debug("Loaded unprotected DSA key from %s", filename)
-        return key
-    except paramiko.PasswordRequiredException:
-        # Need passphrase for DSA key
-        if not allow_prompt:
-            return RuntimeError("DSA Key is Passphrase-Protected")
-        retries = 3
-        while retries:
-            try:
-                passphrase = user_password(f"Enter passphrase for DSA key [{filename}]: ")
-                key = _dsa_key(filename=filename, password=passphrase)
-                if logger:
-                    logger.debug("Loaded passphrase protected DSA key from %s", filename)
-                return key
-            except paramiko.SSHException as e:
-                print(repr(e))
-                retries -= 1
-        return Exception(f"3 failed passphrase attempts for {filename}")
-    except paramiko.SSHException as e:
-        dsa_exception = e
-
-    if logger:
-        logger.debug("Failed to load %s as DSA key\n\t%s", filename, repr(dsa_exception))
-    # Give up on using this key
-    if logger:
-        logger.error(
-            f"Unable to load key from [{filename}] | RSA failure: {rsa_exception!r} | ECDSA failure: {ecdsa_exception!r} | DSA failure: {dsa_exception!r}"
-        )
+        logger.error("Unable to load key from [%s] | %s", filename, summary)
     # Return, rather than raise the exception - Caller just needs something to
     # fill the deferred_keys entry with that's not a paramiko.PKey and not None.
-    return RuntimeError(f"Unrecognized key: {filename}")
+    return RuntimeError(f"Unrecognized key: {filename} ({summary})")
 
 
 UNUSED_PARAMETER = object()
