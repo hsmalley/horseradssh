@@ -55,8 +55,8 @@ Host key verification is OpenSSH-compatible: `~/.ssh/known_hosts` is consulted w
 
 ## Session lifecycle
 
-1. Shell starts, loads config, reads `~/.ssh/config`, loads plugins.
-2. Cluster is created and `update_connections()` runs — connections, authentication, host key verification.
+1. Shell starts: loads settings (defaults, system file, user file, command line), then loads plugins.
+2. `Cluster` is created: it reads `~/.ssh/config`, submits one connection job per host, and drains `update_connections()` — connection, authentication, host key verification.
 3. The interactive loop reads commands, forks per-host dispatches.
 4. Output flows to the console in real time (or per-host when ordered).
 5. On exit, `close_connections()` disconnects, and the session logs are written.

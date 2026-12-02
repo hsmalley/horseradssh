@@ -34,7 +34,7 @@ Shows which plugins failed and why. Most failures are missing Python dependencie
 
 ## `*tty` hangs
 
-If the connection is a Cisco/Force10 switch or a known exec_command-incompatible server, the `force_tty` setting is already on by default. `*vars` reports the shell's runtime variables; for a config setting such as `force_tty`, check your settings file (`~/.radssh_config`) or run `python -m radssh.config` for the template.
+If the connection is a Cisco/Force10 switch or a known exec_command-incompatible server, the `force_tty` setting is already on by default. `*vars` reports the session's `%var%` values; for a config setting such as `force_tty`, check your settings file (`~/.radssh_config`) or run `python -m radssh.config` for the template.
 
 If a session does not come back promptly, check `plugin.star_tty.prompt_delay` (default `5`) and `force_tty.signoff` — a `term length 20` signoff may be too long for slower hardware.
 

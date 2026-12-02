@@ -27,7 +27,7 @@ Uncomment the lines you want to change, and set values. Some useful defaults:
 
 - `output_mode=ordered` — preserve host ordering when output arrives
 - `socket.timeout=60` — longer connection/read timeout
-- `max_threads=120` — thread pool size for output dispatch
+- `max_threads=120` — thread pool size for connections and command dispatch
 - `logdir=session_%Y%m%d_%H%M%S` — session logging directory (expands datetime elements)
 - `show_altered_commands=on` — print when a plugin modifies your command
 - `plugin.star_tty.prompt_delay=10` — slower `*tty` prompt delay
@@ -50,10 +50,10 @@ Set `user.settings=` to a blank value in `/etc/radssh_config`. RadSSH then ignor
 
 ## Validate
 
-After editing, verify the loaded config:
+`python -m radssh.config` prints the built-in default template — useful when creating a settings file, but it does not show what a session actually loaded. To see the merged result of all four layers, start a session with a raised loglevel:
 
 ```bash
-python -m radssh.config
+python -m radssh.shell --loglevel=INFO huey dewey louie
 ```
 
-That prints the default template. Run a session with `--show_altered_commands=on` (or check the log) to confirm your settings are being honored.
+The settings block the shell prints at startup is the effective configuration. Add `--show_altered_commands=on` to also see each command a plugin modifies.

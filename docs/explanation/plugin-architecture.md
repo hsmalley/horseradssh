@@ -12,8 +12,8 @@ Everything else — alias support, targeted grep, TTY mode, port forwarding, cus
 
 At startup, the shell:
 
-1. Imports every `.py` file in the system plugin directory (`radssh/plugins/`).
-2. Imports every `.py` file in any directory listed in the `plugins` setting.
+1. Imports every `.py` file from each directory listed in the `plugins` setting, in order, then from the bundled `radssh/plugins/` and `radssh/extra_plugins/` directories.
+2. Skips a module whose bare filename was already loaded, or whose name appears in `disable_plugins`. First directory wins, so a user plugin file overrides a bundled plugin with the same name.
 3. Logs any import failure as an error (`logger.error`); the plugin is skipped.
 4. Applies plugin settings from the merged config (`plugin.<name>.<key>`) before calling `init()`.
 5. Invokes each plugin's `init(**kwargs)` function (if defined).

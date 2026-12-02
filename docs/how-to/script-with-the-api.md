@@ -28,12 +28,11 @@ The `Cluster` object is the main entry point. It owns:
 
 ## Lifecycle
 
-1. Create the cluster (`Cluster([(label, hostname_or_socket), ...])`).
-2. `cluster.update_connections()` establishes connections, authenticates, and reports failures.
-3. `cluster.run_command(cmd)` issues a command in parallel and returns a dict `{host: JobSummary}`.
-4. `cluster.status()` or `cluster.connection_summary()` reports cluster state.
-5. `cluster.log_result(logdir)` writes session logs to disk.
-6. `cluster.close_connections()` cleans up. Call this when you are done.
+1. Create the cluster (`Cluster([(label, hostname_or_socket), ...])`). Construction blocks until every connection attempt has been made: the constructor submits the hosts and drains `update_connections()`, so `cluster.status()` is meaningful as soon as `Cluster(...)` returns.
+2. `cluster.run_command(cmd)` issues a command in parallel and returns a dict `{host: JobSummary}`.
+3. `cluster.status()` or `cluster.connection_summary()` reports cluster state.
+4. `cluster.log_result(logdir)` writes session logs to disk.
+5. `cluster.close_connections()` cleans up. Call this when you are done.
 
 ## Optional components
 

@@ -30,7 +30,7 @@ This release contains documentation changes only. No code changed.
 
 - Windows platform is now supported as of 1.1.2
 
-- Plugins can now supply custom console formatters. Set config option to `<plugin>.<formatter>` to enable it within radssh.shell. See formatter.py for examples. (Thanks to Mark Kelly for inspiration) [ Added in 1.1.2 ]
+- Plugins can now supply custom console formatters. Set config option to `<plugin>.<formatter>` to enable it within radssh.shell. See `radssh/plugins/formatters.py` for examples. (Thanks to Mark Kelly for inspiration) [ Added in 1.1.2 ]
 
 - New plugin: **\*cd** to mimic a persistent change of current working directory [ Added in 1.1.2 ]
 
@@ -52,14 +52,13 @@ This release contains documentation changes only. No code changed.
 
 - Added support for ECDSA key files for user authentication.
 
-- Now supports Paramiko version 2.0, and cryptography.io. Installations using Paramiko 1.X can continue to be used along with the unmaintained PyCrypto module.
+- Now supports Paramiko version 2.0, and cryptography.io. Installations using Paramiko 1.X can continue to be used along with the unmaintained PyCrypto module. [Historical: the HorseradSSH fork requires Paramiko 4 or 5 — see Known limitations]
 
 - Improved support for specifying explicit port and username with URI style formatting (user@host:port).
 
 ## Issues fixed
 
 - #49 Runtime information no longer calls `platform.linux_distribution()` which was removed from the standard library. Now it will use `distro.linux_distribution()`, if available, or just `platform.platform()` if distro module is not available.
-- #48 -
 - #45 Ctrl-C in the time window between input parsing and command invocation is handled gracefully (1.3.0)
 - #47 Fix TypeError under Python3 in regular expression filtering (1.3.0) [Eduardo Orochena]
 - A missing _plugins_ directory is no longer a fatal runtime error.
@@ -115,11 +114,11 @@ This release contains documentation changes only. No code changed.
 
 ## Known issues
 
-- Paramiko ProxyCommand may not function correctly under Python3 (<https://github.com/paramiko/paramiko/issues/673>)
+- ~~Paramiko ProxyCommand may not function correctly under Python 3 (<https://github.com/paramiko/paramiko/issues/673>)~~ Fixed in Paramiko 1.16 (the issue closed in July 2016). The test suite does not exercise ProxyCommand, so regressions there would reach you first.
 - ~~Ability to mix & match hostnames and IP addresses leads to many sorting issues under Python3 (#21)~~ [ Fixed in 1.1.1 ]
 
 ## Additional notes
 
-- **PyCrypto** identified as an unmaintained module. **Paramiko** 2.0 has transitioned to using **cryptography**. RadSSH usage will prefer to use **cryptography**, but will continue to work with **PyCrypto** and **Paramiko** 1.X. Installations should upgrade to **cryptography** (and **Paramiko** 2.0) from **PyCrypto**. When RadSSH is unable to load the preferred **cryptography** module and reverts to using **PyCrypto**, a warning will be issued encouraging users to install **cryptography**.
+- **PyCrypto** is not supported. The fork requires **cryptography** (installed as a Paramiko dependency) together with Paramiko 4 or 5; the PyCrypto fallback and its migrate-away warning were removed with the fork. Upstream RadSSH 1.x worked with PyCrypto and Paramiko 1.X.
 - **Paramiko** library does not include support for OpenSSH configuration _Match_ blocks, so currently these are not supported for RadSSH configuration options as well.
-- Python 2.6 and Python 3.2 will continue to be supported by RadSSH 1.1.0, even though these Python versions are no longer being actively maintained. Future releases of RadSSH may not continue focus or effort on compatibility with these python versions.
+- Upstream RadSSH 1.1.0 supported Python 2.6 and 3.2, both long end-of-life. That support ended with 1.3.0, which dropped Python 2 entirely (see Features above).

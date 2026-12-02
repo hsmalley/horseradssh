@@ -2,7 +2,7 @@
 
 Reference for the RadSSH runbook file format: a declarative YAML step list (decision D9). A runbook describes a multi-step remediation procedure that RadSSH executes independently on each target host, with per-step status and resume.
 
-Status: proposed schema, version `1`. Not yet implemented; the executor ships with [03-features-remediation-and-agents.md](../03-features-remediation-and-agents.md).
+Status: proposed schema, version `1`. Not yet implemented; the executor ships with [03-features-remediation-and-agents.md](03-features-remediation-and-agents.md).
 
 ## File
 
@@ -99,7 +99,7 @@ Resume is what separates a runbook from a script fan-out: re-running skips steps
 
 ## Design basis
 
-- Every step is a shell command, so a runbook executes on hosts without Python — the degraded-host requirement from [02-transport-evaluation.md](../02-transport-evaluation.md) criterion 1.
+- Every step is a shell command, so a runbook executes on hosts without Python — the degraded-host requirement from [02-transport-evaluation.md](02-transport-evaluation.md) criterion 1.
 - Per-step records are plain data, so a future MCP front end (D8) reads the same results as the shell.
 - The format is intentionally not Turing complete: no loops, no expressions, no code execution beyond the `run` command lines.
 
