@@ -1,26 +1,20 @@
-radssh.egg-info
-docs/build
+# Python
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.log
+
+# Packaging and build output
 build/
 dist/
-radssh.egg-info/
-__pycache__/
-.ruff_cache/
-*.py[cod]
-*.log
 *.egg-info/
 
-# Python virtual environments
+# Virtual environments
 .venv/
 venv/
 env/
 
 # RadSSH shell session logs (default logdir=session_%Y%m%d_%H%M%S)
 session_*/
-
-
-# Build artifacts
-dist/
-
-# HorseradSSH packaging artifacts (distribution name differs from the import package)
-horseradssh.egg-info/
-horseradssh.egg-info

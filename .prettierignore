@@ -1,6 +1,4 @@
 build/
 dist/
 *.egg-info/
-docs/build/
-docs/source/_static/
 node_modules/
