@@ -26,6 +26,8 @@ Linux, macOS, and other Unix hosts, plus Linux-based appliances and Cisco IOS sw
 
 No direct expansion. Use bash expansion: `webfarm_{001..025}`, or pass a file with `cat hosts.txt`. Custom plugins can also translate names into hosts.
 
+Connect arguments also accept a single IP address, a CIDR network, or a fourth-octet glob (`10.0.0.5`, `10.0.0.0/24`, `192.168.65.100-120`). Keep networks small: a CIDR expands to every address in the range and RadSSH attempts a connection to each one, so `10.0.0.0/8` means over 16 million connection attempts.
+
 ### Does RadSSH work with Cisco or force10 switches?
 
 Yes. Switches needing a tty are detected by the `force_tty` setting (default: `Cisco,force10networks`). For other switches, add the SSH server version string to `force_tty`.
