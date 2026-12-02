@@ -77,5 +77,5 @@ class KeepAlive:
             return True
         self.pending_count += 1
         if self.pending_count > self.threshold:
-            raise ServerNotResponding(self.transport.getName())
+            raise ServerNotResponding(self.transport.name)
         return False

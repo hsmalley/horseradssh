@@ -426,7 +426,7 @@ class AuthManager:
                         if not password:
                             password = PlainText(
                                 user_password(
-                                    f"Please enter a password for ({auth_user}@{T.getName()}) :"
+                                    f"Please enter a password for ({auth_user}@{T.name}) :"
                                 )
                             )
                             retries -= 1

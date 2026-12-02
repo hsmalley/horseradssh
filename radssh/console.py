@@ -74,9 +74,9 @@ class RadSSHConsole:
             self.q = queue.Queue(300)
         self.formatter = formatter
         self.quietmode = False
-        self.background_thread = threading.Thread(target=self.console_thread, args=())
-        self.background_thread.setDaemon(True)
-        self.background_thread.setName("Console Output")
+        self.background_thread = threading.Thread(
+            target=self.console_thread, args=(), daemon=True, name="Console Output"
+        )
         self.background_thread.start()
 
         def limit_deque():

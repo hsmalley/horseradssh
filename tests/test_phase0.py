@@ -63,7 +63,8 @@ def test_load_plugin_rejects_non_python_file(tmp_path):
 
 
 def test_discover_plugin_translates_failure_to_empty_triple(tmp_path):
-    assert discover_plugin(str(tmp_path / "no_such_plugin.py")) == (None, None, {})
+    with pytest.warns(RuntimeWarning, match="Could not load plugin"):
+        assert discover_plugin(str(tmp_path / "no_such_plugin.py")) == (None, None, {})
 
 
 # --- 0.2: paramiko.__version_info__ removed in Paramiko 4 --------------------

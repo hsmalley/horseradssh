@@ -230,8 +230,9 @@ def forwarding(channel, origin, server):
     # different thread. Otherwise we deadlock :(
     try:
         s = socket.create_connection(forwarding_dest)
-        bk = threading.Thread(target=flow, args=(s, channel))
-        bk.setName(f"RemoteTunnel_{channel.get_name()}")
+        bk = threading.Thread(
+            target=flow, args=(s, channel), name=f"RemoteTunnel_{channel.get_name()}"
+        )
         bk.start()
     except Exception as e:
         print("Remote forward failed:", repr(e))

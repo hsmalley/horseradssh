@@ -222,7 +222,7 @@ def connection_worker(host, conn, auth, sshconfig=None):
             s = socket.create_connection((hostname, int(port)), timeout=timeout)
         run_local_command(conn, hostname, port, auth.default_user, sshconfig)
         t = paramiko.Transport(s)
-        t.setName(host)
+        t.name = host
 
         limit_transport_algorithms(
             sshconfig, t, "ciphers", "_preferred_ciphers", "Ciphers", "cipher"
@@ -240,7 +240,7 @@ def connection_worker(host, conn, auth, sshconfig=None):
         # Socket (or sock-like) which is a probably a tunneled connection
         t = paramiko.Transport(conn)
         port = t.getpeername()[1]
-        t.setName(host)
+        t.name = host
         hostname = host
     t.set_log_channel(f"radssh.paramiko.transport.{host}")
     # Assign the ssh_config LogLevel to the paramiko.transport logger
@@ -340,7 +340,7 @@ def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8"):
                 break
         else:
             s = t.open_session()
-            s.set_name(t.getName())
+            s.set_name(t.name)
             xcmd = cmd
             s.exec_command(xcmd)  # nosec B601
         stdout_eof = stderr_eof = False
@@ -396,7 +396,7 @@ def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8"):
             if quota.lines_exceeded(stdout.line_count):
                 process_completion = f"*** Line Limit ({int(quota.line_limit):d}) Reached ***"
                 break
-            if user_abort.isSet():
+            if user_abort.is_set():
                 process_completion = "*** <Ctrl-C> Abort ***"
                 break
             # Make a guess if the command completed, since persistent sessions
