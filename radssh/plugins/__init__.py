@@ -167,15 +167,20 @@ def load_plugin(src):
     # spec_from_file_location matches imp.find_module's load-by-path behavior;
     # registering in sys.modules before exec mirrors what imp.load_module did.
     path = os.path.join(plugin_dir, src)
-    spec = importlib.util.spec_from_file_location(module, path)
+    # Register under a package-unique key: a bare plugin name (queue.py,
+    # logging.py) would otherwise replace the real module in sys.modules for
+    # the whole process. spec.name drives module.__name__ and __package__, so
+    # setting it here covers both the import and the registration.
+    module_key = f"radssh._plugins.{module}"
+    spec = importlib.util.spec_from_file_location(module_key, path)
     if spec is None or spec.loader is None:
         raise ImportError(f"Unable to create import spec for plugin [{path}]")
     plugin = importlib.util.module_from_spec(spec)
-    sys.modules[module] = plugin
+    sys.modules[module_key] = plugin
     try:
         spec.loader.exec_module(plugin)
     except BaseException:
-        sys.modules.pop(module, None)
+        sys.modules.pop(module_key, None)
         raise
     # Patch in StarCommand class wrapper for plain *command functions
     if hasattr(plugin, "star_commands"):
@@ -196,8 +201,11 @@ def discover_plugin(src):
     try:
         plugin = load_plugin(src)
     except Exception as e:
+        # The error detail belongs in the message: warn(message, category)
+        # ignores `category` when message is already a Warning instance, so a
+        # second argument would silently drop it
         warnings.warn(
-            RuntimeWarning(f"Could not load plugin [{os.path.basename(src)}]", repr(e)),
+            RuntimeWarning(f"Could not load plugin [{os.path.basename(src)}]: {e!r}"),
             stacklevel=2,
         )
         return (None, None, {})

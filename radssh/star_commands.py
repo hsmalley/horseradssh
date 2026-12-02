@@ -310,7 +310,7 @@ def star_quota(cluster, logdir, cmdline, *args):
     if cluster.quota.line_limit:
         print(f"	Output Line Limit: {int(cluster.quota.line_limit):d} lines")
     else:
-        print("\tOutput Byte Limit: Unlimited")
+        print("\tOutput Line Limit: Unlimited")
 
 
 def star_vars(cluster, logdir, cmdline, *args):

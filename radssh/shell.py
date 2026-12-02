@@ -32,6 +32,8 @@ import sys
 import time
 from typing import Any
 
+import paramiko
+
 from . import config, ssh
 from .console import RadSSHConsole, monochrome
 
@@ -238,30 +240,40 @@ class radssh_tab_handler:
         if state == 0:
             del self.completion_choices[:]
             for t in self.cluster.connections.values():
-                if t.is_authenticated():
+                # Failed connections are stored as Exception objects, so ask
+                # for the transport explicitly instead of calling a method
+                # that is not there
+                if isinstance(t, paramiko.Transport) and t.is_authenticated():
                     break
             else:
+                # Leave the choice list empty: readline ends the completion
+                # round on IndexError/None instead of a completer traceback
                 print("No authenticated connections")
-                raise RuntimeError("Tab Completion unavailable")
+                return None
             s = t.open_sftp_client()
-            parent = os.path.dirname(lead_in)
-            partial = os.path.basename(lead_in)
-            if not parent:
-                parent = "./"
-            for x in s.listdir(parent):
-                if x.startswith(partial):
-                    full_path = os.path.join(parent, x)
-                    try:
-                        # See if target is a directory, and append '/' if it is
-                        s.chdir(full_path)
-                        x += "/"
-                        full_path += "/"
-                    except Exception:
-                        pass
-                    if self.using_libedit:
-                        self.completion_choices.append(full_path)
-                    else:
-                        self.completion_choices.append(x)
+            try:
+                parent = os.path.dirname(lead_in)
+                partial = os.path.basename(lead_in)
+                if not parent:
+                    parent = "./"
+                for x in s.listdir(parent):
+                    if x.startswith(partial):
+                        full_path = os.path.join(parent, x)
+                        try:
+                            # See if target is a directory, and append '/' if it is
+                            s.chdir(full_path)
+                            x += "/"
+                            full_path += "/"
+                        except Exception:
+                            pass
+                        if self.using_libedit:
+                            self.completion_choices.append(full_path)
+                        else:
+                            self.completion_choices.append(x)
+            finally:
+                # One SFTP client per TAB press; close it or the session
+                # accumulates channels until the server runs out
+                s.close()
             self.completion_choices.append(None)
         return self.completion_choices[state]
 
