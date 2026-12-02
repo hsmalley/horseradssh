@@ -67,14 +67,24 @@ class PeakSampler(threading.Thread):
         self.join(timeout=2)
 
 
+def _rank_index(percent, size):
+    """0-based index of the nearest-rank percentile, ceil(percent/100 * size).
+
+    Integer arithmetic on purpose: 0.95 * 100 is 95.000000000000002 in
+    binary floating point, and a ceil() over that would round the rank up.
+    """
+    return max(0, min(size - 1, (percent * size + 99) // 100 - 1))
+
+
 def _percentiles(values):
+    """mean/p50/p95/max by nearest rank; -1 sentinels when empty."""
     if not values:
         return {"mean": -1, "p50": -1, "p95": -1, "max": -1}
     ordered = sorted(values)
     return {
         "mean": round(statistics.mean(ordered), 4),
-        "p50": round(ordered[len(ordered) // 2], 4),
-        "p95": round(ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))], 4),
+        "p50": round(ordered[_rank_index(50, len(ordered))], 4),
+        "p95": round(ordered[_rank_index(95, len(ordered))], 4),
         "max": round(ordered[-1], 4),
     }
 
