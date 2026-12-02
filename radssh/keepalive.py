@@ -48,6 +48,17 @@ class KeepAlive:
     pending requests is incremented, and only when it exceeds a specified
     threshold will a possible Exception be raised.
 
+    Implementation note: this slot, Transport.completion_event, is also
+    used by paramiko's own wait=True global_request() and by rekey() -
+    the transport thread sets whichever Event is installed when a reply
+    or a kex completion arrives. Those users never overlap with this one
+    today: KeepAlive exists only inside an exec_command call (and only
+    pings while that command is idle), while port-forward requests and
+    rekeys happen at the prompt or during connect. Two waiters on the
+    slot at once would let one consume the other's wake-up, so keep
+    wait=True global requests out of in-flight command execution if
+    this module changes.
+
     The ping() call will fabricate a suitable keepalive global-request
     message, and use the transport completion_event to track the confirming
     response from the remote server. Oddly, RFC 4254 does not specify a
