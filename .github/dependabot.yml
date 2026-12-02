@@ -1,0 +1,18 @@
+# Dependabot scope: the pip ecosystem (setup.py declares paramiko/netaddr;
+# Renovate does not parse setup.py), plus security updates for anything else
+# it supports. Version updates for pre-commit hooks and GitHub Actions are
+# handled by Renovate (renovate.json) to avoid duplicate PRs.
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: monthly
+      time: "04:00"
+      day: monday
+    labels:
+      - dependencies
+    groups:
+      python-dependencies:
+        patterns:
+          - "*"

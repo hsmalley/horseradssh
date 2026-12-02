@@ -1,0 +1,11 @@
+{
+  "config": {
+    "default": true,
+    // Prose is deliberately not rewrapped (prettier proseWrap: preserve),
+    // so line length is not a Markdown concern here.
+    "MD013": false,
+    // Duplicate headings are intentional across sibling sections of
+    // reference docs (e.g. one "Options" per command).
+    "MD024": { "siblings_only": true },
+  },
+}

@@ -1,0 +1,72 @@
+# Pre-commit hooks: run `make setup` once per clone, `make lint` for a full
+# tree check, `make format` to auto-fix. Hook revisions are bumped by Renovate.
+#
+# Hook order matters: fixers and formatters run first, editorconfig-checker
+# runs last so it validates the final result.
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: fix-byte-order-marker
+      - id: check-ast
+      - id: check-case-conflict
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: check-added-large-files
+      - id: debug-statements
+      - id: detect-private-key
+        # Excluded files quote PEM header *strings* (format detection in
+        # pkcs.py, tables in two documents) - none contain an actual key.
+        exclude: '(^radssh/pkcs\.py$|^docs/audit\.md$|^docs/planning/01-modernization\.md$)'
+
+  # Prettier is pinned directly instead of using pre-commit/mirrors-prettier:
+  # that mirror's newest stable tag is v3.1.0 (2023) and newer tags are 4.0
+  # alphas. Bump the version below to update (prettier@3.10.1 is current).
+  - repo: local
+    hooks:
+      - id: prettier
+        name: prettier
+        entry: prettier --write --ignore-unknown
+        language: node
+        types: [text]
+        additional_dependencies: ["prettier@3.10.1"]
+
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: v0.24.2
+    hooks:
+      - id: markdownlint-cli2
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix, --exit-non-zero-on-fix]
+      - id: ruff-format
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+
+  - repo: https://github.com/PyCQA/bandit
+    rev: 1.9.4
+    hooks:
+      - id: bandit
+        # B110 (try/except/pass): these are intentional fallback-parse chains;
+        # ruff SIM105/SIM102 own that pattern and bandit's variant is not a
+        # security signal in this codebase.
+        args: ["-q", "--skip", "B110"]
+
+  - repo: https://github.com/editorconfig-checker/editorconfig-checker
+    rev: v4.0.2
+    hooks:
+      - id: editorconfig-checker

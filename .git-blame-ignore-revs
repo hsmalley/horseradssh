@@ -1,0 +1,6 @@
+# Commits in this file are skipped by `git blame`.
+# Enable once per clone:
+#
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+#
+# The one-shot whole-repository formatting commit goes here once it exists.

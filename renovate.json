@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "labels": ["dependencies"],
+  "prConcurrentLimit": 5,
+  "enabledManagers": ["pre-commit", "github-actions"],
+  "packageRules": [
+    {
+      "description": "One grouped PR for routine pre-commit hook bumps",
+      "matchManagers": ["pre-commit"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "pre-commit hooks"
+    }
+  ]
+}

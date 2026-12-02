@@ -5,6 +5,7 @@ dist/
 radssh.egg-info/
 radssh/plugins
 __pycache__/
+.ruff_cache/
 *.py[cod]
 *.log
 *.egg-info/

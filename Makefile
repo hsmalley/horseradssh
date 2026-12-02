@@ -1,0 +1,33 @@
+# Development entry points for the RadSSH repository.
+# Prerequisites: uv (https://docs.astral.sh/uv/) and git. Everything else
+# is fetched by pre-commit into its own cache.
+
+PRE_COMMIT ?= uvx pre-commit
+
+.PHONY: help python setup lint format fix update-hooks
+
+help: ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
+
+python: ## Install the Python version pinned in .python-version
+	uv python install
+
+setup: python ## Install the git pre-commit hook (run once per clone)
+	$(PRE_COMMIT) install
+
+lint: ## Run every check against the whole tree
+	$(PRE_COMMIT) run --all-files
+
+format: ## Apply every formatter and auto-fix to the whole tree
+	$(PRE_COMMIT) run trailing-whitespace --all-files
+	$(PRE_COMMIT) run end-of-file-fixer --all-files
+	$(PRE_COMMIT) run mixed-line-ending --all-files
+	$(PRE_COMMIT) run prettier --all-files
+	$(PRE_COMMIT) run ruff-check --all-files
+	$(PRE_COMMIT) run ruff-format --all-files
+	$(PRE_COMMIT) run editorconfig-checker --all-files
+
+fix: format ## Alias for format
+
+update-hooks: ## Bump hook revisions to the newest tags (usually done by Renovate)
+	$(PRE_COMMIT) autoupdate
