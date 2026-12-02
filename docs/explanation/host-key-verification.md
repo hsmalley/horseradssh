@@ -66,4 +66,4 @@ Ed25519 works for _client_ authentication (`radssh/authmgr.py:132-158`). The lim
 
 ## The `known_hosts.py` module
 
-The supported host-key handling code lives in `radssh/known_hosts.py`. It reads and writes OpenSSH-compatible known_hosts files with per-host matching and wildcard support. The older `radssh/hostkey.py` module is legacy and is not used in current versions.
+The supported host-key handling code lives in `radssh/known_hosts.py`. It reads and writes OpenSSH-compatible known_hosts files with per-host matching and wildcard support. The older `radssh/hostkey.py` module was removed; it had been deprecated since 1.1 and nothing imported it.

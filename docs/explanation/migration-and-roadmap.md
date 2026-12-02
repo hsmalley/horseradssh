@@ -16,7 +16,7 @@ What has changed in 1.3.x, what is deprecated, and where HorseradSSH is headed.
 
 ## 1.x → 2.0 (planned)
 
-- `radssh.hostkey` module will be removed. Use `radssh.known_hosts` (already the default).
+- ~~`radssh.hostkey` module will be removed.~~ Removed in the HorseradSSH fork. Use `radssh.known_hosts` (already the default).
 - `include_agent` and `include_userkeys` parameters to `AuthManager` will be removed. Use `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`).
 - ~~Sphinx documentation tree will be removed (legacy RST pages).~~ Removed in the HorseradSSH fork.
 - ~~`install` script will be removed.~~ Removed in Phase 1.

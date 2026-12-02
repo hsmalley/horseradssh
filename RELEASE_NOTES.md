@@ -109,7 +109,7 @@ This release contains documentation changes only. No code changed.
 
 ## API Changes
 
-- hostkey module will be removed in 2.0 release in favor of the new known_hosts module.
+- hostkey module removed in favor of the new known_hosts module (it was scheduled for removal in 2.0; the fork removed it earlier).
 - AuthManager will no longer support parameters **include_agent** or **include_userkeys**. Settings are now controlled by the OpenSSH configuration options.
 
 ## Known Issues

@@ -264,7 +264,7 @@ Exit test: the evidence-block-4 probe returns a matching key, and `ruff check` r
 
 Keep on the roadmap; not needed to unblock the above.
 
-- Remove the deprecated `radssh/hostkey.py` module and `include_agent`/`include_userkeys` parameters (planned for 2.0).
+- ~~Remove the deprecated `radssh/hostkey.py` module~~ Removed in the HorseradSSH fork. Remove the `include_agent`/`include_userkeys` parameters (planned for 2.0).
 - GSSAPI/Kerberos authentication (needs `python3-gssapi` and a test fixture).
 - Executor classes to replace `Cluster.multiplex()`.
 - Remove the legacy Sphinx tree in `docs/source/` (planned for 2.0).
