@@ -503,13 +503,20 @@ class Cluster:
             outQ = queue.Queue(min(100, 4 * len(hostlist)))
             self.console = RadSSHConsole(outQ)
             self.console.quiet(True)
+        # A caller-supplied dict may be partial: fill in anything it omits
+        # so later direct lookups (max_threads, output_mode, ...) cannot KeyError
+        base_settings = config.load_default_settings()
         if defaults:
+            for key, value in base_settings.items():
+                defaults.setdefault(key, value)
             self.defaults = defaults
         else:
-            self.defaults = config.load_default_settings()
+            self.defaults = base_settings
         self.log_out = self.defaults.get("log_out", "out.log").strip()
         self.log_err = self.defaults.get("log_err", "err.log").strip()
-        thread_count = min(int(self.defaults.get("max_threads")), len(hostlist))
+        # max(1, ...) because a zero-sized pool (empty hostlist or
+        # max_threads=0) submits jobs that no worker will ever run
+        thread_count = max(1, min(int(self.defaults.get("max_threads", 120)), len(hostlist)))
         self.dispatcher = Dispatcher(outQ=queue.Queue(), threadpool_size=thread_count)
         self.pending = {}
         self.uuid = uuid.uuid1()
@@ -527,12 +534,12 @@ class Cluster:
         self.ordered_placeholder = self.defaults["ordered_placeholder"]
         self.sshconfig = paramiko.SSHConfig()
         # Only load SSHConfig if path is set in RadSSH config
-        if defaults.get("ssh_config"):
+        if self.defaults.get("ssh_config"):
             logging.getLogger("radssh").warning(
-                "Loading SSH Config file: %s", defaults["ssh_config"]
+                "Loading SSH Config file: %s", self.defaults["ssh_config"]
             )
             try:
-                with open(os.path.expanduser(defaults["ssh_config"])) as user_config:
+                with open(os.path.expanduser(self.defaults["ssh_config"])) as user_config:
                     self.sshconfig.parse(user_config)
             except OSError as e:
                 logging.getLogger("radssh").warning("Unable to process user ssh_config file: %s", e)
