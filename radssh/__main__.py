@@ -64,6 +64,27 @@ def start_thread(event):
     return t
 
 
+def linux_distribution_info():
+    """Best-effort (name, version, id) tuple from the optional distro module.
+
+    Returns None when distro is not installed, when it no longer provides
+    linux_distribution() (deprecated since distro 1.8 and scheduled for
+    removal), or when the lookup itself fails - the diagnostic command must
+    not crash over a cosmetic detail.
+    """
+    try:
+        import distro
+    except ImportError:
+        return None
+    getter = getattr(distro, "linux_distribution", None)
+    if getter is None:
+        return None
+    try:
+        return getter()
+    except Exception:
+        return None
+
+
 if __name__ == "__main__":
     print("RadSSH Runtime Information Report")
     print(f"Package RadSSH {radssh.version} from ({radssh.__file__})")
@@ -77,16 +98,11 @@ if __name__ == "__main__":
     print("Running on", platform.system(), platform.release(), f"[{platform.node()}]")
     if platform.system() == "Linux":
         # Use distro if available for details, otherwise fallback to platform.platform
-        try:
-            import distro
-
-            print(
-                "  {} ({})".format(
-                    distro.linux_distribution()[0],
-                    "/".join([fld for fld in distro.linux_distribution()[1:] if fld]),
-                )
-            )
-        except ImportError:
+        distro_info = linux_distribution_info()
+        if distro_info and distro_info[0]:
+            detail = "/".join(fld for fld in distro_info[1:] if fld)
+            print(f"  {distro_info[0]} ({detail})")
+        else:
             print(f"  {platform.platform()}")
     print("Encoding for stdout:", sys.stdout.encoding)
 

@@ -235,6 +235,9 @@ class AuthManager:
 
     def read_auth_file(self, auth_file):
         """Read in settings from an authfile. See docs for example format."""
+        # Callers pass the setting value verbatim (docs show ~/...), so expand
+        # it here; the shell already expands before calling, which is a no-op
+        auth_file = os.path.expanduser(auth_file)
         try:
             with open(auth_file) as f:
                 for line_no, line in enumerate(f, 1):
