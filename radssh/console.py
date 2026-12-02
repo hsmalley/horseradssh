@@ -127,8 +127,11 @@ class RadSSHConsole:
     def console_thread(self):
         """Background-able thread to pull from outputQ and format and print to screen"""
         while True:
+            got = False
+            tag = text = None
             try:
                 tag, text = self.q.get()
+                got = True
                 if not self.quietmode:
                     with console_mutex:
                         # Tag is tuple of (label, stderr_flag)
@@ -141,7 +144,11 @@ class RadSSHConsole:
                 print(f"Console Thread Exception: {str(e)}\n")
                 print(f"({tag}): {text}\n")
             finally:
-                self.q.task_done()
+                # Only for a successful get(): an unmatched task_done() raises
+                # ValueError, and a missing one hangs q.join() forever. tag and
+                # text are pre-bound so the handler above cannot raise NameError.
+                if got:
+                    self.q.task_done()
 
 
 if __name__ == "__main__":

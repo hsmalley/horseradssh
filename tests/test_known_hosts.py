@@ -92,3 +92,34 @@ def test_host_certificate_line_matches_plain_key(tmp_path):
     assert plain_entry is not None
     assert cert_entry.key.get_name() == plain_entry.key.get_name() == "ssh-ed25519"
     assert cert_entry.key.get_fingerprint() == plain_entry.key.get_fingerprint()
+
+
+def test_conditional_add_does_not_hold_the_lock_while_prompting(monkeypatch):
+    # Pre-fix: the module lock was held across the y/n/a prompt, so every
+    # other thread that only wanted to load or look up keys blocked behind
+    # a human answer. Prompts stay serialized by console_mutex instead.
+    import threading
+
+    import radssh.known_hosts as kh
+
+    monkeypatch.setattr(kh, "unconditional_add", False)
+    observed = []
+
+    def probe_lock():
+        acquired = kh._lock.acquire(timeout=0.5)
+        if acquired:
+            kh._lock.release()
+        observed.append(acquired)
+
+    def fake_prompt(prompt):
+        probe = threading.Thread(target=probe_lock)
+        probe.start()
+        probe.join()
+        return "N"
+
+    monkeypatch.setattr(kh, "user_input", fake_prompt)
+    hosts = KnownHosts()
+    key = paramiko.RSAKey.generate(2048)
+    assert hosts.conditional_add("h.example", key) is False
+    assert hosts._lines == [], "a declined key must not be added"
+    assert observed == [True], "module lock was still held during the prompt"

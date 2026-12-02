@@ -73,7 +73,7 @@ def find_first_key(hostname, known_hosts_files=None, port=22):
             entry = next(x.matching_keys(hostname, port))
             return entry
         except StopIteration:
-            pass
+            continue
     return None
 
 
@@ -254,7 +254,7 @@ class KnownHosts:
                                 self._hashed_hosts.append((h, offset + lineno))
                             elif h.startswith("!"):
                                 # negation - do not index
-                                pass
+                                continue
                             elif "*" in h or "?" in h:
                                 self._wildcards.append((h, offset + lineno))
                             else:
@@ -263,7 +263,6 @@ class KnownHosts:
                     logging.getLogger("radssh.keys").error(
                         f"Skipping unloadable key line ({filename}:{int(lineno + 1):d}): {line}"
                     )
-                    pass
 
     def save(self, filename=None):
         """
@@ -338,18 +337,22 @@ class KnownHosts:
         with _lock:
             if unconditional_add:
                 self.add(host, key, hash_hostname)
-            else:
-                reply = ""
-                fingerprint = printable_fingerprint(key)
-                while reply.upper() not in ("Y", "N", "A"):
-                    reply = user_input(
-                        f"Accept new {key.get_name()} key with fingerprint [{fingerprint}] for host {host} ? (y/n/a) "
-                    )
-                if reply.upper() == "N":
-                    return False
-                if reply.upper() == "A":
-                    unconditional_add = True
-                self.add(host, key, hash_hostname)
+                return True
+        # Prompt outside the lock: holding it across a human reply blocks
+        # every other thread that only wants to load or look up keys.
+        # console_mutex in user_input still serializes the prompts.
+        fingerprint = printable_fingerprint(key)
+        reply = ""
+        while reply.upper() not in ("Y", "N", "A"):
+            reply = user_input(
+                f"Accept new {key.get_name()} key with fingerprint [{fingerprint}] for host {host} ? (y/n/a) "
+            )
+        if reply.upper() == "N":
+            return False
+        with _lock:
+            if reply.upper() == "A":
+                unconditional_add = True
+            self.add(host, key, hash_hostname)
         return True
 
 

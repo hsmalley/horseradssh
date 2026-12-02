@@ -346,7 +346,6 @@ def radssh_shell_main():
         logging.basicConfig(filename=os.path.join(logdir, "radssh.log"), format=logformat)
     else:
         logging.basicConfig(format=logformat)
-        pass
     try:
         logging.getLogger().setLevel(getattr(logging, defaults["loglevel"].upper()))
     except AttributeError:
@@ -391,7 +390,6 @@ def radssh_shell_main():
                     this_plugin = radssh.plugins.load_plugin(os.path.join(plugin_dir, module))
                     if hasattr(this_plugin, "settings"):
                         prefix = f"plugin.{plugin}."
-                        user_settings = {}
                         user_settings = {
                             k[len(prefix) :]: v for k, v in defaults.items() if k.startswith(prefix)
                         }
