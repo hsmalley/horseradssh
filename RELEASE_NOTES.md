@@ -1,6 +1,19 @@
-# Unreleased (documentation only, 2026-12-02)
+# Unreleased
 
-This release contains documentation changes only. No code changed.
+Code and documentation work on top of the 1.3.0 baseline. The documentation pass came first; the code changes below accumulated with it.
+
+## Code changes
+
+- **Host keys:** the deprecated `radssh.hostkey` module is removed, and `radssh.known_hosts` now reads `ssh-ed25519`, every `ecdsa-sha2-nistp*` curve, and OpenSSH certificate lines. The verification path is covered by tests for accept, conflict, strict-refusal, prompt decline, prompt accept, and the `CheckHostIP` branch.
+- **Private key loading:** `_importKey` is one key-type loop instead of four copies. Encrypted non-RSA keys (ed25519, ECDSA) now unlock — the old code handed the passphrase only to `RSAKey` — and failures name the key type that produced them.
+- **Failed jobs no longer take down their readers:** ordered output, `*grep`, `*match`, `*lines`, `*words`, the jumpbox connect path, and the API sample all handle a job whose result is the exception rather than a `CommandResult`.
+- **`*cd` accepts paths with spaces:** the line is rejoined, and only the whitespace tail is quoted so the remote shell still expands a leading `~` or `$VAR`.
+- **Alias loading:** stray output from a sourced shell file no longer disables the plugin, aliases apply after `!!`/`!nnn` expansion, and startup can no longer deadlock on a full output pipe.
+- **Plugin and thread hygiene:** `*add` shares the session console and shuts down its temporary thread pool, `*tunnel` keeps the session settings, tab completion closes its SFTP client, `*propagate` cleans up its temp file, `*sftp`/`*run` validate their arguments, and `KnownHosts.conditional_add` no longer holds the module lock while prompting.
+- **Cluster API:** partial or omitted `defaults` are filled from the built-in settings, `ssh_config` loads for API callers the same way it does for the shell, the thread pool is floored at one, and `AuthManager(auth_file="~/...")` expands the path instead of silently loading nothing.
+- **Console and dispatcher:** deprecated threading APIs are replaced, the console thread pairs `task_done` with a successful `get`, and the host-key prompt path was extracted for testing.
+- **Diagnostic:** `python -m radssh` survives a `distro` release that drops `linux_distribution()`.
+- **CI:** the full pre-commit suite (markdownlint, prettier, bandit, shellcheck, editorconfig-checker) runs in CI, and pull requests no longer build twice.
 
 ## Known limitations
 
