@@ -34,6 +34,8 @@ If Paramiko remains the only backend, pod exec needs one of:
 
 **Opinion:** start with option 1 if this ever ships. It matches the `kubectl`-as-tool decision (answer 8), needs no new dependency, and the transport interface from [02](02-transport-evaluation.md) hides it behind `connect()`.
 
+Verification into pods has a third path worth knowing: **Verified fact:** testinfra ships a `kubectl` backend (`kubectl://pod?container=…&namespace=…`), so the D10 verification lane can audit pod state before any RadSSH pod-exec transport exists.
+
 ## Differences from SSH that the design must absorb
 
 - **No host keys.** Pod identity comes from the API server's authentication; `known_hosts.py` policy does not apply. The transport interface must treat host-key verification as SSH-specific, not connection-generic.

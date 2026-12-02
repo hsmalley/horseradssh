@@ -103,6 +103,10 @@ Resume is what separates a runbook from a script fan-out: re-running skips steps
 - Per-step records are plain data, so a future MCP front end (D8) reads the same results as the shell.
 - The format is intentionally not Turing complete: no loops, no expressions, no code execution beyond the `run` command lines.
 
+## Verification
+
+A runbook whose steps are all expectations is a valid verification suite: command-level checks need nothing beyond this schema. Checks that need parsed state — package versions, file modes, socket listeners — belong in the separate verification lane (D10, [03-features-remediation-and-agents.md](03-features-remediation-and-agents.md)), not in a schema extension. Every step in this format stays a shell command; that property is load-bearing for degraded hosts.
+
 ## Open items
 
 - CLI spelling for forced fresh execution (above).

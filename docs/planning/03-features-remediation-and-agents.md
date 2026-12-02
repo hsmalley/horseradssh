@@ -83,11 +83,25 @@ Constraints:
 - **Safety:** an agent can fan out commands to every connected host. Requires explicit target scoping (agents get a subset by default) and a dry-run mode. **Opinion:** an MCP server with unrestricted fan out is a footgun; scope is a requirement whenever this ships (D8), not a hardening follow-up.
 - Sync-over-async: the engine is likely to become asyncio-based if asyncssh lands; MCP handlers must not block the event loop.
 
+### 5. Verification lane (Phase 3, D10)
+
+Test nodes against an expected state: packages installed, services running and enabled, file permissions, listening sockets, sysctl values. Command-level checks are already expressible as runbook steps with `expect_*` (see [05-runbook-format.md](05-runbook-format.md)); this lane exists for checks where shell output matching is too weak — distro-aware parsing of package versions or file modes by hand for every check does not scale.
+
+Design points:
+
+- **Approach:** pytest-testinfra suites run against the current cluster targets, via a `*verify` plugin. Testinfra assertions run locally on the control node; only commands run on the target, so the degraded-host requirement (shell, not Python) still holds.
+- **Timing:** evaluate only after the runbook executor ships, and adopt only if YAML `expect_*` checks prove too limiting in practice.
+- **Optional extra, never core.** **Verified:** the testinfra README states the project is "currently not actively maintained." If it disappears, the check suites remain plain pytest and portable.
+- **Connection duplication:** testinfra builds its own connections from hostspecs; it will not reuse the engine's existing connections. **Unknown:** whether its backend accepts a pre-existing transport — the public API is hostspec-only, so assume no. Paying a second handshake per verify run is acceptable but must be measured at N hosts (methodology: Phase 2.4 baseline, [01](01-modernization.md)).
+- **Scale path:** pytest-xdist (`pytest -n`), not the engine dispatcher — a second concurrency model to tune.
+- **Rejected placement:** testinfra step types inside the runbook schema. That would couple the format to a maintenance-mode dependency and break the every-step-is-a-shell-command property.
+
 ## Sequencing
 
 1. Engine API hardening (fix `Cluster()` defaults finding 19, dispatcher `StopIteration` finding 20, define the result model).
 2. Script push (`*push`) — smallest new feature, exercises `put()` and the result model.
 3. Runbook executor implementing [05-runbook-format.md](05-runbook-format.md), with resumable state.
+4. Verification lane (Phase 3, D10) — gated on step 3 shipping and evidence that `expect_*` checks are too limiting.
 
 Each slice ships independently; the shell gains features even without MCP.
 

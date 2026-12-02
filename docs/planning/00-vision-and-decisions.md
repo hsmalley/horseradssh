@@ -27,6 +27,7 @@ Kubernetes access (node SSH and pod exec, targets discovered via `kubectl`) is a
 | D6 | Kubernetes uses `kubectl` as the discovery and (where applicable) exec mechanism. Secondary priority. | Session answers 7-8 | Decided, deferred |
 | D8 | The MCP server is a wish-list item, not part of the initial delivery. Packaging and tool surface are decided later. | Session: "put mcp as a wish list item" | Decided, deferred |
 | D9 | Runbook format is a declarative YAML step list, schema version 1. | Session: "YAML step list looks good for a runbook"; schema in 05-runbook-format.md | Decided |
+| D10 | Verification is a Phase 3 capability: a testinfra-based `*verify` lane, evaluated after the runbook executor ships. Testinfra is an optional extra, never a core dependency, because upstream declares itself not actively maintained. It stays out of the runbook schema — every runbook step remains a shell command. | Session: "let's do phase 3 for it"; testinfra README maintenance notice; schema overlap in 05 | Decided |
 | D7 | The engine is built as a library first; the shell is the front end over it, with MCP as a future front end (D8). | Inference: required for answer 3 (agent hook-in) to be clean rather than a terminal scrape | Proposed |
 
 ## Paramiko replacement blast radius
