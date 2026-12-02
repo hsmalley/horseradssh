@@ -46,12 +46,12 @@ If anything reports errors, resolve them before continuing — see the [installa
 
 ## Step 2: Confirm host key trust
 
-By default, RadSSH does not trust a host whose key is not already in your `~/.ssh/known_hosts`: it prompts you to accept the key on first contact (the `StrictHostKeyChecking` value from `~/.ssh/config` selects `ask`, `yes`, or `no`; the default is `ask`). Like the OpenSSH client, it relies on that file to establish trust.
+RadSSH stores host keys in `~/.ssh/known_hosts`, the same file the OpenSSH client uses. On first contact with a host, it prompts you to accept the key unless `StrictHostKeyChecking` in `~/.ssh/config` says otherwise (the default is `ask`).
 
 - Either run `ssh <host>` once for each host to refresh `~/.ssh/known_hosts`, or
-- Configure a different host-key handling mode (see the [host key explanation](../explanation/host-key-verification.md)).
+- Set a different `StrictHostKeyChecking` value in `~/.ssh/config`.
 
-If you do not want to touch `~/.ssh/known_hosts`, RadSSH reads OpenSSH config from `~/.ssh/config`. The supported `StrictHostKeyChecking` and `UserKnownHostsFile` settings there are honored.
+What each value does is explained in the [host key explanation](../explanation/host-key-verification.md).
 
 ## Step 3: Start a session
 

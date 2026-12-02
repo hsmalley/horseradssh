@@ -1,6 +1,6 @@
-# RadSSH documentation
+# HorseradSSH documentation
 
-RadSSH is a parallel SSH command runner. It connects to clusters of hosts over SSH, authenticates the current user, and runs each command line in parallel on every live host. It ships with a loadable plugin system and a Python API.
+HorseradSSH is a parallel SSH command runner (the import package is `radssh`). It connects to clusters of hosts over SSH, authenticates the current user, and runs each command line in parallel on every live host. It ships with a loadable plugin system and a Python API.
 
 This documentation is organized with the [Diátaxis](https://diataxis.fr/) framework: the four kinds of documentation you can use independently, so you can stop hunting for "the doc that explains X".
 
@@ -29,6 +29,7 @@ The Microsoft style guide is applied throughout:
 - Refer to UI elements in _italics_ and code in `backticks`.
 - Use plain English. Avoid unexplained jargon.
 - Keep steps in numbered order; state one action per step.
+- Name the product **HorseradSSH** in titles and first mentions; **RadSSH** is the accepted short form in body text (kept for continuity with the upstream project this forked from); `radssh` is the import package, the module namespace (`python -m radssh.shell`), and the settings-file family (`~/.radssh_config`). Never rename those code identifiers.
 - Keep consistent terminology: **host** = remote machine, **cluster** = the set of hosts in one session, **session** = one `radssh.shell` invocation, **StarCommand** (`*`) = an in-session meta-command.
 
 ## Legacy material: the Sphinx tree (removed)

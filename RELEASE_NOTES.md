@@ -56,7 +56,7 @@ This release contains documentation changes only. No code changed.
 
 - Improved support for specifying explicit port and username with URI style formatting (user@host:port).
 
-## Issues Fixed
+## Issues fixed
 
 - #49 Runtime information no longer calls `platform.linux_distribution()` which was removed from the standard library. Now it will use `distro.linux_distribution()`, if available, or just `platform.platform()` if distro module is not available.
 - #48 -
@@ -91,7 +91,7 @@ This release contains documentation changes only. No code changed.
 - `~/.ssh` directory will be created at startup, if it does not exist. [ Fixed in 1.1.2 ]
 - Added new config option **show_altered_commands** (default: off)
 
-## Plugin Enhancements
+## Plugin enhancements
 
 - Plugin loading will now update plugin settings from the user configuration file prior to calling the plugin's `init()` function. (1.3.0)
 - **\*cd** allows configuration settings for initial `curr_dir` (default: ~) and new option `paths` allowing dynamic appending to the remote side `$PATH` environment variable prior to command execution. [Mark Kelly] (1.3.0)
@@ -108,17 +108,17 @@ This release contains documentation changes only. No code changed.
 - **\*tty** no longer raises "Resource temporarily unavailable" exceptions. [ Fixed in 1.1.1 ]
 - **\*sftp** now silently ignores `chown` errors
 
-## API Changes
+## API changes
 
 - hostkey module removed in favor of the new known_hosts module (it was scheduled for removal in 2.0; the fork removed it earlier).
 - AuthManager will no longer support parameters **include_agent** or **include_userkeys**. Settings are now controlled by the OpenSSH configuration options.
 
-## Known Issues
+## Known issues
 
 - Paramiko ProxyCommand may not function correctly under Python3 (<https://github.com/paramiko/paramiko/issues/673>)
 - ~~Ability to mix & match hostnames and IP addresses leads to many sorting issues under Python3 (#21)~~ [ Fixed in 1.1.1 ]
 
-## Additional Notes
+## Additional notes
 
 - **PyCrypto** identified as an unmaintained module. **Paramiko** 2.0 has transitioned to using **cryptography**. RadSSH usage will prefer to use **cryptography**, but will continue to work with **PyCrypto** and **Paramiko** 1.X. Installations should upgrade to **cryptography** (and **Paramiko** 2.0) from **PyCrypto**. When RadSSH is unable to load the preferred **cryptography** module and reverts to using **PyCrypto**, a warning will be issued encouraging users to install **cryptography**.
 - **Paramiko** library does not include support for OpenSSH configuration _Match_ blocks, so currently these are not supported for RadSSH configuration options as well.

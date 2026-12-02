@@ -1,4 +1,4 @@
-# RadSSH To Do List
+# RadSSH to-do list
 
 Or at least "To Consider". Updated during the documentation audit.
 
