@@ -326,7 +326,9 @@ def prime_persistent_session(s, stdout):
         # Read the queued data as the remote host prompt
         # to check for command completion if we get the prompt again
         data = s.recv(2048)
-        prompt_lines = [x.strip() for x in data.split("\n") if x.strip()]
+        # recv() yields bytes: splitting on the str "\n" raised TypeError,
+        # which the except clause below does not catch
+        prompt_lines = [x.strip() for x in data.split(b"\n") if x.strip()]
         prompt = prompt_lines[-1]
         stdout.push(f"\n=== Start of Exec: Prompt is [{prompt}] ===\n\n")
         return prompt
