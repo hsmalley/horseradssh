@@ -170,6 +170,27 @@ def run_local_command(original_name, remote_hostname, port, remote_username, ssh
     )
 
 
+def limit_transport_algorithms(sshconfig, transport, setting, attribute, label, noun):
+    """Apply one ssh_config algorithm list (Ciphers, KexAlgorithms, MACs)
+
+    Restricts the transport's preference tuple to the entries Paramiko
+    actually supports, logging (at debug) the ones it drops.
+    """
+    value = sshconfig.get(setting)
+    if not value:
+        return
+    log = logging.getLogger("radssh")
+    log.debug("Limit %s to %s", label, value)
+    supported = getattr(transport, attribute)
+    names = value.split(",")
+    preferred = [name for name in names if name in supported]
+    for name in names:
+        if name not in supported:
+            log.debug("Ignoring %s %s (not supported by Paramiko)", noun, name)
+    setattr(transport, attribute, tuple(preferred))
+    log.debug("Setting Paramiko %s to %s", attribute, getattr(transport, attribute))
+
+
 def connection_worker(host, conn, auth, sshconfig=None):
     if sshconfig is None:
         sshconfig = {}
@@ -203,51 +224,13 @@ def connection_worker(host, conn, auth, sshconfig=None):
         t = paramiko.Transport(s)
         t.setName(host)
 
-        ciphers = sshconfig.get("ciphers")
-        if ciphers:
-            logging.getLogger("radssh").debug("Limit Ciphers to %s", ciphers)
-            preferred = []
-            for name in ciphers.split(","):
-                if name in t._preferred_ciphers:
-                    preferred.append(name)
-                else:
-                    logging.getLogger("radssh").debug(
-                        "Ignoring cipher %s (not supported by Paramiko)", name
-                    )
-            t._preferred_ciphers = tuple(preferred)
-            logging.getLogger("radssh").debug(
-                "Setting Paramiko _preferred_ciphers to %s", t._preferred_ciphers
-            )
-        kex_algorithms = sshconfig.get("kexalgorithms")
-        if kex_algorithms:
-            logging.getLogger("radssh").debug("Limit KexAlgorithms to %s", kex_algorithms)
-            preferred = []
-            for name in kex_algorithms.split(","):
-                if name in t._preferred_kex:
-                    preferred.append(name)
-                else:
-                    logging.getLogger("radssh").debug(
-                        "Ignoring KexAlgorithm %s (not supported by Paramiko)", name
-                    )
-            t._preferred_kex = tuple(preferred)
-            logging.getLogger("radssh").debug(
-                "Setting Paramiko _preferred_kex to %s", t._preferred_kex
-            )
-        macs = sshconfig.get("macs")
-        if macs:
-            logging.getLogger("radssh").debug("Limit MACs to %s", macs)
-            preferred = []
-            for name in macs.split(","):
-                if name in t._preferred_macs:
-                    preferred.append(name)
-                else:
-                    logging.getLogger("radssh").debug(
-                        "Ignoring MAC %s (not supported by Paramiko)", name
-                    )
-            t._preferred_macs = tuple(preferred)
-            logging.getLogger("radssh").debug(
-                "Setting Paramiko _preferred_macs to %s", t._preferred_macs
-            )
+        limit_transport_algorithms(
+            sshconfig, t, "ciphers", "_preferred_ciphers", "Ciphers", "cipher"
+        )
+        limit_transport_algorithms(
+            sshconfig, t, "kexalgorithms", "_preferred_kex", "KexAlgorithms", "KexAlgorithm"
+        )
+        limit_transport_algorithms(sshconfig, t, "macs", "_preferred_macs", "MACs", "MAC")
     elif isinstance(conn, paramiko.Transport):
         # Reuse of established Transport, don't overwrite name
         # and don't bother doing host key verification
@@ -976,68 +959,71 @@ class Cluster:
         self.last_result = result
         return result
 
+    @staticmethod
+    def _append_log(logdir, filename, header, chunks, encoding):
+        """Append an optional header line plus byte chunks to logdir/filename"""
+        with open(os.path.join(logdir, filename), "ab") as f:
+            if header:
+                f.write((header + "\n").encode(encoding))
+            for chunk in chunks:
+                f.write(chunk)
+
+    @staticmethod
+    def _tagged_lines(host, data, encoding):
+        """Split output into [host]-prefixed lines with tty attributes stripped"""
+        return [
+            (f"[{host}]" + filter_tty_attrs(line).decode(encoding, "replace") + "\n").encode(
+                encoding
+            )
+            for line in data.strip().split(b"\n")
+        ]
+
     def log_result(self, logdir=None, command_header=True, encoding="UTF-8"):
         """Save last_result content to a log directory - 1 file per host"""
-        if logdir:
-            for k, job in self.last_result.items():
-                v = job.result
-                if isinstance(v, CommandResult):
-                    if self.log_out:
-                        lines = v.stdout.strip().split(b"\n")
-                        if lines:
-                            with open(os.path.join(logdir, self.log_out), "ab") as f:
-                                f.write(
-                                    (
-                                        f'[{str(k)}] === "{v.command}" {v.status} [{v.return_code}] ===\n'
-                                    ).encode(encoding)
-                                )
-                                for line in lines:
-                                    f.write(
-                                        (
-                                            f"[{str(k)}]"
-                                            + filter_tty_attrs(line).decode(encoding, "replace")
-                                            + "\n"
-                                        ).encode(encoding)
-                                    )
-                    with open(os.path.join(logdir, str(k) + ".log"), "ab") as f:
-                        if command_header:
-                            f.write(
-                                (f'=== "{v.command}" {v.status} [{v.return_code}] ===\n').encode(
-                                    encoding
-                                )
-                            )
-                        f.write(v.stdout)
-                        f.write(b"\n")
-                    if v.stderr:
-                        if self.log_err:
-                            lines = v.stderr.strip().split(b"\n")
-                            if lines:
-                                with open(os.path.join(logdir, self.log_err), "ab") as f:
-                                    f.write(
-                                        (
-                                            f'[{str(k)}] === "{v.command}" {v.status} [{v.return_code}] ===\n'
-                                        ).encode(encoding)
-                                    )
-                                    for line in lines:
-                                        f.write(
-                                            (
-                                                f"[{str(k)}]"
-                                                + filter_tty_attrs(line).decode(encoding, "replace")
-                                                + "\n"
-                                            ).encode(encoding)
-                                        )
-                        with open(os.path.join(logdir, str(k) + ".stderr"), "ab") as f:
-                            f.write(v.stderr)
-                            f.write(b"\n")
-                else:
+        if not logdir:
+            return
+        for k, job in self.last_result.items():
+            v = job.result
+            if isinstance(v, CommandResult):
+                header = f'=== "{v.command}" {v.status} [{v.return_code}] ==='
+                if self.log_out:
+                    self._append_log(
+                        logdir,
+                        self.log_out,
+                        f"[{k}] {header}",
+                        self._tagged_lines(k, v.stdout, encoding),
+                        encoding,
+                    )
+                self._append_log(
+                    logdir,
+                    str(k) + ".log",
+                    header if command_header else None,
+                    [v.stdout, b"\n"],
+                    encoding,
+                )
+                if v.stderr:
                     if self.log_err:
-                        lines = str(v).split("\n")
-                        if lines:
-                            with open(os.path.join(logdir, self.log_err), "ab") as f:
-                                for line in lines:
-                                    f.write((f"[{str(k)}]" + line + "\n").encode(encoding))
-                    with open(os.path.join(logdir, str(k) + ".log"), "ab") as f:
-                        f.write((f"{str(v)}\n").encode(encoding))
+                        self._append_log(
+                            logdir,
+                            self.log_err,
+                            f"[{k}] {header}",
+                            self._tagged_lines(k, v.stderr, encoding),
+                            encoding,
+                        )
+                    self._append_log(logdir, str(k) + ".stderr", None, [v.stderr, b"\n"], encoding)
+            else:
+                lines = str(v).split("\n")
+                if self.log_err:
+                    self._append_log(
+                        logdir,
+                        self.log_err,
+                        None,
+                        [f"[{k}]{line}\n".encode(encoding) for line in lines],
+                        encoding,
+                    )
+                self._append_log(
+                    logdir, str(k) + ".log", None, [f"{v}\n".encode(encoding)], encoding
+                )
 
     def sftp(self, src, dst=None, attrs=None):
         """SFTP a file (put) to all nodes"""

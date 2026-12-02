@@ -6,6 +6,7 @@ no settings — paths the interactive shell never takes.
 """
 
 import threading
+from types import SimpleNamespace
 
 import paramiko
 import pytest
@@ -121,5 +122,46 @@ def test_zero_max_threads_still_schedules_jobs():
         ran = threading.Event()
         cluster.dispatcher.submit(ran.set)
         assert ran.wait(5), "job never ran: dispatcher has no worker threads"
+    finally:
+        cluster.close_connections()
+
+
+def test_limit_transport_algorithms_keeps_supported_entries():
+    transport = SimpleNamespace(_preferred_ciphers=("aes256-ctr",))
+    arguments = (transport, "ciphers", "_preferred_ciphers", "Ciphers", "cipher")
+    ssh.limit_transport_algorithms({"ciphers": "aes256-ctr,unsupported-cipher"}, *arguments)
+    assert transport._preferred_ciphers == ("aes256-ctr",)
+    # an absent setting must not touch the transport's preferences
+    ssh.limit_transport_algorithms({}, *arguments)
+    assert transport._preferred_ciphers == ("aes256-ctr",)
+
+
+def test_log_result_writes_aggregate_and_per_host_files(tmp_path):
+    # Pins the log_result rewrite: identical bytes to the four hand-rolled
+    # write blocks it replaced
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    try:
+        cluster.last_result = {
+            "alpha": SimpleNamespace(
+                result=ssh.CommandResult(
+                    command="uptime",
+                    return_code=0,
+                    status="*** Complete ***",
+                    stdout=b"line1\nline2",
+                    stderr=b"",
+                )
+            ),
+            "beta": SimpleNamespace(result=ValueError("boom")),
+        }
+        cluster.log_result(str(tmp_path))
+        assert (tmp_path / "out.log").read_text() == (
+            '[alpha] === "uptime" *** Complete *** [0] ===\n[alpha]line1\n[alpha]line2\n'
+        )
+        assert (tmp_path / "err.log").read_text() == "[beta]boom\n"
+        assert (tmp_path / "alpha.log").read_text() == (
+            '=== "uptime" *** Complete *** [0] ===\nline1\nline2\n'
+        )
+        assert (tmp_path / "beta.log").read_text() == "boom\n"
+        assert not (tmp_path / "alpha.stderr").exists()
     finally:
         cluster.close_connections()

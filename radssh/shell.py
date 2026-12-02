@@ -28,6 +28,7 @@ import os
 import pprint
 import readline
 import socket
+import stat
 import sys
 import time
 from typing import Any
@@ -180,6 +181,19 @@ def shell(cluster, logdir=None, playbackfile=None, defaults=None):
 # Supports *commands, executables (LOCAL), and path (REMOTE) completion
 
 
+def _sftp_is_dir(client, path):
+    """True when `path` is a directory on the remote end.
+
+    The previous probe chdir'd into the candidate, which moved the SFTP
+    session's working directory and made every later relative probe resolve
+    against the wrong directory.
+    """
+    try:
+        return stat.S_ISDIR(client.stat(path).st_mode or 0)
+    except OSError, TypeError:
+        return False
+
+
 class radssh_tab_handler:
     """Class wrapper for readline TAB key completion"""
 
@@ -203,11 +217,25 @@ class radssh_tab_handler:
         else:
             readline.parse_and_bind("tab: complete")
 
+    def _add_path_choices(self, parent, partial, names, is_dir):
+        """Append completion choices for `names` under `parent`.
+
+        GNU readline wants the bare name, libedit wants the full path.
+        Directories carry a trailing slash.
+        """
+        for name in names:
+            if not name.startswith(partial):
+                continue
+            full_path = os.path.join(parent, name)
+            if is_dir(full_path):
+                name += "/"
+                full_path += "/"
+            self.completion_choices.append(full_path if self.using_libedit else name)
+
     def complete_star_command(self, lead_in, text, state):
         if state == 0:
             # Rebuild cached list of choices that match
-            # Reset list to empty (choices = [] would reference local, not persistent list)
-            del self.completion_choices[:]
+            self.completion_choices.clear()
             for choice in self.star.commands:
                 if choice.startswith(lead_in):
                     self.completion_choices.append(choice + " ")
@@ -217,28 +245,9 @@ class radssh_tab_handler:
         else:
             return self.completion_choices[state][1:]
 
-    def complete_executable(self, lead_in, text, state):
-        if state == 0:
-            del self.completion_choices[:]
-            for path_dir in os.environ["PATH"].split(os.path.pathsep):
-                try:
-                    for f in os.listdir(path_dir):
-                        try:
-                            if os.path.isdir(os.path.join(path_dir, f)):
-                                continue
-                            st = os.stat(os.path.join(path_dir, f))
-                            if (st.st_mode & 0o111) and f.startswith(text):
-                                self.completion_choices.append(f + " ")
-                        except OSError:
-                            continue
-                except OSError:
-                    continue
-            self.completion_choices.append(None)
-        return self.completion_choices[state]
-
     def complete_remote_path(self, lead_in, text, state):
         if state == 0:
-            del self.completion_choices[:]
+            self.completion_choices.clear()
             for t in self.cluster.connections.values():
                 # Failed connections are stored as Exception objects, so ask
                 # for the transport explicitly instead of calling a method
@@ -252,24 +261,13 @@ class radssh_tab_handler:
                 return None
             s = t.open_sftp_client()
             try:
-                parent = os.path.dirname(lead_in)
-                partial = os.path.basename(lead_in)
-                if not parent:
-                    parent = "./"
-                for x in s.listdir(parent):
-                    if x.startswith(partial):
-                        full_path = os.path.join(parent, x)
-                        try:
-                            # See if target is a directory, and append '/' if it is
-                            s.chdir(full_path)
-                            x += "/"
-                            full_path += "/"
-                        except Exception:
-                            pass
-                        if self.using_libedit:
-                            self.completion_choices.append(full_path)
-                        else:
-                            self.completion_choices.append(x)
+                parent = os.path.dirname(lead_in) or "./"
+                self._add_path_choices(
+                    parent,
+                    os.path.basename(lead_in),
+                    s.listdir(parent),
+                    lambda path: _sftp_is_dir(s, path),
+                )
             finally:
                 # One SFTP client per TAB press; close it or the session
                 # accumulates channels until the server runs out
@@ -279,42 +277,32 @@ class radssh_tab_handler:
 
     def complete_local_path(self, lead_in, text, state):
         if state == 0:
-            del self.completion_choices[:]
-            parent = os.path.dirname(lead_in)
-            partial = os.path.basename(lead_in)
-            if not parent:
-                parent = "./"
-            for x in os.listdir(parent):
-                if x.startswith(partial):
-                    full_path = os.path.join(parent, x)
-                    if os.path.isdir(full_path):
-                        # See if target is a directory, and append '/' if it is
-                        x += "/"
-                        full_path += "/"
-                    if self.using_libedit:
-                        self.completion_choices.append(full_path)
-                    else:
-                        self.completion_choices.append(x)
+            self.completion_choices.clear()
+            parent = os.path.dirname(lead_in) or "./"
+            self._add_path_choices(
+                parent, os.path.basename(lead_in), os.listdir(parent), os.path.isdir
+            )
             self.completion_choices.append(None)
         return self.completion_choices[state]
 
     def complete(self, text, state):
         buffer = readline.get_line_buffer()
-        lead_in = buffer[: readline.get_endidx()].split()[-1]
-        try:
-            if buffer.startswith("*") and " " in buffer:
-                # See if *command has custom tab completion
-                star_command = self.star.commands.get(buffer.split()[0], None)
-                if star_command and star_command.tab_completion:
-                    return star_command.tab_completion(self, buffer, lead_in, text, state)
-            if lead_in.startswith("*"):
-                # User needs help completing *command...
-                return self.complete_star_command(lead_in, text, state)
-            else:
-                # Default behavior - remote file path completion
-                return self.complete_remote_path(lead_in, text, state)
-        except Exception:
-            raise
+        tokens = buffer[: readline.get_endidx()].split()
+        if not tokens:
+            # Nothing to complete yet: end the round without opening an
+            # SFTP channel to list the current directory
+            return None
+        lead_in = tokens[-1]
+        if buffer.startswith("*") and " " in buffer:
+            # See if *command has custom tab completion
+            star_command = self.star.commands.get(buffer.split()[0], None)
+            if star_command and star_command.tab_completion:
+                return star_command.tab_completion(self, buffer, lead_in, text, state)
+        if lead_in.startswith("*"):
+            # User needs help completing *command...
+            return self.complete_star_command(lead_in, text, state)
+        # Default behavior - remote file path completion
+        return self.complete_remote_path(lead_in, text, state)
 
 
 ################################################################################

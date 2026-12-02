@@ -93,54 +93,50 @@ def verify_transport_key(t, hostname, port, sshconfig):
     With an active transport, verify the host key against known_hosts.
     Log and raise exception if key fails to pass verification.
     """
-    add_host_entry = add_ip_entry = False
     hostkey = t.get_remote_server_key()
     sys_known_hosts = load(sshconfig.get("globalknownhostsfile", "/etc/ssh/ssh_known_hosts"))
     user_known_hosts = load(sshconfig.get("userknownhostsfile", "~/.ssh/known_hosts"))
-    keys = list(sys_known_hosts.matching_keys(hostname, int(port)))
-    keys.extend(user_known_hosts.matching_keys(hostname, int(port)))
-    for x in keys:
-        if x.key.get_name() == hostkey.get_name():
-            if x.key.get_fingerprint() == hostkey.get_fingerprint():
-                break
+
+    def check_record(name, is_ip=False):
+        """Check the known_hosts records for `name` against the offered key.
+
+        Returns True when no record of this key type exists and
+        StrictHostKeyChecking allows adding one; raises when a recorded key
+        conflicts, or when strict mode forbids a missing record.
+        """
+        context = f" (IP {name})" if is_ip else ""
+        keys = list(sys_known_hosts.matching_keys(name, int(port)))
+        keys.extend(user_known_hosts.matching_keys(name, int(port)))
+        for entry in keys:
+            if entry.key.get_name() != hostkey.get_name():
+                continue
+            if entry.key.get_fingerprint() == hostkey.get_fingerprint():
+                return False
             # Key types match, but not fingerprint
-            logging.getLogger("radssh.keys").warning(
-                f"Host {hostname} failed SSH key validation - conflicting entry [{x.filename}:{int(x.lineno):d}]"
+            message = (
+                f"Host {hostname}{context} failed SSH key validation - "
+                f"conflicting entry [{entry.filename}:{int(entry.lineno):d}]"
             )
-            raise Exception(
-                f"Host {hostname} failed SSH key validation - conflicting entry [{x.filename}:{int(x.lineno):d}]"
-            )
-    else:
-        # No match found
+            logging.getLogger("radssh.keys").warning(message)
+            raise Exception(message)
+        # No record of this key type for the name
         if sshconfig.get("stricthostkeychecking", "ask") == "yes":
+            found = f"IP {name} ({hostname})" if is_ip else hostname
             logging.getLogger("radssh.keys").warning(
-                f"No host key found for {hostname} and StrictHostKeyChecking=yes"
+                f"No host key found for {found} and StrictHostKeyChecking=yes"
             )
+            if is_ip:
+                raise Exception(f"Missing known_hosts entry for IP: {name} ({hostname})")
             raise Exception(f"Missing known_hosts entry for: {hostname}")
-        add_host_entry = True
+        return True
+
+    add_host_entry = check_record(hostname)
     # Check key for IP entry as well?
+    add_ip_entry = False
+    verify_ip = None
     if sshconfig.get("checkhostip", "no") == "yes":
         verify_ip = t.getpeername()[0]
-        keys = list(sys_known_hosts.matching_keys(verify_ip, int(port)))
-        keys.extend(user_known_hosts.matching_keys(verify_ip, int(port)))
-        for x in keys:
-            if x.key.get_name() == hostkey.get_name():
-                if x.key.get_fingerprint() == hostkey.get_fingerprint():
-                    break
-                logging.getLogger("radssh.keys").warning(
-                    f"Host {hostname} (IP {verify_ip}) failed SSH key validation - conflicting entry [{x.filename}:{int(x.lineno):d}]"
-                )
-                raise Exception(
-                    f"Host {hostname} (IP {verify_ip}) failed SSH key validation - conflicting entry [{x.filename}:{int(x.lineno):d}]"
-                )
-        else:
-            # No match found for IP
-            if sshconfig.get("stricthostkeychecking", "ask") == "yes":
-                logging.getLogger("radssh.keys").warning(
-                    f"No host key found for IP {verify_ip} ({hostname}) and StrictHostKeyChecking=yes"
-                )
-                raise Exception(f"Missing known_hosts entry for IP: {verify_ip} ({hostname})")
-            add_ip_entry = True
+        add_ip_entry = check_record(verify_ip, is_ip=True)
 
     if not add_host_entry and not add_ip_entry:
         return
