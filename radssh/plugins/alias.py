@@ -48,13 +48,25 @@ def init(**kwargs):
     elif os.path.exists(os.path.expanduser("~/.bashrc")):
         cmd = ["bash", "-ic", "source ~/.bashrc; alias| sed -e 's/^alias //'"]
     elif os.path.exists(os.path.expanduser("~/.profile")):
-        cmd = ["sh", "-ic", ". ~/.profile; alias"]
+        cmd = ["sh", "-ic", ". ~/.profile; alias| sed -e 's/^alias //'"]
     if cmd:
-        p = subprocess.Popen(cmd, stdout=subprocess.PIPE)  # nosec B603
-        p.wait()
-        for line in p.stdout:
-            name, value = line.decode().split("=", 1)
-            aliases[name] = value.strip()[1:-1].replace("'\\''", "'")
+        # run() drains stdout while the child writes. The previous
+        # Popen(...).wait() then read pattern deadlocked as soon as the
+        # alias list plus anything .bashrc printed filled the pipe buffer
+        # (64 KiB): the child blocks writing, the parent blocks waiting.
+        result = subprocess.run(cmd, stdout=subprocess.PIPE)  # nosec B603
+        for line in result.stdout.splitlines():
+            decoded = line.decode(errors="replace")
+            name, sep, value = decoded.partition("=")
+            name = name.strip()
+            if not sep or not name or " " in name:
+                # Not an alias line: a .bashrc that prints to stdout, or an
+                # unprefixed name only if sed ever failed
+                continue
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+                value = value[1:-1]
+            aliases[name] = value.replace("'\\''", "'")
 
 
 def command_listener(cmd):
@@ -81,10 +93,13 @@ def command_listener(cmd):
             pass
 
     # Save last_command prior to alias substitution so that alias
-    # substitution result is not saved into last_command.
+    # substitution result is not saved into last_command. The head comes
+    # from the *current* line, so an alias still applies after !! or !nnn
+    # expanded to a different first word.
     last_command = new_cmd
-    if words[0] in aliases:
-        new_cmd = new_cmd.replace(words[0], aliases[words[0]], 1)
+    current = new_cmd.split()
+    if current and current[0] in aliases:
+        new_cmd = new_cmd.replace(current[0], aliases[current[0]], 1)
     if new_cmd != cmd:
         return new_cmd
     return None

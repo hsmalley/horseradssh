@@ -1,0 +1,94 @@
+"""Local alias loading and history/alias interaction.
+
+The loading tests run the real shell subprocess against a controlled
+$HOME, so the pipeline (source file -> alias -> sed -> parse) is
+exercised end to end instead of mocked.
+"""
+
+import pytest
+
+import radssh.plugins.alias as alias_plugin
+
+
+@pytest.fixture(autouse=True)
+def _clean_state():
+    alias_plugin.aliases.clear()
+    alias_plugin.last_command = ""
+    yield
+    alias_plugin.aliases.clear()
+    alias_plugin.last_command = ""
+
+
+def _home_with(tmp_path, monkeypatch, filename, content):
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    (home / filename).write_text(content)
+    monkeypatch.setenv("HOME", str(home))
+
+
+def test_init_loads_aliases_from_bashrc(tmp_path, monkeypatch):
+    _home_with(
+        tmp_path,
+        monkeypatch,
+        ".bashrc",
+        "alias ll='ls -l'\nalias gs='git status'\n",
+    )
+    alias_plugin.init()
+    assert alias_plugin.aliases == {"ll": "ls -l", "gs": "git status"}
+
+
+def test_init_strips_prefix_on_the_sh_profile_path_too(tmp_path, monkeypatch):
+    # bash prints `alias name='value'` (hence the sed on its two paths); the
+    # sh path had no sed, so a shell emitting that reusable-input form left
+    # keys as "alias ll", which the first-word match can never hit. bash,
+    # dash, and macOS sh were probed while writing this test: dash and
+    # macOS sh print unprefixed (sed no-ops), bash prints prefixed.
+    _home_with(tmp_path, monkeypatch, ".profile", "alias ll='ls -l'\n")
+    alias_plugin.init()
+    assert alias_plugin.aliases == {"ll": "ls -l"}, (
+        f"sh path must strip the 'alias ' prefix; got {sorted(alias_plugin.aliases)}"
+    )
+
+
+def test_init_ignores_stray_stdout_lines(tmp_path, monkeypatch):
+    # Pre-fix: a line without "=" raised ValueError out of init() and
+    # disabled the whole alias plugin for the session
+    _home_with(
+        tmp_path,
+        monkeypatch,
+        ".bashrc",
+        "echo 'Welcome to Ubuntu'\nalias ll='ls -l'\n",
+    )
+    alias_plugin.init()
+    assert alias_plugin.aliases == {"ll": "ls -l"}
+
+
+def test_init_tolerates_unquoted_alias_values(tmp_path, monkeypatch):
+    # Locks parser tolerance: bash, dash, and macOS sh were all probed and
+    # quote even a plain `alias vi=vim`, but the format is shell-defined,
+    # so value.strip()[1:-1] must not chop a bare word
+    _home_with(tmp_path, monkeypatch, ".bashrc", "alias vi=vim\n")
+    alias_plugin.init()
+    assert alias_plugin.aliases == {"vi": "vim"}
+
+
+def test_init_without_any_shell_file_loads_nothing(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "empty-home"))
+    alias_plugin.init()
+    assert alias_plugin.aliases == {}
+
+
+def test_alias_applies_to_history_expanded_line():
+    alias_plugin.aliases["ll"] = "ls -l"
+    alias_plugin.last_command = "ll"
+    # Pre-fix: the alias lookup used the original first word ("!!"), so the
+    # expanded line never reached its own alias
+    assert alias_plugin.command_listener("!!") == "ls -l"
+    # the alias result must not become last_command (comment in the code)
+    assert alias_plugin.last_command == "ll"
+
+
+def test_alias_expands_first_word_and_stores_pre_alias_line():
+    alias_plugin.aliases["ll"] = "ls -l"
+    assert alias_plugin.command_listener("ll -l") == "ls -l -l"
+    assert alias_plugin.last_command == "ll -l"
