@@ -123,3 +123,102 @@ def test_conditional_add_does_not_hold_the_lock_while_prompting(monkeypatch):
     assert hosts.conditional_add("h.example", key) is False
     assert hosts._lines == [], "a declined key must not be added"
     assert observed == [True], "module lock was still held during the prompt"
+
+
+# --- verify_transport_key: the security-relevant verification path --------
+
+
+def _write_kh(path, lines):
+    path.write_text("".join(line + "\n" for line in lines))
+    return str(path)
+
+
+def _fake_transport(key, peer="198.51.100.4"):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        get_remote_server_key=lambda: key,
+        getpeername=lambda: (peer, 22),
+    )
+
+
+def _sshconfig(user_kh, sys_kh, strict="yes", **extra):
+    config = {
+        "userknownhostsfile": user_kh,
+        "globalknownhostsfile": sys_kh,
+        "stricthostkeychecking": strict,
+        "checkhostip": "no",
+        "hashknownhosts": "no",
+    }
+    config.update(extra)
+    return config
+
+
+def test_verify_transport_key_accepts_a_matching_record(tmp_path):
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    recorded = _write_kh(tmp_path / "known_hosts", [f"h.test {key.get_name()} {key.get_base64()}"])
+    config = _sshconfig(recorded, str(tmp_path / "no_sys_file"))
+    # strict mode, matching key: verification passes and adds nothing
+    kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
+    assert len(Path(recorded).read_text().splitlines()) == 1
+
+
+def test_verify_transport_key_rejects_a_conflicting_record(tmp_path):
+    import radssh.known_hosts as kh
+
+    recorded_key = paramiko.RSAKey.generate(2048)
+    offered = paramiko.RSAKey.generate(2048)
+    recorded = _write_kh(
+        tmp_path / "known_hosts", [f"h.test {recorded_key.get_name()} {recorded_key.get_base64()}"]
+    )
+    config = _sshconfig(recorded, str(tmp_path / "no_sys_file"))
+    with pytest.raises(Exception) as excinfo:
+        kh.verify_transport_key(_fake_transport(offered), "h.test", 22, config)
+    assert "failed SSH key validation" in str(excinfo.value)
+    assert "conflicting entry" in str(excinfo.value)
+
+
+def test_verify_transport_key_strict_mode_refuses_a_missing_record(tmp_path):
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    config = _sshconfig(str(tmp_path / "empty"), str(tmp_path / "no_sys_file"), strict="yes")
+    with pytest.raises(Exception) as excinfo:
+        kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
+    assert "Missing known_hosts entry for: h.test" in str(excinfo.value)
+
+
+def test_verify_transport_key_prompt_mode_declined_by_user(tmp_path, monkeypatch):
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    monkeypatch.setattr(kh, "user_input", lambda prompt: "N")
+    config = _sshconfig(str(tmp_path / "empty"), str(tmp_path / "no_sys_file"), strict="ask")
+    with pytest.raises(Exception) as excinfo:
+        kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
+    assert "Declined host key" in str(excinfo.value)
+
+
+def test_verify_transport_key_ask_mode_records_an_accepted_key(tmp_path, monkeypatch):
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    monkeypatch.setattr(kh, "user_input", lambda prompt: "Y")
+    user_kh = tmp_path / "known_hosts"
+    config = _sshconfig(str(user_kh), str(tmp_path / "no_sys_file"), strict="ask")
+    kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
+    content = user_kh.read_text()
+    assert f"h.test {key.get_name()} {key.get_base64()}" in content
+
+
+def test_verify_transport_key_strict_mode_checks_the_ip_too(tmp_path):
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    recorded = _write_kh(tmp_path / "known_hosts", [f"h.test {key.get_name()} {key.get_base64()}"])
+    config = _sshconfig(recorded, str(tmp_path / "no_sys_file"), strict="yes", checkhostip="yes")
+    with pytest.raises(Exception) as excinfo:
+        kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
+    assert "Missing known_hosts entry for IP: 198.51.100.4 (h.test)" in str(excinfo.value)
