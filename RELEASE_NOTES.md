@@ -4,9 +4,9 @@ This release contains documentation changes only. No code changed.
 
 ## Known limitations
 
-- Package metadata still declares no `python_requires` and no upper bound on Paramiko (`paramiko>=2.7.0`); declaring those limits in `pyproject.toml` is Phase 1 of the modernization plan ([docs/planning/01-modernization.md](docs/planning/01-modernization.md)).
-- Host-key verification reads `ssh-rsa` and `ecdsa-sha2-nistp256` from `known_hosts` (`ssh-dss` as well, but only on Paramiko builds that still ship `DSSKey` — Paramiko 4 and 5 skip those lines as unreadable). `ssh-ed25519` and other modern key types are unreadable, so a host pinned with such a key fails in `StrictHostKeyChecking=yes` mode and prompts on every session in `ask` mode. Ed25519 works for client authentication.
-- Phase 0 of the modernization (Python 3.12+ and Paramiko 4/5 compatibility) was verified on Python 3.14.10 with Paramiko 5.1.0; Python 3.11 is compile-checked only until the CI matrix (Phase 2) exists.
+- Not published to PyPI: install from a source checkout (`uv pip install .`). PyPI's `radssh` package is the unmaintained upstream, frozen at 1.1.2.
+- Host-key verification reads `ssh-ed25519`, `ecdsa-sha2-nistp256/384/521`, and `ssh-rsa` from `known_hosts` (`ssh-dss` only on Paramiko builds that still ship `DSSKey`). Certificate lines (`*-cert-v01@openssh.com`) remain unreadable — no CA-trust design exists yet — so a host pinned only by certificate fails in `StrictHostKeyChecking=yes` mode and prompts in `ask` mode. Ed25519 works for client authentication.
+- Supported range: Python 3.14+ with Paramiko 4 or 5, declared in `pyproject.toml` (`requires-python`, `paramiko>=4`) and verified on Python 3.14.10 with Paramiko 5.1.0. CI across the range is Phase 2.
 
 ## Documentation changes
 

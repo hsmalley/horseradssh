@@ -1,111 +1,93 @@
-# Install RadSSH
+# Install HorseradSSH
 
-Use this guide to install RadSSH in a fresh environment, in a virtual environment, or from source.
+Use this guide to install HorseradSSH in a fresh environment, in a virtual environment, or from source.
 
 ## Prerequisites
 
-- Python 3.10 or 3.11. RadSSH imports the `imp` module, which the standard library removed in Python 3.12, so the shell loads no plugins on 3.12 and later. See [Supported Python versions](#supported-python-versions).
-- Paramiko 2.7 through 3.x. Paramiko 4 and 5 removed `paramiko.DSSKey` and `paramiko.__version_info__`, both of which RadSSH calls.
+- Python 3.14 or newer, declared as `requires-python` in `pyproject.toml` (`.python-version` pins the development interpreter). See [Supported Python versions](#supported-python-versions).
+- Paramiko 4 or 5, declared as `paramiko>=4`.
 - `netaddr` (installed automatically as a dependency)
 - A working `ssh` client for host key trust (RadSSH reuses `~/.ssh/known_hosts` and `~/.ssh/config`)
 
 ## Supported Python versions
 
-Phase 0 of the modernization was verified on Python 3.14.10 with Paramiko 5.1.0. Interpreter status:
+The supported range is Python 3.14+ with Paramiko 4 or 5, verified on Python 3.14.10 with Paramiko 5.1.0. Installers enforce it from `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4`); older interpreters are refused at install time instead of failing at runtime.
 
-| Interpreter    | Result                                                                                                                                |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 3.11           | Compiles: all tracked files pass `py_compile`. Runtime not re-verified since the audit.                                               |
-| 3.12 and later | Works: Phase 0 replaced `imp` with `importlib`, so plugins load (`tests/test_phase0.py` covers the loader).                           |
-| Paramiko 4, 5  | Works: the release is read from `paramiko.__version__`, and DSA (`DSSKey`) paths degrade cleanly instead of raising `AttributeError`. |
-
-The package metadata still declares no `python_requires` and no upper bound on Paramiko (`paramiko>=2.7.0`); declaring those limits belongs to Phase 1 ([modernization plan](../planning/01-modernization.md)). Until then, pin the interpreter as shown below.
+| Component             | Status                                                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Python 3.14+          | Supported and verified; `tests/test_phase0.py` and `tests/test_known_hosts.py` cover the modernization fixes.               |
+| Python 3.13 and older | Refused at install via `Requires-Python`. The tree compiled on 3.11 before the floor was declared; nothing older is tested. |
+| Paramiko 4, 5         | Supported: the release is read from `paramiko.__version__`, and DSA (`DSSKey`) paths degrade cleanly.                       |
 
 ## Install with uv
 
 `uv` selects the interpreter, creates the environment, and resolves dependencies in one step. It is the recommended workflow for this repository.
 
 ```bash
-# In a source checkout: create an environment on a working interpreter and install
-uv venv --python 3.11
+# In a source checkout: create an environment (uv reads .python-version) and install
+uv venv
 uv pip install .
 ```
 
-Pin the interpreter for the project so every later `uv` command picks the same one. `uv python pin` writes `.python-version`:
+`.python-version` pins the project interpreter, so every later `uv` command picks the same one. For a reproducible environment, `uv sync` creates it from `uv.lock` and includes the `dev` tools (pytest, ruff, mypy):
 
 ```bash
-uv python pin 3.11
-uv pip install .
+uv sync
 ```
-
-Once `pyproject.toml` exists, `uv sync` replaces `uv pip install` and reads `uv.lock` for a reproducible environment.
 
 For a tool install that exposes commands on `PATH`:
 
 ```bash
-uv tool install --python 3.11 .
+uv tool install .
 ```
 
-RadSSH has no console script entry points. `uv tool install` gives you no runnable command, so use `uv run` with the module form:
+HorseradSSH provides a `horseradssh` console script; the module form works as well:
 
 ```bash
+horseradssh <hosts...>
 uv run python -m radssh.shell <hosts...>
 ```
 
 ## Install for development
 
-Use an editable install so edits to the checkout take effect without reinstalling. A `.env` file is a supported way to give `uv` project settings before `pyproject.toml` exists:
+`uv sync` creates an editable environment from `uv.lock`, including the `dev` group (pytest, ruff, mypy), so edits to the checkout take effect without reinstalling:
 
 ```bash
-# .env
-UV_PROJECT_ENVIRONMENT = ".venv"
-UV_PYTHON = "3.11"
-```
-
-```bash
-uv venv --python 3.11
-uv pip install -e .
-uv pip install pytest ruff mypy
+uv sync
 uv run python -m radssh.shell <hosts...>
+uv run pytest
 ```
 
-Run linters and formatters without adding them to the environment:
+Run every check against the whole tree through the pre-commit hooks (see the repository `Makefile`):
 
 ```bash
-uvx ruff check radssh tests
-uvx --with=mypy mypy radssh/ssh.py
+make lint
 ```
 
 Two behaviors to know when you install from a checkout:
 
-- `setup.py` merges `radssh/core_plugins/` and `radssh/extra_plugins/` into `radssh/plugins/` at build time, and runs `os.mkdir('radssh/plugins')` when the file is imported. An install from a checkout therefore writes into the working tree. Both paths are gitignored, so `git status` stays clean.
-- To read the installed version, run `python setup.py --version` (prints `1.3.0`) or `python -c "import radssh; print(radssh.version)"`. The attribute `radssh.__version__` does not exist.
+- There is no build-time file copying: the plugin packages (`radssh.plugins`, `radssh.extra_plugins`) ship as source, so an install never writes into the working tree.
+- To read the installed version, run `python -c "import radssh; print(radssh.version)"`. The attribute `radssh.__version__` does not exist.
 
 ## Install with pip
 
 ```bash
-python3.11 -m venv venv
+python3.14 -m venv venv
 source venv/bin/activate
 pip install .
 ```
 
-To install from PyPI, replace `.` with `radssh`. Pip resolves `paramiko` and `netaddr` automatically. Constrain Paramiko where your environment offers Paramiko 4 or newer:
-
-```bash
-pip install 'paramiko<4'
-```
-
-The package installs as `radssh` plus a `radssh.plugins` subpackage. Plugin modules in the source tree are copied into the `plugins` directory at install time, so the import path in an installed distribution is `radssh.plugins`, not `radssh.core_plugins`.
+The distribution is named `horseradssh` (not yet published to PyPI); `pip` resolves `paramiko>=4` and `netaddr` automatically. The import package remains `radssh`, with `radssh.plugins` and `radssh.extra_plugins` shipping as source — there is no build-time copying.
 
 ## Verify the install
 
-Confirm that the plugin loader imports. This is the check that detects an unsupported interpreter:
+Confirm that the plugin framework imports:
 
 ```bash
 python -c "import radssh.plugins; print('plugins import OK')"
 ```
 
-You see `plugins import OK`. The Phase 0 fixes removed the `imp` dependency, so this works on Python 3.12 and later too.
+You see `plugins import OK`.
 
 Then run the diagnostic module:
 
@@ -126,9 +108,9 @@ If you see an error, it means dependencies are missing or mismatched. Resolve th
 
 ## Common failure modes
 
-- **`Plugins directory not found - *commands disabled`.** The plugin loader failed to import. This is a Python version problem (3.12 or later), not a missing directory. Confirm with `python -c "import radssh.plugins"`.
-- **`AttributeError: module 'paramiko' has no attribute '__version_info__'`.** Paramiko 4 or 5 is installed. Install `paramiko<4`, or use the import check in [Verify the install](#verify-the-install).
-- **`ModuleNotFoundError: No module named 'paramiko.DSSKey'` or a DSA key warning.** Paramiko 4 and 5 removed the DSA key type. Generate a new key with `ssh-keygen -t ed25519`.
+- **`Plugins directory not found - *commands disabled`.** The plugin framework failed to import at startup. Confirm the package is installed with `python -c "import radssh.plugins"` and read the `RuntimeWarning` text for the failing module.
+- **`AttributeError: module 'paramiko' has no attribute '__version_info__'`.** You are running the unmaintained upstream `radssh` or a pre-modernization checkout. Install this fork from source: `uv pip install .`.
+- **DSA keys do not load.** Paramiko 4 and 5 removed the DSA key type; HorseradSSH skips those paths. Generate a new key with `ssh-keygen -t ed25519`.
 - **`ModuleNotFoundError: No module named 'netaddr'`.** Dependencies did not resolve. Install them explicitly: `pip install paramiko netaddr` (or `uv pip install paramiko netaddr`).
 - **Paramiko install fails.** Try `pip install paramiko` first; pre-install Paramiko with your distribution's package manager (`apt`/`dnf`/`yum`) if the wheel build fails.
 - **Cryptography fails to build.** Install `python3-dev`, `libssl-dev`, `libffi-dev` (or the platform equivalents), then retry `pip install cryptography`.
@@ -136,5 +118,5 @@ If you see an error, it means dependencies are missing or mismatched. Resolve th
 ## Uninstall
 
 ```bash
-pip uninstall radssh
+pip uninstall horseradssh
 ```

@@ -362,11 +362,16 @@ def radssh_shell_main():
 
     # Load Plugins to aid in host lookups and add *commands dynamically
     loaded_plugins = {}
-    exe_dir = os.path.dirname(os.path.realpath(sys.argv[0]))
-    system_plugin_dir = os.path.join(exe_dir, "plugins")
+    # System plugins ship inside the package. Derive their directories from
+    # this file's location so discovery works from any cwd or argv[0] (Phase 1.2).
+    package_dir = os.path.dirname(os.path.abspath(__file__))
+    system_plugin_dirs = [
+        os.path.join(package_dir, "plugins"),
+        os.path.join(package_dir, "extra_plugins"),
+    ]
     disable_plugins = defaults["disable_plugins"].split(",")
     plugin_dirs = [x for x in defaults["plugins"].split(";") if x]
-    plugin_dirs.append(system_plugin_dir)
+    plugin_dirs.extend(system_plugin_dirs)
 
     for x in plugin_dirs:
         plugin_dir = os.path.abspath(os.path.expanduser(x))

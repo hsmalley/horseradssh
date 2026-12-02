@@ -19,10 +19,10 @@ import pytest
 from radssh.__main__ import _paramiko_release
 from radssh.authmgr import AuthManager, RSAES_OAEP_Text, _dsa_key
 from radssh.config import load_default_settings
-from radssh.core_plugins import StarCommand, alias, discover_plugin, load_plugin
 from radssh.dispatcher import Dispatcher
 from radssh.known_hosts import HostKeyEntry, UnreadableKey
 from radssh.pkcs import PKCS_OAEP, PKCSError
+from radssh.plugins import StarCommand, alias, discover_plugin, load_plugin
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 

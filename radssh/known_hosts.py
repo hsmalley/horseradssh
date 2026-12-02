@@ -263,7 +263,7 @@ class KnownHosts:
                                 self._wildcards.append((h, offset + lineno))
                             else:
                                 self._index[h].append(offset + lineno)
-                except (UnreadableKey, TypeError):
+                except UnreadableKey, TypeError:
                     logging.getLogger("radssh.keys").error(
                         f"Skipping unloadable key line ({filename}:{int(lineno + 1):d}): {line}"
                     )
@@ -415,9 +415,14 @@ class HostKeyEntry:
                         filename,
                     )
                 key = paramiko.DSSKey(data=base64.b64decode(key))
-            elif keytype == "ecdsa-sha2-nistp256":
+            elif keytype.startswith("ecdsa-sha2-nistp"):
                 key = paramiko.ECDSAKey(data=base64.b64decode(key), validate_point=False)
+            elif keytype == "ssh-ed25519":
+                key = paramiko.Ed25519Key(data=base64.b64decode(key))
             else:
+                # Certificate lines (*-cert-v01@openssh.com) and unknown types
+                # land here: no CA-trust design exists yet, so they stay
+                # unreadable (skipped with a logged error).
                 raise UnreadableKey("Invalid known_hosts line", line, lineno, filename)
             return cls(names, key, marker, lineno, filename)
         except Exception as e:

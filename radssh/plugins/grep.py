@@ -72,7 +72,7 @@ def star_error(cluster, logdir, cmdline, *args):
                 elif job.result.return_code in specific_codes:
                     # or if an explicit list was specified, check against that
                     enable_hosts.append(str(host))
-        except (TypeError, KeyError):
+        except TypeError, KeyError:
             pass
     if enable_hosts:
         print("Enabling:", enable_hosts, f"( {len(enable_hosts):d} hosts)")

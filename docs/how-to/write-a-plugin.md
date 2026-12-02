@@ -39,21 +39,13 @@ All of these are optional. A module that defines none of them is loaded but does
 
 ## Import path
 
-The `StarCommand` class is at a different import path in an installed distribution than in a source checkout:
-
-| Context                                                 | Import                                        |
-| ------------------------------------------------------- | --------------------------------------------- |
-| Installed package (`uv pip install .`, `pip install .`) | `from radssh.plugins import StarCommand`      |
-| Source checkout, running from the repository root       | `from radssh.core_plugins import StarCommand` |
-
-The source tree keeps plugin modules in `radssh/core_plugins/` and `radssh/extra_plugins/`, and the build step copies them into `radssh/plugins/`. Code that must work in both contexts uses a guarded import:
+One path everywhere — source checkout or installed distribution:
 
 ```python
-try:
-    from radssh.plugins import StarCommand  # installed
-except ImportError:
-    from radssh.core_plugins import StarCommand  # source checkout
+from radssh.plugins import StarCommand
 ```
+
+Plugin modules live in `radssh/plugins/` (loaded by default) and `radssh/extra_plugins/` (optional). Both ship as source; there is no build-time copying, and the shell discovers them from the package location.
 
 ## Minimal example
 
@@ -110,7 +102,7 @@ Start the shell and list the command. Use the module form of the plugin tool:
 python -m radssh.plugins list
 ```
 
-This lists loaded plugins and reports any that failed to import. The command imports the plugin loader, so it fails on Python 3.12 and later. Where that is your interpreter, confirm the plugin file imports on its own:
+This lists loaded plugins and reports any that failed to import. To check a plugin file in isolation:
 
 ```bash
 python -c "import importlib.util,sys; s=importlib.util.spec_from_file_location('greet',\"$HOME/radssh_plugins/greet.py\"); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.star_commands)"

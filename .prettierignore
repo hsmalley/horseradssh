@@ -1,7 +1,6 @@
 build/
 dist/
 *.egg-info/
-radssh/plugins/
 docs/build/
 docs/source/_static/
 node_modules/

@@ -32,14 +32,14 @@ Exit test: on Python 3.12+, `python -m radssh` prints the diagnostic report inst
 | 1.6 | Known-hosts key types: `ssh-ed25519`, all `ecdsa-sha2-nistp*`, certificate types (audit finding 5)                     | `radssh/known_hosts.py:383-400` |
 | 1.7 | Remove the `install` script; remove the duplicate `README`                                                             | `install`, `README`             |
 
-Exit test: `uv sync && uv run radssh *help` lists plugins in a fresh `uv` environment, and `uv pip install <checkout>` on Python 3.13 resolves a Paramiko version the code supports.
+Exit test: `uv sync && uv run radssh *help` lists plugins in a fresh `uv` environment, and `uv pip install <checkout>` on Python 3.14 resolves a Paramiko version the code supports.
 
 ## Phase 2 — Tests, CI, and the scale baseline
 
 | #   | Change                                                                                               | Why                                                  |
 | --- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | 2.1 | Convert `tests/dispatcher.py` and `tests/pkcs.py` to pytest; add one regression test per Phase 0 fix | The audit exists because nothing caught findings 1-6 |
-| 2.2 | CI matrix: Python 3.11-3.13, Paramiko 3.x and 5.x, `ruff`, `mypy`                                    | Latent failures are scheduled, not hypothetical      |
+| 2.2 | CI matrix: Python 3.14-3.15, Paramiko 4.x and 5.x, `ruff`, `mypy`                                    | Latent failures are scheduled, not hypothetical      |
 | 2.3 | Packaging job: build sdist and wheel, assert the plugin tree ships                                   | Would have caught audit finding 14                   |
 | 2.4 | **Scale baseline benchmark** — see below                                                             | Gate on D4                                           |
 

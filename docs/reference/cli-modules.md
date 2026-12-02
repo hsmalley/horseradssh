@@ -2,7 +2,7 @@
 
 RadSSH ships six command-line modules. Each is invoked as `python -m radssh.<module>`. RadSSH has no console script entry points, so the module form is the only supported spelling.
 
-Run these on Python 3.10 or 3.11 with Paramiko 2.7 through 3.x. The status column records what happens elsewhere; see [How-to → Install](../how-to/install.md#supported-python-versions).
+Run these on Python 3.14+ with Paramiko 4 or 5. The status column records what happens elsewhere; see [How-to → Install](../how-to/install.md#supported-python-versions).
 
 | Module           | Status on Python 3.12+                                                              | Status on Paramiko 4/5                                                  |
 | ---------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |

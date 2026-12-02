@@ -47,10 +47,10 @@ The `StarCommand` class provides:
 - `help_text` — full help text (shown by `*help`)
 - `min_args` / `max_args` — argument count validation
 - `auto_help` — whether to print help if the argument count is wrong
-- `version` — optional version string (`radssh/core_plugins/__init__.py:120`)
+- `version` — optional version string (`radssh/plugins/__init__.py`)
 - `tab_completion` — optional function for tab completion
 
-If the handler has no docstring and you pass no `help_text`, the `else` branch writes to `self.synopsis` instead of `self.help_text` (`radssh/core_plugins/__init__.py:116`), so the instance has no `help_text` and `*help` raises `AttributeError` for it. Always give the handler a docstring or pass `help_text=`.
+If the handler has no docstring and you pass no `help_text`, the fallback fills both attributes with a "not provided" placeholder, so `*help` always has something to print — but a real docstring or `help_text=` is better.
 
 ## Settings plumbing
 

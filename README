@@ -1,8 +1,0 @@
-# RadSSH
-
-See [README.md](README.md) for the current front door to the project.
-
-This file is retained for convenience only and does not contain current documentation.
-The legacy installation instructions that used to appear here (Python 2.6/2to3-era
-`sudo python setup.py install`) are out of date. Use `pip install radssh` or the
-[install guide](docs/how-to/install.md).

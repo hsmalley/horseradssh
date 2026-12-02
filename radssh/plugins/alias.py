@@ -76,7 +76,7 @@ def command_listener(cmd):
             n = int(words[0][1:])
             hist = gather_history()
             new_cmd = hist[n - 1]
-        except (ValueError, IndexError):
+        except ValueError, IndexError:
             # !nnn with a non-numeric or out-of-range entry: leave as typed
             pass
 

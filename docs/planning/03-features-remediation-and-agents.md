@@ -35,7 +35,7 @@ Design points:
 
 - Reuse the transport `put()` seam from [02](02-transport-evaluation.md); the backend decides SFTP vs Mitogen file transfer vs `kubectl cp` later.
 - Results need a first-class record: host, script hash, start/end, exit code, output paths. Today results live in the console; agents and runbooks need them as data.
-- **Inference:** a `*push` plugin follows the existing `core_plugins` pattern; the collection/report format is the real design decision.
+- **Inference:** a `*push` plugin follows the existing `radssh.plugins` pattern; the collection/report format is the real design decision.
 
 ### 3. Runbooks
 

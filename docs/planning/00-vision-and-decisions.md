@@ -36,9 +36,9 @@ Verified by file reading. Every one of these is Paramiko-shaped and must be rewo
 
 - `radssh/authmgr.py` — key loading, agent, user keys
 - `radssh/known_hosts.py` — host-key policy (audit finding 5: key-type gap)
-- `radssh/core_plugins/jumpbox.py` — proxy connections
-- `radssh/core_plugins/sftp.py` — file transfer
-- `radssh/core_plugins/star_tty.py` — interactive pty sessions
+- `radssh/plugins/jumpbox.py` — proxy connections
+- `radssh/plugins/sftp.py` — file transfer
+- `radssh/plugins/star_tty.py` — interactive pty sessions
 - `radssh/keepalive.py` — transport keepalive
 - `radssh/pkcs.py` — key crypto layer (audit finding 17)
 

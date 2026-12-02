@@ -3,7 +3,6 @@ docs/build
 build/
 dist/
 radssh.egg-info/
-radssh/plugins
 __pycache__/
 .ruff_cache/
 *.py[cod]
@@ -17,3 +16,8 @@ env/
 
 # RadSSH shell session logs (default logdir=session_%Y%m%d_%H%M%S)
 session_*/
+
+
+# HorseradSSH packaging artifacts (distribution name differs from the import package)
+horseradssh.egg-info/
+horseradssh.egg-info

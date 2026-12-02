@@ -1,10 +1,10 @@
 # Migration and roadmap
 
-What has changed in 1.3.x, what is deprecated, and where RadSSH is headed.
+What has changed in 1.3.x, what is deprecated, and where HorseradSSH is headed.
 
 ## 1.3.0 (current)
 
-- Dropped Python 2 support. That release declared a Python 3.5+ floor; the code as it stands actually runs on Python 3.10 and 3.11 only (see [Compatibility notes](#compatibility-notes)).
+- Dropped Python 2 support. That release declared a Python 3.5+ floor; the pre-fork code ran on Python 3.10 and 3.11, while the HorseradSSH tree requires Python 3.14+ (see [Compatibility notes](#compatibility-notes)).
 - Added ed25519 key support.
 - Single-host `auto_tty=on` to jump straight into `*tty` mode.
 - `ordered_placeholder` option for ordered output mode.
@@ -19,7 +19,7 @@ What has changed in 1.3.x, what is deprecated, and where RadSSH is headed.
 - `radssh.hostkey` module will be removed. Use `radssh.known_hosts` (already the default).
 - `include_agent` and `include_userkeys` parameters to `AuthManager` will be removed. Use `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`).
 - Sphinx documentation tree will be removed (legacy RST pages).
-- `install` script will be removed.
+- ~~`install` script will be removed.~~ Removed in Phase 1.
 
 ## 1.1.x and earlier
 
@@ -28,23 +28,19 @@ What has changed in 1.3.x, what is deprecated, and where RadSSH is headed.
 
 ## Pending modernization (see `docs/audit.md`)
 
-- `setup.py` → `pyproject.toml`
 - `netaddr` → `ipaddress`
-- Real pytest suite + CI
+- CI pipeline (a pytest suite exists: `tests/`)
 - Mark `hostkey.py` deprecated
-- Console script entry points
 
 ## Compatibility notes
 
-- Verified on Python 3.10 and 3.11 with Paramiko 2.7 through 3.x.
-- Python 3.12 and later: no plugin loads. `radssh/plugins/__init__.py:89` imports `imp`, which the standard library removed in 3.12.
-- Paramiko 4 and 5: `python -m radssh` raises `AttributeError` (`paramiko.__version_info__` is gone), and DSA key paths raise `AttributeError` (`paramiko.DSSKey` is gone).
-- The package metadata declares no `python_requires` at all and `paramiko>=2.7.0` with no upper bound, so installers pick combinations the code does not support. Declaring the real ceilings in `pyproject.toml` is the first packaging task.
+- Verified on Python 3.14.10 with Paramiko 5.1.0; the supported range is Python 3.14+ with Paramiko 4 or 5, declared in `pyproject.toml` (`requires-python`, `paramiko>=4`).
+- Pre-modernization checkouts (the audit's subject) do not run on Python 3.12+ or Paramiko 4/5: they import `imp` and read `paramiko.__version_info__`/`DSSKey`. Those fixes are Phase 0 of [the modernization plan](../planning/01-modernization.md).
 - Older 1.x versions work on Python 3.3+ and should be considered unmaintained.
 
 ## Modernization plan
 
-The phased plan, with the evidence for each item, is in [Audit](../audit.md).
+The phased plan, with the evidence for each item, is in [Audit](../audit.md) and [Planning → Modernization](../planning/01-modernization.md).
 
 ## Next steps
 
