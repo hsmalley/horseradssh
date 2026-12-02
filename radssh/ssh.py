@@ -730,7 +730,7 @@ class Cluster:
                 tunnel_list.append((host, s))
             except Exception as e:
                 self.console.q.put((("TUNNEL", True), f"Unable to tunnel to {host}: {e}"))
-        return Cluster(tunnel_list, self.auth)
+        return Cluster(tunnel_list, self.auth, console=self.console, defaults=self.defaults)
 
     def multiplex(self, mux_command="echo /mnt/gluster-brick*"):
         """Create a multiplex cluster based on the output of a command against the current cluster"""

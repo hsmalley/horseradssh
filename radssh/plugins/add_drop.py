@@ -27,10 +27,17 @@ def star_add(cluster, logdir, cmd, *args):
         else:
             print(f"Host {host} already connected")
     if new_hosts:
-        new_cluster = ssh.Cluster(new_hosts, auth=cluster.auth, defaults=cluster.defaults)
+        # Share the live console: a throwaway one would leak a blocked
+        # output thread per *add call
+        new_cluster = ssh.Cluster(
+            new_hosts, auth=cluster.auth, console=cluster.console, defaults=cluster.defaults
+        )
         for k, v in new_cluster.connections.items():
             cluster.connections[k] = v
             cluster.connect_timings[k] = new_cluster.connect_timings[k]
+        # The transports now belong to the caller's cluster; shut down the
+        # throwaway thread pool that connected them
+        new_cluster.dispatcher.terminate()
 
         print("Added to cluster:")
         for host, status in new_cluster.status():

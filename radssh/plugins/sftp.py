@@ -80,17 +80,22 @@ def propagate_file(cluster, logdir, cmd, *args):
     # Get a temp filename (and fd, but close that immediately, we just want the name)
     fd, tempname = tempfile.mkstemp()
     os.close(fd)
-    print(f"Fetching master copy of {path} from [{source_host}]")
-    # Here, we don't care if the source node is enabled or not, grab the file content regardless
-    t = cluster.connections[source_host]
-    s = t.open_sftp_client()
-    s.get(path, tempname)
-    attrs = s.stat(path)
-    s.close()
-    # Now use cluster.sftp directly to push out the file, including the saved attrs
-    print("Pushing master copy to remote hosts...")
-    cluster.sftp(tempname, path, attrs)
-    os.remove(tempname)
+    try:
+        print(f"Fetching master copy of {path} from [{source_host}]")
+        # Here, we don't care if the source node is enabled or not, grab the file content regardless
+        t = cluster.connections[source_host]
+        s = t.open_sftp_client()
+        try:
+            s.get(path, tempname)
+            attrs = s.stat(path)
+        finally:
+            s.close()
+        # Now use cluster.sftp directly to push out the file, including the saved attrs
+        print("Pushing master copy to remote hosts...")
+        cluster.sftp(tempname, path, attrs)
+    finally:
+        # A failure mid-transfer used to leave the fetched master copy behind
+        os.remove(tempname)
 
 
 def custom_completer(completer, buffer, lead_in, text, state):
@@ -102,7 +107,7 @@ def custom_completer(completer, buffer, lead_in, text, state):
 
 
 star_commands = {
-    "*sftp": StarCommand(sftp, tab_completion=custom_completer),
-    "*run": StarCommand(script_file_runner, tab_completion=custom_completer),
+    "*sftp": StarCommand(sftp, min_args=1, tab_completion=custom_completer),
+    "*run": StarCommand(script_file_runner, min_args=1, tab_completion=custom_completer),
     "*propagate": propagate_file,
 }

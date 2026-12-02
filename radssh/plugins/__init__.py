@@ -133,18 +133,21 @@ class StarCommand:
         self.tab_completion = tab_completion
 
     def __call__(self, cluster, logdir, cmd, *args):
+        def plural(count):
+            return f"{count} argument" + ("s" if count != 1 else "")
+
         # Bypass calling if auto-help or if argument count out of range
         if self.auto_help and ("--help" in args or "-h" in args or "-?" in args):
             print(self.help_text)
         elif len(args) < self.min_args:
             if self.max_args == self.min_args:
-                print(cmd.split()[0], "takes exactly", self.min_args, "arguments")
+                print(cmd.split()[0], "takes exactly", plural(self.min_args))
             else:
-                print(cmd.split()[0], "takes at least", self.min_args, "arguments")
+                print(cmd.split()[0], "takes at least", plural(self.min_args))
             print(self.help_text)
         elif self.max_args is not None and len(args) > self.max_args:
             if self.max_args:
-                print(cmd.split()[0], "takes at most", self.max_args, "arguments")
+                print(cmd.split()[0], "takes at most", plural(self.max_args))
             else:
                 print(cmd.split()[0], "takes no arguments")
             print(self.help_text)
