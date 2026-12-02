@@ -1,0 +1,44 @@
+# RadSSH documentation
+
+RadSSH is a parallel SSH command runner. It connects to clusters of hosts over SSH, authenticates the current user, and runs each command line in parallel on every live host. It ships with a loadable plugin system and a Python API.
+
+This documentation is organized with the [Diátaxis](https://diataxis.fr/) framework: the four kinds of documentation you can use independently, so you can stop hunting for "the doc that explains X".
+
+| Page | Diátaxis quadrant | Choose it when… |
+|------|-------------------|-----------------|
+| [Tutorials](tutorials/getting-started.md) | Tutorials | You are learning RadSSH for the first time, and want a guided, hands-on path to a working session. |
+| [How-to guides](how-to/) | How-to guides | You know RadSSH well enough to know what you want done, and need the recipe. |
+| [Reference](reference/) | Reference | You need facts: a command, a setting, a signature, the exact file format. |
+| [Explanation](explanation/) | Explanation | You want to understand why things are designed a certain way, or how the parts fit together. |
+| [Audit](audit.md) | Audit | You want the repo health check: findings, backlog, and what's stale. |
+
+## Quick orientation
+
+- **Never used RadSSH?** Start with the [getting started tutorial](tutorials/getting-started.md).
+- **Need to fix something specific?** Jump to [how-to guides](how-to/).
+- **Need exact facts?** Use the [reference](reference/) — commands, settings, formats, API signatures.
+- **Need to understand why?** Read [explanation](explanation/) — architecture, precedence, host keys, plugin model.
+
+## Ground rules used by this documentation
+
+The Microsoft style guide is applied throughout:
+
+- Use the active voice and the second person ("you", "run", "set"). Avoid passive constructions.
+- Use sentence-case headings.
+- Refer to UI elements in *italics* and code in `backticks`.
+- Use plain English. Avoid unexplained jargon.
+- Keep steps in numbered order; state one action per step.
+- Keep consistent terminology: **host** = remote machine, **cluster** = the set of hosts in one session, **session** = one `radssh.shell` invocation, **StarCommand** (`*`) = an in-session meta-command.
+
+## Sphinx build
+
+The Sphinx documentation tree under `docs/source/` is **deprecated** and scheduled
+for removal in the 2.0 cleanup. A rebuild — either in-place or generated from the
+Diátaxis Markdown via `myst-parser` — is tracked as a TODO in
+[docs/TODO.md](TODO.md). Until then, the Markdown under `docs/tutorials/`,
+`docs/how-to/`, `docs/reference/`, and `docs/explanation/` is the primary source
+of truth.
+
+## Legacy material
+
+The Sphinx tree under `docs/source/` was written before this Diátaxis reorganization. It still exists for historical reference but is **deprecated**: several pages contain stale Python 2.6-era instructions. The new pages under `docs/tutorials/`, `docs/how-to/`, `docs/reference/`, and `docs/explanation/` supersede them. The legacy tree is scheduled for removal in the 2.0 cleanup.

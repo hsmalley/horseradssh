@@ -1,0 +1,59 @@
+# Customize configuration
+
+Use this guide to set RadSSH behavior without editing code.
+
+## Where settings live
+
+RadSSH reads settings from three sources, in increasing order of precedence:
+
+1. Embedded defaults (inside the package; printable via `python -m radssh.config`)
+2. System file `/etc/radssh_config` (if it exists)
+3. User file `~/.radssh_config` (if it exists) — controlled by the `user.settings` setting
+4. Command-line `--keyword=value` options (highest precedence, and only honored if `user.settings` is set)
+
+## Step 1: Dump the default template
+
+Run the config utility and save the output:
+
+```bash
+python -m radssh.config > ~/.radssh_config
+```
+
+The output is a comment-only template. Each line is a `keyword=value` setting commented out.
+
+## Step 2: Edit the file
+
+Uncomment the lines you want to change, and set values. Some useful defaults:
+
+- `output_mode=ordered` — preserve host ordering when output arrives
+- `socket.timeout=60` — longer connection/read timeout
+- `max_threads=120` — thread pool size for output dispatch
+- `logdir=session_%Y%m%d_%H%M%S` — session logging directory (expands datetime elements)
+- `show_altered_commands=on` — print when a plugin modifies your command
+- `plugin.star_tty.prompt_delay=10` — slower `*tty` prompt delay
+
+Full list of settings: [Reference → Configuration settings](../reference/config-settings.md).
+
+## Step 3: Override on the command line
+
+Any setting can be passed inline to a shell invocation:
+
+```bash
+python -m radssh.shell --output_mode=ordered --socket.timeout=60 huey dewey louie
+```
+
+Command-line options override user and system settings — provided `user.settings` is configured (which is the default).
+
+## Disable user settings (system-admin mode)
+
+Set `user.settings=` to a blank value in `/etc/radssh_config`. RadSSH then ignores the user config file entirely and ignores command-line settings.
+
+## Validate
+
+After editing, verify the loaded config:
+
+```bash
+python -m radssh.config
+```
+
+That prints the default template. Run a session with `--show_altered_commands=on` (or check the log) to confirm your settings are being honored.

@@ -3,6 +3,12 @@
    You can adapt this file completely to your liking, but it should at least
    contain the root `toctree` directive.
 
+.. note::
+   **This Sphinx documentation tree is deprecated.** The Diátaxis documentation
+   in ``docs/`` (tutorials, how-to guides, reference, explanation) is the
+   primary source of truth. This tree is kept for historical reference only
+   and does not reflect current behavior.
+
 Welcome to RadSSH!
 ==================
 

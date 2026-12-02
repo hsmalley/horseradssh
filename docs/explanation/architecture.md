@@ -1,0 +1,66 @@
+# Architecture
+
+RadSSH is a layered Python package built on Paramiko. The layers move from SSH transport up to the interactive shell.
+
+## Layer diagram
+
+```
+┌────────────────────────────────────────────────┐
+│ radssh.shell.py                                   │  interactive prompt, history, command listeners
+├────────────────────────────────────────────────┤
+│ radssh.ssh.Cluster                            │  orchestrates connections, dispatch, logging
+├────────────────────────────────────────────────┤
+│ radssh.authmgr.AuthManager (+ radssh.pkcs)     │  authentication: keys, agent, passwords, AuthFile
+│ radssh.known_hosts.KnownHosts                 │  host key trust (OpenSSH-compatible)
+├────────────────────────────────────────────────┤
+│ radssh.dispatcher.Dispatcher                 │  thread pool, queue-based results
+├────────────────────────────────────────────────┤
+│ radssh.streambuffer.StreamBuffer             │  line-buffered output per host
+├────────────────────────────────────────────────┤
+│ radssh.console.RadSSHConsole                 │  color-coded, single-console output formatter
+└────────────────────────────────────────────────┘
+        ▲ Paramiko (SSH transport)
+```
+
+## Core concepts
+
+### Cluster
+
+The `Cluster` is the main object. It owns:
+
+- One SSH transport per host (or a connection to a jumpbox for tunneling)
+- A thread pool for dispatching commands in parallel
+- Console output via a single background thread
+- Session logging to a `logdir`
+
+### Dispatcher
+
+The thread pool. Submits jobs with a queue, collects results, and exposes `async_results` for the shell to poll.
+
+### StreamBuffer
+
+Line-buffering per host. Pushed output is parsed into lines, buffered, and handed to the console for formatting.
+
+### Console
+
+Queue-driven formatter. Each host gets a color tag. Output can be `stream`, `ordered`, or `off`.
+
+### AuthManager
+
+Authentication is a separate concern from the connection. AuthManager enumerates candidate credentials (keys, agent, passwords, AuthFile) and tries them in order. Failures are per-host, not fatal.
+
+### KnownHosts
+
+Host key verification is OpenSSH-compatible: `~/.ssh/known_hosts` is consulted with StrictHostKeyChecking semantics from `~/.ssh/config`.
+
+## Session lifecycle
+
+1. Shell starts, loads config, reads `~/.ssh/config`, loads plugins.
+2. Cluster is created and `update_connections()` runs — connections, authentication, host key verification.
+3. The interactive loop reads commands, forks per-host dispatches.
+4. Output flows to the console in real time (or per-host when ordered).
+5. On exit, `close_connections()` disconnects, and the session logs are written.
+
+## Plugin model
+
+Plugins load at shell startup. Each is a Python module with optional `init`, `lookup`, `command_listener`, or `star_commands`. See [Explanation → Plugin architecture](plugin-architecture.md).

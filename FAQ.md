@@ -14,7 +14,7 @@ RadSSH Project
 
 #. What version(s) of Python does RadSSH work with?
 
-   RadSSH is primarily developed and tested under Python 2.6/2.7. It functions and has been tested to a lesser extent under Python 3.3. **pip** installation will convert the source using the Python **2to3** source conversion utility. The goal is to support any Python runtime version that is supported by Paramiko.
+   RadSSH is developed and tested under Python 3.5 and later. Python 2 support was dropped with release 1.2; release 1.1.2 is the last version that supports Python 2. The goal is to support any Python runtime version that is supported by Paramiko.
 
 #. Does RadSSH work on Windows systems?
 
@@ -44,7 +44,7 @@ RadSSH Shell
 
    By default, the local $USER environment variable is used. This can be overridden by setting a **username** in the configuration file '~/.radssh_config'. or on the command line with **--username=newname**.
 
-   Starting with version 1.1, RadSSH will apply User settings from ssh_config (~/.ssh/config) file.
+   Starting with version 1.1, RadSSH will apply user settings from the ssh_config file (~/.ssh/config).
 
 #. Why doesn't **exit** work?
 

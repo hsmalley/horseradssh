@@ -1,0 +1,74 @@
+# Plugin architecture
+
+RadSSH is extensible through a small, well-documented plugin system. Plugins are Python modules that the shell imports at startup.
+
+## Why plugins
+
+Core features are intentionally minimal: parallel command dispatch, authentication, host key trust, and logging.
+
+Everything else — alias support, targeted grep, TTY mode, port forwarding, custom formatting — is a plugin. The goal is to keep the core small and the user experience flexible.
+
+## Loading model
+
+At startup, the shell:
+
+1. Imports every `.py` file in the system plugin directory (`radssh/plugins/`).
+2. Imports every `.py` file in any directory listed in the `plugins` setting.
+3. Logs any import failure as a warning; the plugin is skipped.
+4. Applies plugin settings from the merged config (`plugin.<name>.<key>`) before calling `init()`.
+5. Invokes each plugin's `init(**kwargs)` function (if defined).
+
+## Plugin types
+
+A plugin module can define any of the following special object names:
+
+### `init(**kwargs)`
+
+Called after a plugin is successfully imported. Receives `defaults`, `auth`, `plugins`, `star_commands`, `shell`. Use this to capture shell state.
+
+### `lookup(name)`
+
+A function that takes a symbolic name and returns an iterator of 3-tuples `(label, hostname, socket)`. The shell uses this to translate plugin-specific names into actual host connections. Returning `None` means "I don't recognize this name".
+
+### `command_listener(cmd)`
+
+A function that takes a command line and returns the (possibly modified) command line. The shell uses this to inform plugins about each command as it is typed; plugins can also override the command.
+
+### `star_commands`
+
+A dict mapping `'*command'` strings to `StarCommand` instances (or plain functions, which are auto-converted). The shell hands this dict to the `star_commands` module on import.
+
+## StarCommand class
+
+The `StarCommand` class provides:
+
+- `handler` — the callable
+- `synopsis` — one-line description
+- `help_text` — full help text (shown by `*help`)
+- `min_args` / `max_args` — argument count validation
+- `auto_help` — whether to print help if the argument count is wrong
+- `tab_completion` — optional function for tab completion
+
+## Settings plumbing
+
+Plugin settings are configured via the config file with `plugin.<name>.<key>` syntax. For example:
+
+```
+plugin.star_tty.prompt_delay=10
+plugin.star_tty.rc_file=~/.radssh_tty_rc
+plugin.star_cd.paths=/opt/extra/bin:/opt/more/bin
+```
+
+The shell updates the plugin's local `settings` dict before calling `init()`.
+
+## Failure model
+
+- Import failures are warnings. The shell continues with the rest of the plugins.
+- `init()` failures are also warnings (logged), and the shell continues.
+- `lookup()` returning `None` is a signal that the plugin does not handle the name, not a failure.
+- `command_listener()` raising an exception is caught and logged.
+- A plugin cannot crash the shell.
+
+## How to write one
+
+See [Write a plugin how-to](../how-to/write-a-plugin.md).
