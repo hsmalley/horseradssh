@@ -26,11 +26,12 @@ What has changed in 1.3.x, what is deprecated, and where HorseradSSH is headed.
 - Python 2 support removed in 1.3.0. For Python 2, use version 1.1.2.
 - `hostkey.verify` and `hostkey.known_hosts` are obsolete. Use OpenSSH config (`StrictHostKeyChecking`, `UserKnownHostsFile`).
 
-## Pending modernization (see `docs/audit.md`)
+## Modernization status (see `docs/audit.md` and `docs/TODO.md`)
 
 - ~~`netaddr` → `ipaddress`~~ Replaced by the stdlib `ipaddress` module.
-- CI pipeline (a pytest suite exists: `tests/`)
-- Mark `hostkey.py` deprecated
+- ~~CI pipeline~~ Delivered: GitHub Actions runs ruff, mypy, the pytest suite, a Python 3.14/3.15 x Paramiko 4/5 matrix, a packaging check, and the full pre-commit hook suite on every pull request.
+- ~~Mark `hostkey.py` deprecated~~ Deprecated in 1.1, removed in the fork.
+- Still open: the "Phase 2 remainder" items in [TODO](../TODO.md) — `subprocess.run` for `*sh`, restrictive permissions on `KnownHosts.save()`, and a permission check before opening the auth file.
 
 ## Compatibility notes
 
