@@ -23,10 +23,10 @@ import os
 import threading
 import warnings
 
-import netaddr
 import paramiko
 
 from .console import user_password
+from .ipmatch import glob_contains, parse_address, parse_network
 from .pkcs import PKCS_OAEP
 
 
@@ -76,8 +76,6 @@ class RSAES_OAEP_Text:
             return cls._decoder_ring
 
     def __str__(self):
-        if self.decoder_ring.unsupported:
-            return None
         with self.lock:
             if not self.plaintext:
                 self.plaintext = self.decoder_ring.decrypt_binary(self.ciphertext)
@@ -296,19 +294,6 @@ class AuthManager:
                     elif fields[0] == "PKCSOAEP":
                         try:
                             encrypted_password = RSAES_OAEP_Text(data)
-                            if encrypted_password.decoder_ring.unsupported:
-                                warnings.warn(
-                                    RuntimeWarning(
-                                        f"Ignoring unusable PKCSOAEP encrypted password from {auth_file} (line {int(line_no):d})"
-                                    ),
-                                    stacklevel=2,
-                                )
-                                self.logger.error(
-                                    "PKCS encryption not supported by cryptography module - Ignoring encrypted password from %s (line %d)",
-                                    auth_file,
-                                    line_no,
-                                )
-                                continue
                             self.add_password(encrypted_password, filter)
                             self.logger.info(
                                 "PKCS encrypted password loaded from %s (line %d)",
@@ -517,18 +502,16 @@ class AuthManager:
                 self.logger.error("Remote dropped connection")
                 return None
             if filter and filter != "*":
-                remote_ip = netaddr.IPAddress(T.getpeername()[0])
+                remote_ip = parse_address(T.getpeername()[0])
                 try:
-                    subnet = netaddr.IPGlob(filter)
-                    if remote_ip not in subnet:
+                    if not glob_contains(filter, remote_ip):
                         continue
-                except netaddr.AddrFormatError:
+                except ValueError:
                     try:
-                        subnet = netaddr.IPNetwork(filter)
-                        if remote_ip not in subnet:
+                        if remote_ip not in parse_network(filter):
                             continue
-                    except netaddr.AddrFormatError:
-                        # Not a subnet or IPGlob - try name based matching (fnmatch style, not regex)
+                    except ValueError:
+                        # Not a glob or network - try name based matching (fnmatch style, not regex)
                         if not fnmatch.fnmatch(T.name, filter):
                             continue
             try:

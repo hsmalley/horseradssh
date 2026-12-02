@@ -15,7 +15,7 @@ Run these on Python 3.14+ with Paramiko 4 or 5. The status column records what h
 
 ## `python -m radssh`
 
-Runtime diagnostic. Reports the RadSSH version, dependency versions and paths (Paramiko, cryptography, netaddr, Python), platform info, and concurrent file/thread capacity checks. Use this to verify installation and to report bug details.
+Runtime diagnostic. Reports the RadSSH version, dependency versions and paths (Paramiko, cryptography, Python), platform info, and concurrent file/thread capacity checks. Use this to verify installation and to report bug details.
 
 ## `python -m radssh.shell <hosts...>`
 

@@ -18,7 +18,7 @@ What has changed in 1.3.x, what is deprecated, and where HorseradSSH is headed.
 
 - `radssh.hostkey` module will be removed. Use `radssh.known_hosts` (already the default).
 - `include_agent` and `include_userkeys` parameters to `AuthManager` will be removed. Use `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`).
-- Sphinx documentation tree will be removed (legacy RST pages).
+- ~~Sphinx documentation tree will be removed (legacy RST pages).~~ Removed in the HorseradSSH fork.
 - ~~`install` script will be removed.~~ Removed in Phase 1.
 
 ## 1.1.x and earlier
@@ -28,7 +28,7 @@ What has changed in 1.3.x, what is deprecated, and where HorseradSSH is headed.
 
 ## Pending modernization (see `docs/audit.md`)
 
-- `netaddr` → `ipaddress`
+- ~~`netaddr` → `ipaddress`~~ Replaced by the stdlib `ipaddress` module.
 - CI pipeline (a pytest suite exists: `tests/`)
 - Mark `hostkey.py` deprecated
 

@@ -71,4 +71,4 @@ Exit test: a recorded table of N-to-latency numbers for the Paramiko path, check
 - Transport replacement — [02-transport-evaluation.md](02-transport-evaluation.md)
 - Runbooks, MCP, script push — [03-features-remediation-and-agents.md](03-features-remediation-and-agents.md)
 - Kubernetes — [04-kubernetes.md](04-kubernetes.md)
-- Deferred audit items: `hostkey.py` removal, `netaddr` to `ipaddress`, GSSAPI, Sphinx tree removal
+- Deferred audit items: `hostkey.py` removal, GSSAPI (Sphinx tree removal and `netaddr` to `ipaddress` delivered)

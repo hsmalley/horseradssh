@@ -54,8 +54,6 @@ All documentation lives in the [`docs/`](docs/README.md) directory, structured w
 
 A full audit of the current repository — what is good, what is stale, and what to modernize — is in [`docs/audit.md`](docs/audit.md).
 
-The Sphinx documentation tree at [`docs/source/`](docs/source/index.rst) is **deprecated** and kept for historical reference. It does not reflect current behavior. A rebuild is tracked as a TODO.
-
 ## Project links
 
 - Install: from a source checkout — `uv pip install .` (the `horseradssh` distribution name is not published to PyPI; PyPI's `radssh` package is the unmaintained upstream, frozen at 1.1.2). See the [install guide](docs/how-to/install.md).

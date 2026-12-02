@@ -31,12 +31,8 @@ The Microsoft style guide is applied throughout:
 - Keep steps in numbered order; state one action per step.
 - Keep consistent terminology: **host** = remote machine, **cluster** = the set of hosts in one session, **session** = one `radssh.shell` invocation, **StarCommand** (`*`) = an in-session meta-command.
 
-## Legacy material: the Sphinx tree
+## Legacy material: the Sphinx tree (removed)
 
-The Sphinx tree under `docs/source/` predates this Diátaxis reorganization and is
-**deprecated**: several pages still carry Python 2.6-era instructions. Rebuilding
-an HTML site — in place or generated from the Diátaxis Markdown via
-`myst-parser` — is tracked as a TODO in [docs/TODO.md](TODO.md), and the tree is
-scheduled for removal in the 2.0 cleanup. Until then, the Markdown under
+The legacy Sphinx tree was removed in the HorseradSSH fork. The Markdown under
 `docs/tutorials/`, `docs/how-to/`, `docs/reference/`, and `docs/explanation/`
 is the primary source of truth.

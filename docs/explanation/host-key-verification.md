@@ -35,12 +35,13 @@ This is obsolete. Passing `hostkey.verify=accept_new` prints a warning and is ig
 
 ## Known limitations
 
-The parser in `radssh/known_hosts.py:386-395` reads three key types: `ssh-rsa`, `ssh-dss`, and `ecdsa-sha2-nistp256`. Every other line in `~/.ssh/known_hosts` is unreadable, including:
+The parser in `radssh/known_hosts.py` reads `ssh-rsa`, `ssh-ed25519`, every `ecdsa-sha2-nistp*` curve, and OpenSSH certificate lines (`*-cert-v01@openssh.com` — the embedded key loads, so a cert-pinned host compares on the same name and fingerprint as its plain key).
 
-- `ssh-ed25519` and the security-key variants `sk-ecdsa-*` / `sk-ssh-ed25519@openssh.com`
-- `ecdsa-sha2-nistp384` and `ecdsa-sha2-nistp521`
-- Certificate key types (`*-cert-v01@openssh.com`)
+Lines that remain unreadable:
+
 - `ssh-dss` on Paramiko 4 and 5, where the DSA key class no longer exists
+- Security-key variants `sk-ecdsa-*` / `sk-ssh-ed25519@openssh.com` (paramiko has no key classes for them)
+- `@cert-authority` entries load, but CA-chain validation is not performed: paramiko exposes no CA-signature API, so verification stays direct fingerprint comparison
 
 `KnownHosts.load()` logs one line per unreadable entry — `Skipping unloadable key line (<file>:<line>): <type> ...` — at the `ERROR` level (`radssh/known_hosts.py:250-251`), so the message shows at the default log level.
 

@@ -29,7 +29,7 @@ import paramiko
 from .console import user_input
 
 # Keep a dict of the files we have loaded
-_loaded_files = {}
+_loaded_files: dict = {}
 _lock = threading.RLock()
 unconditional_add = False
 
@@ -419,6 +419,22 @@ class HostKeyEntry:
                 key = paramiko.ECDSAKey(data=base64.b64decode(key), validate_point=False)
             elif keytype == "ssh-ed25519":
                 key = paramiko.Ed25519Key(data=base64.b64decode(key))
+            elif keytype.endswith("-cert-v01@openssh.com"):
+                # OpenSSH host certificates: paramiko's key classes accept the
+                # cert blob and load the embedded public key, so a cert-typed
+                # line compares on the same name and fingerprint as the plain
+                # key (and as a cert presented during kex). @cert-authority
+                # CA-chain validation stays unsupported: paramiko exposes no
+                # CA-signature API, so such markers load but are not consulted.
+                base_type = keytype.removesuffix("-cert-v01@openssh.com")
+                if base_type.startswith("ecdsa-sha2-"):
+                    key = paramiko.ECDSAKey(data=base64.b64decode(key), validate_point=False)
+                elif base_type == "ssh-ed25519":
+                    key = paramiko.Ed25519Key(data=base64.b64decode(key))
+                elif base_type in ("rsa-sha2-256", "rsa-sha2-512", "ssh-rsa"):
+                    key = paramiko.RSAKey(data=base64.b64decode(key))
+                else:
+                    raise UnreadableKey("Unknown certificate type", line, lineno, filename)
             else:
                 # Certificate lines (*-cert-v01@openssh.com) and unknown types
                 # land here: no CA-trust design exists yet, so they stay

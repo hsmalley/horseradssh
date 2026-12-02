@@ -30,10 +30,13 @@ import readline
 import socket
 import sys
 import time
+from typing import Any
 
 from . import config, ssh
 from .console import RadSSHConsole, monochrome
 
+# star is the star_commands module, or a NullStarCommands fallback instance
+star: Any
 try:
     import radssh.plugins
 
@@ -71,7 +74,7 @@ with contextlib.suppress(OSError):
 
 ################################################################################
 
-command_listeners = []
+command_listeners: list = []
 
 
 def shell(cluster, logdir=None, playbackfile=None, defaults=None):
@@ -436,7 +439,10 @@ def radssh_shell_main():
                         plugin.banner()
                 except AttributeError:
                     pass
-        connect_list = input("Enter a list of connection destinations: ").split()
+        try:
+            connect_list = input("Enter a list of connection destinations: ").split()
+        except EOFError:
+            connect_list = []
     else:
         connect_list = args
 

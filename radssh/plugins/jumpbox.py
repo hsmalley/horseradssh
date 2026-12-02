@@ -16,7 +16,7 @@ import radssh.ssh as ssh
 import radssh.star_commands as star
 from radssh.authmgr import AuthManager
 
-init_data = {}
+init_data: dict = {}
 
 
 class JumpData:

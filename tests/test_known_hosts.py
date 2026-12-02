@@ -6,10 +6,13 @@ nothing back.
 """
 
 import base64
+import shutil
 import struct
+import subprocess
 from pathlib import Path
 
 import paramiko
+import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from nacl.signing import SigningKey  # PyNaCl ships with Paramiko
 
@@ -65,3 +68,27 @@ def test_matching_keys_returns_modern_types(tmp_path):
 def test_default_hostkeyalgorithms_prefers_ed25519():
     source = (REPO_ROOT / "radssh" / "ssh.py").read_text()
     assert '"ssh-ed25519,ecdsa-sha2-nistp256,ssh-rsa"' in source
+
+
+def test_host_certificate_line_matches_plain_key(tmp_path):
+    """A cert-typed line loads the embedded key and compares identically to
+    the plain host key — the basis for cert-pinned verification (backlog C)."""
+    if not shutil.which("ssh-keygen"):
+        pytest.skip("ssh-keygen unavailable")
+    host_key = tmp_path / "host_key"
+    ca_key = tmp_path / "ca_key"
+    subprocess.run(["ssh-keygen", "-t", "ed25519", "-N", "", "-f", str(host_key), "-q"], check=True)
+    subprocess.run(["ssh-keygen", "-t", "ed25519", "-N", "", "-f", str(ca_key), "-q"], check=True)
+    subprocess.run(
+        ["ssh-keygen", "-s", str(ca_key), "-I", "test-host", "-h", f"{host_key}.pub"],
+        check=True,
+        capture_output=True,
+    )
+    cert_blob = (tmp_path / "host_key-cert.pub").read_text().split()[1]
+    plain_blob = (tmp_path / "host_key.pub").read_text().split()[1]
+    cert_entry = HostKeyEntry.from_line(f"myhost ssh-ed25519-cert-v01@openssh.com {cert_blob}")
+    plain_entry = HostKeyEntry.from_line(f"myhost ssh-ed25519 {plain_blob}")
+    assert cert_entry is not None
+    assert plain_entry is not None
+    assert cert_entry.key.get_name() == plain_entry.key.get_name() == "ssh-ed25519"
+    assert cert_entry.key.get_fingerprint() == plain_entry.key.get_fingerprint()

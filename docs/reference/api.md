@@ -49,7 +49,7 @@ Enable exactly the hosts matching the name/wildcard/network/IP-glob patterns; al
 
 ### `locate(s)`
 
-Look up a cluster entry by connection key (keys may be `netaddr.IPAddress`, not string); returns the key or `None` (`radssh/ssh.py:936`).
+Look up a cluster entry by connection key (keys may be an IP address object, not a string); returns the key or `None` (`radssh/ssh.py:936`).
 
 ### `multiplex(mux_command='echo /mnt/gluster-brick*')`
 

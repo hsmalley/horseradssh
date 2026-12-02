@@ -28,13 +28,13 @@ import threading
 import time
 import uuid
 
-import netaddr
 import paramiko
 
 from . import config, known_hosts
 from .authmgr import AuthManager
 from .console import RadSSHConsole, user_password
 from .dispatcher import Dispatcher, UnfinishedJobs
+from .ipmatch import glob_addresses, parse_address, parse_network
 from .keepalive import KeepAlive, ServerNotResponding
 from .streambuffer import StreamBuffer
 
@@ -768,16 +768,16 @@ class Cluster:
             # if it doesn't look like either, then treat it as a name wildcard
             pattern_match = set()
             try:
-                ip_match = netaddr.IPNetwork(pattern)
-            except Exception:
+                ip_match = parse_network(pattern)
+            except ValueError:
                 try:
-                    ip_match = netaddr.IPSet(netaddr.IPGlob(pattern))
-                except Exception:
+                    ip_match = set(glob_addresses(pattern))
+                except ValueError:
                     ip_match = None
             for host, t in self.connections.items():
-                if ip_match:
+                if ip_match is not None:
                     try:
-                        if netaddr.IPAddress(t.getpeername()[0]) in ip_match:
+                        if parse_address(t.getpeername()[0]) in ip_match:
                             pattern_match.add(host)
                     except Exception:
                         pass
@@ -1103,7 +1103,7 @@ class Cluster:
         return (ready, disabled, failed_auth, failed_connect, dropped)
 
     def locate(self, s):
-        """Lookup cluster entry - keys may be netaddr.IPAddress, not string"""
+        """Lookup cluster entry - keys may be an IP address object, not a string"""
         # Trivial case, string to string match
         if s in self.connections:
             return s

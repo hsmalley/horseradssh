@@ -10,7 +10,7 @@
 #
 
 """
-PKCS - Encryption/Decryption helper derived from cryptography (or PyCrypto)
+PKCS - Encryption/Decryption helper built on the cryptography package
 
 Uses a key (RSA) to encrypt and/or decrypt a short plaintext message, like a password.
 
@@ -19,7 +19,7 @@ See: http://tools.ietf.org/html/rfc3447
 
 import base64
 import os
-import warnings
+from typing import Any
 
 from .console import user_password
 
@@ -34,6 +34,7 @@ try:
         load_ssh_public_key,
     )
 
+    load_ssh_private_key: Any
     try:
         # ssh-keygen has written OPENSSH-format private keys (instead of PEM)
         # since OpenSSH 7.8; loading them needs cryptography >= 40.
@@ -88,48 +89,12 @@ try:
             return self.private_key.decrypt(data, self.oaep)
 
 
-except ImportError:
-    # Earlier versions of PyCrypto do not have PKCS1_OAEP
-    # Handle this gracefully by making the class still able to be instantiated
-    # but attempts to encrypt/decrypt raising exceptions instead of import or
-    # class constructor.
-    import Crypto.PublicKey.RSA as RSA  # nosec B413
-
-    warnings.warn(
-        Warning(
-            "PyCrypto module is no longer actively maintained - consider installing cryptography"
-        ),
-        stacklevel=2,
-    )
-    try:
-        import Crypto.Cipher.PKCS1_OAEP  # nosec B413
-        # Provide a wrapper around the base PyCrypto PKCS1_OAEP class
-        # PyCrypto way - instantiate a PCKS1_OAEP object with the RSA key
-        # (public or private) and the class provides encrypt/decrypt methods
-
-        def PKCS1_OAEP(setup):
-            # Construct the key object from the source - may need to prompt for passphrase
-            try:
-                try:
-                    rsakey = RSA.importKey(setup.keydata, setup.default_passphrase)
-                except ValueError:
-                    if setup.default_passphrase:
-                        # No need to interactively prompt - we failed
-                        raise
-                    passphrase = user_password(f"Enter passphrase for [{setup.keyfile}]: ")
-                    rsakey = RSA.importKey(setup.keydata, passphrase)
-            except Exception as e:
-                raise PKCSError(f"Unable to load key - {str(e)}") from e
-            return Crypto.Cipher.PKCS1_OAEP.new(rsakey)
-
-    except ImportError:
-        warnings.warn(
-            Warning(
-                "PyCrypto module does not support PKCS1_OAEP. Encrypt/Decrypt operations disabled"
-            ),
-            stacklevel=2,
-        )
-        PKCS1_OAEP = None
+except ImportError as exc:
+    # cryptography ships with every supported Paramiko; there is no fallback
+    # backend (the PyCrypto path was removed with the HorseradSSH fork).
+    raise ImportError(
+        "HorseradSSH requires the cryptography package (installed as a Paramiko dependency)"
+    ) from exc
 
 
 class PKCSError(Exception):
@@ -167,7 +132,6 @@ class PKCS_OAEP:
         except OSError:
             self.cipher_object = None
             self.keydata = None
-        self.unsupported = not PKCS1_OAEP
 
     def _cipher(self):
         """
@@ -177,8 +141,6 @@ class PKCS_OAEP:
         there is a more fundamental format issue with the key data, we encounter
         it here.
         """
-        if not PKCS1_OAEP:
-            raise PKCSError("PKCS1_OAEP cipher unavailable in this version of PyCrypto")
         if self.cipher_object:
             return self.cipher_object
         if not self.keydata:

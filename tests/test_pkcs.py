@@ -47,8 +47,6 @@ def test_public_encrypt_private_decrypt_roundtrip(pem_keys):
     private_pem, public_openssh = pem_keys
     public = PKCS_OAEP(str(public_openssh))
     private = PKCS_OAEP(str(private_pem))
-    if private.unsupported:
-        pytest.skip("PKCS1_OAEP unavailable in this environment")
 
     cipher_sets = [
         [public.encrypt(text) for text in PLAINTEXTS],
@@ -68,8 +66,6 @@ def test_public_encrypt_private_decrypt_roundtrip(pem_keys):
 def test_public_only_key_cannot_decrypt(pem_keys):
     _, public_openssh = pem_keys
     public = PKCS_OAEP(str(public_openssh))
-    if public.unsupported:
-        pytest.skip("PKCS1_OAEP unavailable in this environment")
     ciphertext = public.encrypt("secret")
     with pytest.raises(PKCSError):
         public.decrypt(ciphertext)
@@ -84,8 +80,6 @@ def test_openssh_format_private_key_roundtrip(tmp_path):
         name="id_openssh",
     )
     ring = PKCS_OAEP(str(private))
-    if ring.unsupported:
-        pytest.skip("PKCS1_OAEP unavailable in this environment")
     ciphertext = ring.encrypt("openssh-format-secret")
     assert ring.decrypt(ciphertext) == "openssh-format-secret"
 
@@ -98,13 +92,9 @@ def test_encrypted_openssh_key_with_passphrase(tmp_path):
         name="id_encrypted",
     )
     ring = PKCS_OAEP(str(private), default_passphrase=b"correct horse")
-    if ring.unsupported:
-        pytest.skip("PKCS1_OAEP unavailable in this environment")
     ciphertext = ring.encrypt("encrypted-secret")
     assert ring.decrypt(ciphertext) == "encrypted-secret"
 
     wrong = PKCS_OAEP(str(private), default_passphrase=b"wrong")
-    if wrong.unsupported:
-        pytest.skip("PKCS1_OAEP unavailable in this environment")
     with pytest.raises(PKCSError):
         wrong.encrypt("will not load")

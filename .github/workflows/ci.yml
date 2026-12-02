@@ -14,11 +14,7 @@ jobs:
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
 
-  # Advisory until the legacy annotations are cleaned up: mypy currently
-  # reports 33 errors in 15 files (tracked in docs/TODO.md). The job runs
-  # and reports, but does not gate the build.
   typecheck:
-    continue-on-error: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

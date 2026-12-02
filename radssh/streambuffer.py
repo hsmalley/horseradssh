@@ -142,7 +142,7 @@ class StreamBuffer:
 
 
 if __name__ == "__main__":
-    q = queue.Queue()
+    q: queue.Queue = queue.Queue()
     b = StreamBuffer(q, tag="TestMode:", blocksize=20, presplit=True, encoding="utf-8")
     print(b)
     b.push(b"one\ntwo\nthree\nfour")

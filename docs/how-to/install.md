@@ -6,7 +6,6 @@ Use this guide to install HorseradSSH in a fresh environment, in a virtual envir
 
 - Python 3.14 or newer, declared as `requires-python` in `pyproject.toml` (`.python-version` pins the development interpreter). See [Supported Python versions](#supported-python-versions).
 - Paramiko 4 or 5, declared as `paramiko>=4`.
-- `netaddr` (installed automatically as a dependency)
 - A working `ssh` client for host key trust (RadSSH reuses `~/.ssh/known_hosts` and `~/.ssh/config`)
 
 ## Supported Python versions
@@ -77,7 +76,7 @@ source venv/bin/activate
 pip install .
 ```
 
-The distribution is named `horseradssh` (not yet published to PyPI); `pip` resolves `paramiko>=4` and `netaddr` automatically. The import package remains `radssh`, with `radssh.plugins` and `radssh.extra_plugins` shipping as source — there is no build-time copying.
+The distribution is named `horseradssh` (not yet published to PyPI); `pip` resolves `paramiko>=4` automatically. The import package remains `radssh`, with `radssh.plugins` and `radssh.extra_plugins` shipping as source — there is no build-time copying.
 
 ## Verify the install
 
@@ -98,20 +97,19 @@ python -m radssh
 You will see:
 
 - The RadSSH version and the `radssh` module path
-- The Paramiko, cryptography, and netaddr versions and paths
+- The Paramiko and cryptography versions and paths
 - The Python version and platform
 - A capacity report for concurrent open files and threads
 
 The report prints on Paramiko 4 and 5 as well: the release is read from `paramiko.__version__` instead of the removed `__version_info__`.
 
-If you see an error, it means dependencies are missing or mismatched. Resolve the missing package with `uv pip install paramiko netaddr` (or `pip install`) before using the shell.
+If you see an error, it means dependencies are missing or mismatched. Resolve the missing package with `uv pip install paramiko` (or `pip install`) before using the shell.
 
 ## Common failure modes
 
 - **`Plugins directory not found - *commands disabled`.** The plugin framework failed to import at startup. Confirm the package is installed with `python -c "import radssh.plugins"` and read the `RuntimeWarning` text for the failing module.
 - **`AttributeError: module 'paramiko' has no attribute '__version_info__'`.** You are running the unmaintained upstream `radssh` or a pre-modernization checkout. Install this fork from source: `uv pip install .`.
 - **DSA keys do not load.** Paramiko 4 and 5 removed the DSA key type; HorseradSSH skips those paths. Generate a new key with `ssh-keygen -t ed25519`.
-- **`ModuleNotFoundError: No module named 'netaddr'`.** Dependencies did not resolve. Install them explicitly: `pip install paramiko netaddr` (or `uv pip install paramiko netaddr`).
 - **Paramiko install fails.** Try `pip install paramiko` first; pre-install Paramiko with your distribution's package manager (`apt`/`dnf`/`yum`) if the wheel build fails.
 - **Cryptography fails to build.** Install `python3-dev`, `libssl-dev`, `libffi-dev` (or the platform equivalents), then retry `pip install cryptography`.
 

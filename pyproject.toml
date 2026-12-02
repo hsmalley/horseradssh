@@ -29,7 +29,6 @@ classifiers = [
 ]
 dependencies = [
     "paramiko>=4",
-    "netaddr",
     "colorama>=0.3.9; sys_platform == 'win32'",
 ]
 
@@ -82,3 +81,10 @@ ignore = [
     # is long strings, URLs, and comments the formatter cannot split.
     "E501",
 ]
+
+[tool.mypy]
+
+# Third-party libraries without usable type stubs are treated as Any.
+[[tool.mypy.overrides]]
+module = ["paramiko", "paramiko.*", "genders", "distro"]
+ignore_missing_imports = true

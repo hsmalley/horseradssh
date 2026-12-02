@@ -33,7 +33,7 @@ Constrain Paramiko where your environment offers Paramiko 4 or newer:
 pip install 'paramiko<4'
 ```
 
-Verify the installation. Run `python -m radssh` (not `python -m radssh.shell`). You should see a summary of RadSSH and its dependencies (Paramiko, netaddr, cryptography, Python version, environment), followed by capacity checks for concurrent files and threads:
+Verify the installation. Run `python -m radssh` (not `python -m radssh.shell`). You should see a summary of RadSSH and its dependencies (Paramiko, cryptography, Python version, environment), followed by capacity checks for concurrent files and threads:
 
 ```text
 RadSSH Runtime Information Report

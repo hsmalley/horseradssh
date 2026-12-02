@@ -16,7 +16,6 @@ from pathlib import Path
 import paramiko
 import pytest
 
-from radssh.__main__ import _paramiko_release
 from radssh.authmgr import AuthManager, RSAES_OAEP_Text, _dsa_key
 from radssh.config import load_default_settings
 from radssh.dispatcher import Dispatcher
@@ -70,10 +69,12 @@ def test_discover_plugin_translates_failure_to_empty_triple(tmp_path):
 # --- 0.2: paramiko.__version_info__ removed in Paramiko 4 --------------------
 
 
-def test_main_module_reads_paramiko_release_tolerantly():
-    # pre-fix: importing radssh.__main__ raised AttributeError on Paramiko 4/5
-    assert _paramiko_release >= (2, 0)
-    assert _paramiko_release == tuple(int(part) for part in paramiko.__version__.split(".")[:2])
+def test_main_module_imports_on_paramiko5():
+    # pre-Phase-0: importing radssh.__main__ raised AttributeError
+    # (paramiko.__version_info__ was removed in Paramiko 4)
+    import importlib
+
+    importlib.import_module("radssh.__main__")
 
 
 # --- 0.3: DSSKey removed in Paramiko 4 ---------------------------------------

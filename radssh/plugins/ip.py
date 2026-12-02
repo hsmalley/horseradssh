@@ -11,30 +11,28 @@
 
 """IP Lookup Plugin"""
 
-import netaddr
+from radssh.ipmatch import glob_addresses, parse_address, parse_network
 
 # Lookup function for plugins
 # Return an iterator if we accept responsibility, or None to pass
 
 
 def lookup(name):
-    """Handle IPNetwork and IPGlob (and IPAddress) notation"""
+    """Handle address, CIDR network, and fourth-octet glob notation"""
     try:
-        ip = netaddr.IPAddress(name)
-        return __generator([ip])
-    except Exception:
+        return __generator([parse_address(name)])
+    except ValueError:
         pass
 
     try:
-        subnet = netaddr.IPNetwork(name)
-        return __generator(subnet)
-    except Exception:
+        return __generator(parse_network(name))
+    except ValueError:
         pass
 
     try:
-        glob = netaddr.IPGlob(name)
-        return __generator(glob)
-    except Exception:
+        # materialize eagerly: rejection must raise here, not on iteration
+        return __generator(list(glob_addresses(name)))
+    except ValueError:
         pass
 
     return None

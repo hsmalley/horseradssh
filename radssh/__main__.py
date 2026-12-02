@@ -25,29 +25,18 @@ can manage.
 
 import os
 import platform
-import re
 import sys
 import threading
 import time
 
-import netaddr
+import cryptography
 import paramiko
 
 import radssh
 
-# Paramiko 2.0 switched dependency from PyCrypto to cryptography.io.
-# Paramiko 4+ removed __version_info__, so derive the release tuple from
-# __version__ (present in every Paramiko release) instead.
-_paramiko_release_match = re.match(r"(\d+)\.(\d+)", paramiko.__version__)
-_paramiko_release = (
-    tuple(int(group) for group in _paramiko_release_match.groups())
-    if _paramiko_release_match
-    else (0, 0)
-)
-if _paramiko_release >= (2, 0):
-    import cryptography as crypto_module
-else:
-    import Crypto as crypto_module
+# cryptography (a Paramiko dependency since Paramiko 2) provides the
+# backend reported below; paramiko.__version_info__ is gone in Paramiko
+# 4+ and no longer consulted anywhere.
 
 
 def open_file(name):
@@ -80,10 +69,7 @@ if __name__ == "__main__":
     print(f"Package RadSSH {radssh.version} from ({radssh.__file__})")
     # Dependent modules - Print version and location
     print("  Using Paramiko ", paramiko.__version__, "from", paramiko.__file__)
-    print(
-        "  Using", crypto_module.__name__, crypto_module.__version__, "from", crypto_module.__file__
-    )
-    print("  Using netaddr", netaddr.__version__, "from", netaddr.__file__)
+    print("  Using", cryptography.__name__, cryptography.__version__, "from", cryptography.__file__)
     print()
 
     # Runtime environment info

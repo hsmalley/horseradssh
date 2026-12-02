@@ -37,7 +37,7 @@ def star_history(cluster, logdir, cmd, *args):
 
 
 last_command = ""
-aliases = {}
+aliases: dict[str, str] = {}
 
 
 def init(**kwargs):
