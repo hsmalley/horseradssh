@@ -26,7 +26,7 @@ The plugin "special" names are:
      *  **plugins** - Python dict object of loaded plugin modules, indexed by module name
      *  **star_commands** - Python dict object of StarCommands
      *  **shell** - The RadSSH shell invocation function itself
-    
+
   All but the shell object are mutable; use extreme caution if you attempt to alter them. When in doubt, treat them as read-only.
 
   If your plugin has no need to read (or update) these objects, and does not require any runtime initialization steps, you do not need to define an **init** function.
@@ -51,5 +51,3 @@ The ``*command`` handler function itself will be passed in the following argumen
  * **logdir** - the path to the RadSSH Shell session specific logging directory.
  * **command_line** - the text input as the command line (with spaces preserved)
  * **\*args** - The (space delimited) split of command line arguments
-
-

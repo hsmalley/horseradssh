@@ -8,85 +8,85 @@ Columns: setting key, default value, description.
 
 ## General
 
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `username` | `$SSH_USER` or `$USER` | Login name for SSH sessions |
-| `loglevel` | `ERROR` | `CRITICAL` / `ERROR` / `WARNING` / `INFO` / `DEBUG` |
-| `shell.prompt` | `RadSSH $` | Prompt shown at each command line |
-| `shell.console` | `color` | `color` (default, ANSI colorized), `monochrome` (plain output; also used automatically when stdout is not a terminal), or `<module>.<function>` to select a formatter function from a loaded plugin, for example `formatters.ansi256`. The formatter functions are `monochrome` and `colorizer` (`radssh/console.py:44,51`) plus `ansi256`, `ansi256_rj`, and `ip_colorizer` (`radssh/core_plugins/formatters.py`) |
-| `output_mode` | `stream` | `stream` / `ordered` / `off` |
-| `ordered_placeholder` | `on` | `on` / `off` — show `[No Output]` in ordered mode |
-| `stalled_job_buffer` | `0` | Retain last N lines of output for stalled jobs (Ctrl-C) |
-| `show_altered_commands` | `off` | `on` / `off` — report when a plugin modifies your command |
-| `auto_tty` | (unset) | `on` / `off` — enter `*tty` mode immediately if the cluster is single-host. The key has no built-in default, so set it explicitly in a settings file (see Known limitations in `RELEASE_NOTES.md`) |
-| `max_threads` | `120` | Thread-pool size in threads; one extra thread per connection is additional |
-| `socket.timeout` | `30` | Socket/read timeout in seconds |
-| `keepalive` | `180` | Send keepalive traffic every 180 seconds to hold the connection open |
-| `character_encoding` | `sys.stdout.encoding` | Character encoding for output |
+| Setting                 | Default                | Description                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `username`              | `$SSH_USER` or `$USER` | Login name for SSH sessions                                                                                                                                                                                                                                                                                                                                                                                        |
+| `loglevel`              | `ERROR`                | `CRITICAL` / `ERROR` / `WARNING` / `INFO` / `DEBUG`                                                                                                                                                                                                                                                                                                                                                                |
+| `shell.prompt`          | `RadSSH $`             | Prompt shown at each command line                                                                                                                                                                                                                                                                                                                                                                                  |
+| `shell.console`         | `color`                | `color` (default, ANSI colorized), `monochrome` (plain output; also used automatically when stdout is not a terminal), or `<module>.<function>` to select a formatter function from a loaded plugin, for example `formatters.ansi256`. The formatter functions are `monochrome` and `colorizer` (`radssh/console.py:44,51`) plus `ansi256`, `ansi256_rj`, and `ip_colorizer` (`radssh/core_plugins/formatters.py`) |
+| `output_mode`           | `stream`               | `stream` / `ordered` / `off`                                                                                                                                                                                                                                                                                                                                                                                       |
+| `ordered_placeholder`   | `on`                   | `on` / `off` — show `[No Output]` in ordered mode                                                                                                                                                                                                                                                                                                                                                                  |
+| `stalled_job_buffer`    | `0`                    | Retain last N lines of output for stalled jobs (Ctrl-C)                                                                                                                                                                                                                                                                                                                                                            |
+| `show_altered_commands` | `off`                  | `on` / `off` — report when a plugin modifies your command                                                                                                                                                                                                                                                                                                                                                          |
+| `auto_tty`              | (unset)                | `on` / `off` — enter `*tty` mode immediately if the cluster is single-host. The key has no built-in default, so set it explicitly in a settings file (see Known limitations in `RELEASE_NOTES.md`)                                                                                                                                                                                                                 |
+| `max_threads`           | `120`                  | Thread-pool size in threads; one extra thread per connection is additional                                                                                                                                                                                                                                                                                                                                         |
+| `socket.timeout`        | `30`                   | Socket/read timeout in seconds                                                                                                                                                                                                                                                                                                                                                                                     |
+| `keepalive`             | `180`                  | Send keepalive traffic every 180 seconds to hold the connection open                                                                                                                                                                                                                                                                                                                                               |
+| `character_encoding`    | `sys.stdout.encoding`  | Character encoding for output                                                                                                                                                                                                                                                                                                                                                                                      |
 
 ## Session logging
 
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `logdir` | `session_%Y%m%d_%H%M%S` | Session logging directory; `%Y`/`%m`/`%d`/`%H`/`%M`/`%S` expand |
-| `log_out` | `out.log` | Consolidated stdout filename (in logdir) |
-| `log_err` | `err.log` | Consolidated stderr filename (in logdir) |
-| `historyfile` | `~/.radssh_history` | Command history file |
+| Setting       | Default                 | Description                                                     |
+| ------------- | ----------------------- | --------------------------------------------------------------- |
+| `logdir`      | `session_%Y%m%d_%H%M%S` | Session logging directory; `%Y`/`%m`/`%d`/`%H`/`%M`/`%S` expand |
+| `log_out`     | `out.log`               | Consolidated stdout filename (in logdir)                        |
+| `log_err`     | `err.log`               | Consolidated stderr filename (in logdir)                        |
+| `historyfile` | `~/.radssh_history`     | Command history file                                            |
 
 ## Command safety
 
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `commands.forbidden` | `telnet,ftp,sftp,vi,vim,ssh` | Comma-separated command names the shell refuses to run. The check matches the command's basename (after stripping `sudo`) |
-| `commands.restricted` | `rm,reboot,shutdown,halt,poweroff,telinit` | Comma-separated command names the shell runs only after you type `100%` at the STOP prompt |
+| Setting               | Default                                    | Description                                                                                                               |
+| --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `commands.forbidden`  | `telnet,ftp,sftp,vi,vim,ssh`               | Comma-separated command names the shell refuses to run. The check matches the command's basename (after stripping `sudo`) |
+| `commands.restricted` | `rm,reboot,shutdown,halt,poweroff,telinit` | Comma-separated command names the shell runs only after you type `100%` at the STOP prompt                                |
 
 ## Host key / SSH config
 
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `ssh_config` | `~/.ssh/config` | OpenSSH config file to use for host verification (not `hostkey.verify` — obsolete) |
-| `force_tty` | `Cisco,force10networks` | Comma-separated SSH server identifiers needing a forced tty |
-| `force_tty.signon` | `term length 0` | Command issued at signon for forced tty |
-| `force_tty.signoff` | `term length 20` | Command issued at signoff for forced tty |
-| `try_auth_none` | `off` | `on` / `off` — initial auth-none probe (needed by OpenSSH 4.3 banner) |
+| Setting             | Default                 | Description                                                                        |
+| ------------------- | ----------------------- | ---------------------------------------------------------------------------------- |
+| `ssh_config`        | `~/.ssh/config`         | OpenSSH config file to use for host verification (not `hostkey.verify` — obsolete) |
+| `force_tty`         | `Cisco,force10networks` | Comma-separated SSH server identifiers needing a forced tty                        |
+| `force_tty.signon`  | `term length 0`         | Command issued at signon for forced tty                                            |
+| `force_tty.signoff` | `term length 20`        | Command issued at signoff for forced tty                                           |
+| `try_auth_none`     | `off`                   | `on` / `off` — initial auth-none probe (needed by OpenSSH 4.3 banner)              |
 
 ## Quotas
 
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `quota.time` | `0` | Abort after this many seconds of silence (`0` = unlimited) |
-| `quota.bytes` | `0` | Abort after this many bytes of output (`0` = unlimited) |
-| `quota.lines` | `0` | Abort after this many lines of output (`0` = unlimited) |
+| Setting       | Default | Description                                                |
+| ------------- | ------- | ---------------------------------------------------------- |
+| `quota.time`  | `0`     | Abort after this many seconds of silence (`0` = unlimited) |
+| `quota.bytes` | `0`     | Abort after this many bytes of output (`0` = unlimited)    |
+| `quota.lines` | `0`     | Abort after this many lines of output (`0` = unlimited)    |
 
 ## Plugins and auth
 
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `plugins` | (none) | Plugin directories, separated by `;` (`radssh/shell.py:351`). The shell appends its own system plugin directory |
-| `disable_plugins` | (none) | Comma-separated plugin names to skip |
-| `authfile` | `~/.radssh_auth` | AuthFile path |
-| `user.settings` | `~/.radssh_config` | Override for the user settings file; blank disables user settings |
+| Setting           | Default            | Description                                                                                                     |
+| ----------------- | ------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `plugins`         | (none)             | Plugin directories, separated by `;` (`radssh/shell.py:351`). The shell appends its own system plugin directory |
+| `disable_plugins` | (none)             | Comma-separated plugin names to skip                                                                            |
+| `authfile`        | `~/.radssh_auth`   | AuthFile path                                                                                                   |
+| `user.settings`   | `~/.radssh_config` | Override for the user settings file; blank disables user settings                                               |
 
 ## Plugin-specific settings
 
 Settings with `plugin.<name>.<key>` syntax are passed to plugins:
 
-| Plugin | Setting | Default | Description |
-|--------|---------|---------|-------------|
-| `star_tty` | `plugin.star_tty.prompt_delay` | `5` | Seconds before the tty prompt appears |
-| `star_tty` | `plugin.star_tty.rc_file` | (none) | Path to a startup command file |
-| `star_cd` | `plugin.star_cd.paths` | (none) | Extra `$PATH` entries to append to the remote side |
+| Plugin     | Setting                        | Default | Description                                        |
+| ---------- | ------------------------------ | ------- | -------------------------------------------------- |
+| `star_tty` | `plugin.star_tty.prompt_delay` | `5`     | Seconds before the tty prompt appears              |
+| `star_tty` | `plugin.star_tty.rc_file`      | (none)  | Path to a startup command file                     |
+| `star_cd`  | `plugin.star_cd.paths`         | (none)  | Extra `$PATH` entries to append to the remote side |
 
 ## Obsolete settings (ignored)
 
-| Obsolete | Replacement |
-|----------|-------------|
-| `verbose` | `loglevel` |
-| `paramiko_log_level` | `loglevel` |
-| `hostkey.verify` | `StrictHostKeyChecking` (in `~/.ssh/config`) |
-| `hostkey.known_hosts` | `UserKnownHostsFile` (in `~/.ssh/config`) |
-| `ssh-identity` | `IdentityFile` (in `~/.ssh/config`) |
-| `ssh-agent` | `IdentitiesOnly` (in `~/.ssh/config`) |
+| Obsolete              | Replacement                                  |
+| --------------------- | -------------------------------------------- |
+| `verbose`             | `loglevel`                                   |
+| `paramiko_log_level`  | `loglevel`                                   |
+| `hostkey.verify`      | `StrictHostKeyChecking` (in `~/.ssh/config`) |
+| `hostkey.known_hosts` | `UserKnownHostsFile` (in `~/.ssh/config`)    |
+| `ssh-identity`        | `IdentityFile` (in `~/.ssh/config`)          |
+| `ssh-agent`           | `IdentitiesOnly` (in `~/.ssh/config`)        |
 
 Passing an obsolete setting prints a warning and the setting is ignored.
 

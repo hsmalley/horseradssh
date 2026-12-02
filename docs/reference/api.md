@@ -14,14 +14,14 @@ Main entry point for programmatic use.
 Cluster(hostlist, auth=None, console=None, mux={}, defaults={}, commandline_options={})
 ```
 
-| Argument | Description |
-|----------|-------------|
-| `hostlist` | List of `(label, hostname_or_socket)` pairs. Socket may be `None` (connect by hostname). |
-| `auth` | An `AuthManager` for authentication. If omitted, RadSSH prompts. |
-| `console` | A `RadSSHConsole`. If omitted, RadSSH creates a default color console. |
-| `mux` | Multiplexing (`mux`) configuration dict, populated by `Cluster.multiplex()` (`radssh/ssh.py:652-662`). Each mux value is addressable as `<label>:<index>` in command templates. |
-| `defaults` | Optional merged settings dict. |
-| `commandline_options` | Optional `--keyword=value` dict. |
+| Argument              | Description                                                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hostlist`            | List of `(label, hostname_or_socket)` pairs. Socket may be `None` (connect by hostname).                                                                                        |
+| `auth`                | An `AuthManager` for authentication. If omitted, RadSSH prompts.                                                                                                                |
+| `console`             | A `RadSSHConsole`. If omitted, RadSSH creates a default color console.                                                                                                          |
+| `mux`                 | Multiplexing (`mux`) configuration dict, populated by `Cluster.multiplex()` (`radssh/ssh.py:652-662`). Each mux value is addressable as `<label>:<index>` in command templates. |
+| `defaults`            | Optional merged settings dict.                                                                                                                                                  |
+| `commandline_options` | Optional `--keyword=value` dict.                                                                                                                                                |
 
 ### `run_command(template)`
 
@@ -70,7 +70,14 @@ Cleanly disconnect and shut down all sessions.
 ## `radssh.authmgr.AuthManager`
 
 ```python
-AuthManager(default_user, auth_file='./.radssh_authfile', include_agent=..., include_userkeys=..., default_password=None, try_auth_none=True)
+AuthManager(
+    default_user,
+    auth_file="./.radssh_authfile",
+    include_agent=...,
+    include_userkeys=...,
+    default_password=None,
+    try_auth_none=True,
+)
 ```
 
 > **Note:** The API default `auth_file='./.radssh_authfile'` differs from the shell's `authfile` setting, which defaults to `~/.radssh_auth`. `include_agent` and `include_userkeys` are obsolete parameters — configure OpenSSH via `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`) instead.
@@ -118,7 +125,9 @@ Exception raised by `async_results()` when the result queue stalls; carries `rem
 ## `radssh.streambuffer.StreamBuffer`
 
 ```python
-StreamBuffer(queue=None, tag=None, delimiter=b'\n', blocksize=1024, presplit=False, encoding='utf-8')
+StreamBuffer(
+    queue=None, tag=None, delimiter=b"\n", blocksize=1024, presplit=False, encoding="utf-8"
+)
 ```
 
 Push/pull line-buffered data with bounded buffer semantics.
@@ -126,7 +135,7 @@ Push/pull line-buffered data with bounded buffer semantics.
 ## `radssh.pkcs.PKCS_OAEP`
 
 ```python
-PKCS_OAEP(keyfile='~/.ssh/id_rsa', default_passphrase=None)
+PKCS_OAEP(keyfile="~/.ssh/id_rsa", default_passphrase=None)
 ```
 
 ### `encrypt(plaintext)` / `decrypt(ciphertext)`

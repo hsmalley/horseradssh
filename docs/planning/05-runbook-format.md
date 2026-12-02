@@ -13,28 +13,28 @@ Status: proposed schema, version `1`. Not yet implemented; the executor ships wi
 
 ## Document
 
-| Field | Required | Type | Meaning |
-|-------|----------|------|---------|
-| `name` | yes | string | Runbook identity, used in results and state files. |
-| `version` | no | integer | Schema version. Defaults to `1`. |
-| `description` | no | string | Free text shown before execution. |
-| `defaults` | no | map | Default step settings; each step may override them. |
-| `steps` | yes | list | Ordered steps. Must contain at least one step. |
+| Field         | Required | Type    | Meaning                                             |
+| ------------- | -------- | ------- | --------------------------------------------------- |
+| `name`        | yes      | string  | Runbook identity, used in results and state files.  |
+| `version`     | no       | integer | Schema version. Defaults to `1`.                    |
+| `description` | no       | string  | Free text shown before execution.                   |
+| `defaults`    | no       | map     | Default step settings; each step may override them. |
+| `steps`       | yes      | list    | Ordered steps. Must contain at least one step.      |
 
 `defaults` accepts every step-level setting except `name` and `run`.
 
 ## Step
 
-| Field | Required | Type | Default | Meaning |
-|-------|----------|------|---------|---------|
-| `name` | yes | string | — | Identity within the runbook; used in status output and state files. Must be unique. |
-| `run` | yes | string | — | Shell command line executed on the host. |
-| `when` | no | enum | `always` | Condition for executing this step: `always`, `previous_ok`, `previous_failed`. |
-| `expect_rc` | no | integer | `0` | Exit code that marks the step `ok`. |
-| `expect_output_contains` | no | string | — | Literal substring that must appear in combined output. |
-| `expect_output_matches` | no | string | — | Regular expression that must match combined output. |
-| `timeout` | no | number | `60` | Seconds before the step is marked `failed` with status reason `timeout`. |
-| `shell` | no | string | `/bin/sh` | Shell used to interpret `run`. |
+| Field                    | Required | Type    | Default   | Meaning                                                                             |
+| ------------------------ | -------- | ------- | --------- | ----------------------------------------------------------------------------------- |
+| `name`                   | yes      | string  | —         | Identity within the runbook; used in status output and state files. Must be unique. |
+| `run`                    | yes      | string  | —         | Shell command line executed on the host.                                            |
+| `when`                   | no       | enum    | `always`  | Condition for executing this step: `always`, `previous_ok`, `previous_failed`.      |
+| `expect_rc`              | no       | integer | `0`       | Exit code that marks the step `ok`.                                                 |
+| `expect_output_contains` | no       | string  | —         | Literal substring that must appear in combined output.                              |
+| `expect_output_matches`  | no       | string  | —         | Regular expression that must match combined output.                                 |
+| `timeout`                | no       | number  | `60`      | Seconds before the step is marked `failed` with status reason `timeout`.            |
+| `shell`                  | no       | string  | `/bin/sh` | Shell used to interpret `run`.                                                      |
 
 Example:
 
@@ -61,10 +61,10 @@ steps:
 
 `when` evaluates against the outcome of the immediately preceding step, per host:
 
-| Value | Runs when |
-|-------|-----------|
-| `always` | Always, subject to the failure rule below. |
-| `previous_ok` | The preceding step finished `ok` on this host. |
+| Value             | Runs when                                          |
+| ----------------- | -------------------------------------------------- |
+| `always`          | Always, subject to the failure rule below.         |
+| `previous_ok`     | The preceding step finished `ok` on this host.     |
 | `previous_failed` | The preceding step finished `failed` on this host. |
 
 If the preceding step was skipped, the step is also skipped. **Opinion, design constraint:** v1 has no expression language. Branching is limited to these three values; a step that needs richer logic belongs in the `run` command itself.
@@ -78,12 +78,12 @@ If the preceding step was skipped, the step is also skipped. **Opinion, design c
 
 ### Step status
 
-| Status | Meaning |
-|--------|---------|
-| `ok` | Ran, and all expectations held. |
-| `failed` | Ran, and an expectation failed, or the step timed out. |
-| `skipped` | Did not run: `when` was false, or a prior step on this host failed. |
-| `unreachable` | The host connection failed before the step could start. |
+| Status        | Meaning                                                             |
+| ------------- | ------------------------------------------------------------------- |
+| `ok`          | Ran, and all expectations held.                                     |
+| `failed`      | Ran, and an expectation failed, or the step timed out.              |
+| `skipped`     | Did not run: `when` was false, or a prior step on this host failed. |
+| `unreachable` | The host connection failed before the step could start.             |
 
 A run's result is the final status per `(host, step)` pair plus an aggregate per host: `ok` if every executed step is `ok`, `failed` if any step failed, `incomplete` if stopped early, `unreachable` if the connection never succeeded.
 

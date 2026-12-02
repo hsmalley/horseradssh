@@ -43,6 +43,7 @@ Pass a `RadSSHConsole` instance to the constructor to control output formatting 
 
 ```python
 from radssh.console import RadSSHConsole, monochrome
+
 cluster = Cluster(hosts, console=RadSSHConsole(formatter=monochrome))
 ```
 
@@ -54,6 +55,7 @@ Pass an `AuthManager` for custom credentials. If you omit it, RadSSH prompts for
 
 ```python
 from radssh.authmgr import AuthManager
+
 auth = AuthManager(default_user="root", auth_file="~/.radssh_auth")
 cluster = Cluster(hosts, auth=auth)
 ```

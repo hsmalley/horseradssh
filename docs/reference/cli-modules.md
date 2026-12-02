@@ -4,14 +4,14 @@ RadSSH ships six command-line modules. Each is invoked as `python -m radssh.<mod
 
 Run these on Python 3.10 or 3.11 with Paramiko 2.7 through 3.x. The status column records what happens elsewhere; see [How-to → Install](../how-to/install.md#supported-python-versions).
 
-| Module | Status on Python 3.12+ | Status on Paramiko 4/5 |
-|--------|------------------------|------------------------|
-| `radssh` | Works | `AttributeError: module 'paramiko' has no attribute '__version_info__'` |
-| `radssh.shell` | Starts; every `*` command prints `Plugins directory not found - *commands disabled` | Works, with DSA key paths unavailable |
-| `radssh.config` | Works | Works |
-| `radssh.pkcs` | Works | Works |
-| `radssh.authmgr` | Works | DSA key import paths raise `AttributeError` |
-| `radssh.plugins` | `ModuleNotFoundError: No module named 'imp'` | Works |
+| Module           | Status on Python 3.12+                                                              | Status on Paramiko 4/5                                                  |
+| ---------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `radssh`         | Works                                                                               | `AttributeError: module 'paramiko' has no attribute '__version_info__'` |
+| `radssh.shell`   | Starts; every `*` command prints `Plugins directory not found - *commands disabled` | Works, with DSA key paths unavailable                                   |
+| `radssh.config`  | Works                                                                               | Works                                                                   |
+| `radssh.pkcs`    | Works                                                                               | Works                                                                   |
+| `radssh.authmgr` | Works                                                                               | DSA key import paths raise `AttributeError`                             |
+| `radssh.plugins` | `ModuleNotFoundError: No module named 'imp'`                                        | Works                                                                   |
 
 ## `python -m radssh`
 

@@ -9,7 +9,7 @@
 # included with the distribution as file LICENSE.txt
 #
 
-'''Update ~/.ssh/authorized_keys file to add (if missing) a public key'''
+"""Update ~/.ssh/authorized_keys file to add (if missing) a public key"""
 
 import os
 import socket
@@ -18,12 +18,12 @@ from radssh.authmgr import _importKey
 
 
 def push_key(cluster, logdir, cmd, *args):
-    '''Use RadSSH facility to push out a public key into ~/.ssh/authorized_keys'''
+    """Use RadSSH facility to push out a public key into ~/.ssh/authorized_keys"""
     if not args:
         # prompt for key file
-        keyfile = input('Enter location of PRIVATE key [~/.ssh/id_rsa]: ')
+        keyfile = input("Enter location of PRIVATE key [~/.ssh/id_rsa]: ")
         if not keyfile:
-            keyfile = '~/.ssh/id_rsa'
+            keyfile = "~/.ssh/id_rsa"
     else:
         keyfile = args[0]
     # Use _importKey() to read the private key for RSA or DSA keys (may be
@@ -35,7 +35,9 @@ def push_key(cluster, logdir, cmd, *args):
 
     # Use grep to determine if the key is already in place
     # Only echo (with append) to file if it is not present
-    cluster.run_command('grep -q "^%s %s" .ssh/authorized_keys || echo "%s %s %s@%s" >> .ssh/authorized_keys' % (k.get_name(), k.get_base64(), k.get_name(), k.get_base64(), os.getlogin(), socket.gethostname()))
+    cluster.run_command(
+        f'grep -q "^{k.get_name()} {k.get_base64()}" .ssh/authorized_keys || echo "{k.get_name()} {k.get_base64()} {os.getlogin()}@{socket.gethostname()}" >> .ssh/authorized_keys'
+    )
 
 
-star_commands = {'*pushkey': push_key}
+star_commands = {"*pushkey": push_key}

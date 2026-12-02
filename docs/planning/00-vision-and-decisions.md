@@ -16,19 +16,19 @@ Kubernetes access (node SSH and pod exec, targets discovered via `kubectl`) is a
 
 ## Decisions
 
-| # | Decision | Basis | Status |
-|---|----------|-------|--------|
-| D1 | Keep the parallel shell as the product's center. No pivot to configuration management. | Session answer 1 | Decided |
-| D2 | Python 2 removal is complete (1.3.0). The Python work is 3.12+ and Paramiko 4/5 compatibility, not a 2-to-3 port. | Verified: `docs/explanation/migration-and-roadmap.md`, audit findings 1-3 | Decided |
-| D3 | Fabric is out of scope. | Opinion: a Paramiko wrapper duplicating RadSSH's existing fan-out; no speed gain. Session did not object | Decided |
-| D4 | Replacing Paramiko is permitted, but only behind a transport interface, after a measured baseline. | Session answer 4, plus the blast-radius argument below | Decided with conditions |
-| D5 | Mitogen is a candidate execution backend, not a mandatory transport. Dumb SSH command execution remains the base layer; Paramiko is the fallback backend. | Verified: Mitogen needs Python on target; session answers 1 and 5; fallback confirmed in session | Decided |
-| D5a | Paramiko-as-fallback for the two-backend design is confirmed. | Session: "using paramiko as a fallback is a good idea" | Decided |
-| D6 | Kubernetes uses `kubectl` as the discovery and (where applicable) exec mechanism. Secondary priority. | Session answers 7-8 | Decided, deferred |
-| D8 | The MCP server is a wish-list item, not part of the initial delivery. Packaging and tool surface are decided later. | Session: "put mcp as a wish list item" | Decided, deferred |
-| D9 | Runbook format is a declarative YAML step list, schema version 1. | Session: "YAML step list looks good for a runbook"; schema in 05-runbook-format.md | Decided |
-| D10 | Verification is a Phase 3 capability: a testinfra-based `*verify` lane, evaluated after the runbook executor ships. Testinfra is an optional extra, never a core dependency, because upstream declares itself not actively maintained. It stays out of the runbook schema — every runbook step remains a shell command. | Session: "let's do phase 3 for it"; testinfra README maintenance notice; schema overlap in 05 | Decided |
-| D7 | The engine is built as a library first; the shell is the front end over it, with MCP as a future front end (D8). | Inference: required for answer 3 (agent hook-in) to be clean rather than a terminal scrape | Proposed |
+| #   | Decision                                                                                                                                                                                                                                                                                                                | Basis                                                                                                    | Status                  |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------- |
+| D1  | Keep the parallel shell as the product's center. No pivot to configuration management.                                                                                                                                                                                                                                  | Session answer 1                                                                                         | Decided                 |
+| D2  | Python 2 removal is complete (1.3.0). The Python work is 3.12+ and Paramiko 4/5 compatibility, not a 2-to-3 port.                                                                                                                                                                                                       | Verified: `docs/explanation/migration-and-roadmap.md`, audit findings 1-3                                | Decided                 |
+| D3  | Fabric is out of scope.                                                                                                                                                                                                                                                                                                 | Opinion: a Paramiko wrapper duplicating RadSSH's existing fan-out; no speed gain. Session did not object | Decided                 |
+| D4  | Replacing Paramiko is permitted, but only behind a transport interface, after a measured baseline.                                                                                                                                                                                                                      | Session answer 4, plus the blast-radius argument below                                                   | Decided with conditions |
+| D5  | Mitogen is a candidate execution backend, not a mandatory transport. Dumb SSH command execution remains the base layer; Paramiko is the fallback backend.                                                                                                                                                               | Verified: Mitogen needs Python on target; session answers 1 and 5; fallback confirmed in session         | Decided                 |
+| D5a | Paramiko-as-fallback for the two-backend design is confirmed.                                                                                                                                                                                                                                                           | Session: "using paramiko as a fallback is a good idea"                                                   | Decided                 |
+| D6  | Kubernetes uses `kubectl` as the discovery and (where applicable) exec mechanism. Secondary priority.                                                                                                                                                                                                                   | Session answers 7-8                                                                                      | Decided, deferred       |
+| D8  | The MCP server is a wish-list item, not part of the initial delivery. Packaging and tool surface are decided later.                                                                                                                                                                                                     | Session: "put mcp as a wish list item"                                                                   | Decided, deferred       |
+| D9  | Runbook format is a declarative YAML step list, schema version 1.                                                                                                                                                                                                                                                       | Session: "YAML step list looks good for a runbook"; schema in 05-runbook-format.md                       | Decided                 |
+| D10 | Verification is a Phase 3 capability: a testinfra-based `*verify` lane, evaluated after the runbook executor ships. Testinfra is an optional extra, never a core dependency, because upstream declares itself not actively maintained. It stays out of the runbook schema — every runbook step remains a shell command. | Session: "let's do phase 3 for it"; testinfra README maintenance notice; schema overlap in 05            | Decided                 |
+| D7  | The engine is built as a library first; the shell is the front end over it, with MCP as a future front end (D8).                                                                                                                                                                                                        | Inference: required for answer 3 (agent hook-in) to be clean rather than a terminal scrape               | Proposed                |
 
 ## Paramiko replacement blast radius
 
@@ -46,12 +46,12 @@ Verified by file reading. Every one of these is Paramiko-shaped and must be rewo
 
 ## Open questions
 
-| # | Question | Blocks |
-|---|----------|--------|
-| Q1 | What is the measured host-count and connection-time ceiling of the current Paramiko path? | D4, transport selection |
-| Q2 | ~~Runbook format~~ — decided: YAML step list (D9), schema in [05-runbook-format.md](05-runbook-format.md). | Closed |
-| Q3 | Does the MCP server ship in-tree or as a separate package? Deferred with D8. | Nothing |
-| Q4 | Target Python baseline for the Mitogen backend (for example, 3.6 on old cluster nodes)? | 02, spike scope |
+| #   | Question                                                                                                   | Blocks                  |
+| --- | ---------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Q1  | What is the measured host-count and connection-time ceiling of the current Paramiko path?                  | D4, transport selection |
+| Q2  | ~~Runbook format~~ — decided: YAML step list (D9), schema in [05-runbook-format.md](05-runbook-format.md). | Closed                  |
+| Q3  | Does the MCP server ship in-tree or as a separate package? Deferred with D8.                               | Nothing                 |
+| Q4  | Target Python baseline for the Mitogen backend (for example, 3.6 on old cluster nodes)?                    | 02, spike scope         |
 
 ## Documents
 

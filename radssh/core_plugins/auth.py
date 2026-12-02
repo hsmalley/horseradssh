@@ -9,17 +9,14 @@
 # included with the distribution as file LICENSE.txt
 #
 
-'''Reauthentication - Provide a 2nd chance connect/auth without needing
-to exit and re-run the shell'''
+"""Reauthentication - Provide a 2nd chance connect/auth without needing
+to exit and re-run the shell"""
 
 
 def star_auth(cluster, logdir, cmd, *args):
-    '''Attempt another auth to any unauthenticated nodes'''
-    if len(args) == 0:
-        user = None
-    else:
-        user = args[0]
+    """Attempt another auth to any unauthenticated nodes"""
+    user = None if len(args) == 0 else args[0]
     cluster.reauth(user)
 
 
-star_commands = {'*auth': star_auth}
+star_commands = {"*auth": star_auth}

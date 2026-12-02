@@ -6,11 +6,11 @@ Deferred by session answers 7-8: node SSH is sufficient for now, pod exec is des
 
 Three separable capabilities, in increasing order of effort:
 
-| # | Capability | What changes | Priority |
-|---|-----------|--------------|----------|
-| K1 | Target discovery from `kubectl` | New inventory source: label selector or namespace resolves to a target list, fed into the existing cluster state | First |
-| K2 | Node access over SSH | Nothing — nodes are SSH hosts (session answer 7) | Free |
-| K3 | Exec into pods | New transport back end; no sshd, no host keys, ephemeral identity | Later |
+| #   | Capability                      | What changes                                                                                                     | Priority |
+| --- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------- |
+| K1  | Target discovery from `kubectl` | New inventory source: label selector or namespace resolves to a target list, fed into the existing cluster state | First    |
+| K2  | Node access over SSH            | Nothing — nodes are SSH hosts (session answer 7)                                                                 | Free     |
+| K3  | Exec into pods                  | New transport back end; no sshd, no host keys, ephemeral identity                                                | Later    |
 
 ## K1 — Discovery via kubectl
 

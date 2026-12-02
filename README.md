@@ -57,6 +57,18 @@ The Sphinx documentation tree at [`docs/source/`](docs/source/index.rst) is **de
 ## Project links
 
 - Install: `pip install radssh` — note this currently serves version 1.1.2 from PyPI, while this checkout is 1.3.0; install from a source checkout (`uv pip install .`) for the current code. See the [install guide](docs/how-to/install.md).
-- Repository: https://github.com/radssh/radssh
+- Repository: <https://github.com/radssh/radssh>
 - Acknowledgements: built on [Paramiko](https://www.paramiko.org/)
 - License: Revised BSD (see [`LICENSE.txt`](LICENSE.txt))
+
+## Development
+
+Tooling targets Python 3.14 (pinned in `.python-version`; configured in `pyproject.toml`) and is enforced by [pre-commit](https://pre-commit.com/) hooks.
+
+```bash
+make setup    # one-time per clone: install the git hook (fetched via uv, nothing installed globally)
+make lint     # run every check against the whole tree
+make format   # apply all formatters and auto-fixes to the whole tree
+```
+
+Hook revisions are bumped by Renovate; pip dependencies by Dependabot. Run `make help` for all targets.

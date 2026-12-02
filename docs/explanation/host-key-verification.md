@@ -17,10 +17,10 @@ RadSSH reads that file and applies the mode; it does not maintain a separate tru
 
 The mode branches on two values only; every other value falls through to the prompt path (`radssh/known_hosts.py:108-148`):
 
-| Mode | Behavior |
-|------|----------|
-| `yes` | Refuse any host whose key is not already recorded. Never prompts — an unknown key raises `Missing known_hosts entry for: <host>` and the connection fails. |
-| `no` | Accept new keys without prompting (adds the key unconditionally). Known-key mismatches still fail validation. |
+| Mode                                 | Behavior                                                                                                                                                                                                            |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `yes`                                | Refuse any host whose key is not already recorded. Never prompts — an unknown key raises `Missing known_hosts entry for: <host>` and the connection fails.                                                          |
+| `no`                                 | Accept new keys without prompting (adds the key unconditionally). Known-key mismatches still fail validation.                                                                                                       |
 | Anything else (the default is `ask`) | Prompt you to accept an unknown key; mismatches are rejected. `accept-new` and unrecognized values land here too — RadSSH does not implement OpenSSH's accept-new semantics, so you are prompted on every new host. |
 
 The exact mode is controlled by `StrictHostKeyChecking` in the OpenSSH config, not by a RadSSH setting. The 1.x `hostkey.verify` setting is **obsolete** and ignored.
@@ -46,12 +46,12 @@ The parser in `radssh/known_hosts.py:386-395` reads three key types: `ssh-rsa`, 
 
 What happens to a host whose only pinned key is unreadable:
 
-| `StrictHostKeyChecking` | Behavior |
-|-------------------------|----------|
-| `yes` | `verify_transport_key` raises `Missing known_hosts entry for: <host>`, `radssh/ssh.py:264-272` logs `Unable to verify host key for <host>`, and the connection fails. |
-| `ask` (default) | RadSSH prompts you to accept the key, and `KnownHosts.add()` appends a new entry. The pinned entry stays unreadable, so the prompt repeats on the next session and the file grows a duplicate line. |
-| `no` | No verification, so no symptom. |
-| Any other value (`accept-new`, `off`, unrecognized) | Same as `ask`: you are prompted, and the file grows a duplicate line. |
+| `StrictHostKeyChecking`                             | Behavior                                                                                                                                                                                            |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `yes`                                               | `verify_transport_key` raises `Missing known_hosts entry for: <host>`, `radssh/ssh.py:264-272` logs `Unable to verify host key for <host>`, and the connection fails.                               |
+| `ask` (default)                                     | RadSSH prompts you to accept the key, and `KnownHosts.add()` appends a new entry. The pinned entry stays unreadable, so the prompt repeats on the next session and the file grows a duplicate line. |
+| `no`                                                | No verification, so no symptom.                                                                                                                                                                     |
+| Any other value (`accept-new`, `off`, unrecognized) | Same as `ask`: you are prompted, and the file grows a duplicate line.                                                                                                                               |
 
 RadSSH also replaces the negotiated key-type preference list with `ecdsa-sha2-nistp256,ssh-rsa,ssh-dss` (or your `HostKeyAlgorithms` setting) when a host yields no readable entries (`radssh/ssh.py:253-260`). The server therefore offers a key type other than the one you pinned.
 
@@ -61,7 +61,7 @@ To check what a file parses (the method yields one tuple per matching entry, and
 python -c "from radssh.known_hosts import KnownHosts; print(list(KnownHosts('$HOME/.ssh/known_hosts').matching_keys('web1.example.org')))"
 ```
 
-Ed25519 works for *client* authentication (`radssh/authmgr.py:132-158`). The limitation applies to host keys only. Adding the missing key types is tracked in [Explanation → Migration and roadmap](migration-and-roadmap.md).
+Ed25519 works for _client_ authentication (`radssh/authmgr.py:132-158`). The limitation applies to host keys only. Adding the missing key types is tracked in [Explanation → Migration and roadmap](migration-and-roadmap.md).
 
 ## The `known_hosts.py` module
 

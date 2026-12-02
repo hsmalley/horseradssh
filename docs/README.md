@@ -4,14 +4,14 @@ RadSSH is a parallel SSH command runner. It connects to clusters of hosts over S
 
 This documentation is organized with the [Diátaxis](https://diataxis.fr/) framework: the four kinds of documentation you can use independently, so you can stop hunting for "the doc that explains X".
 
-| Page | Diátaxis quadrant | Choose it when… |
-|------|-------------------|-----------------|
-| [Tutorials](tutorials/getting-started.md) | Tutorials | You are learning RadSSH for the first time, and want a guided, hands-on path to a working session. |
-| [How-to guides](how-to/) | How-to guides | You know RadSSH well enough to know what you want done, and need the recipe. |
-| [Reference](reference/) | Reference | You need facts: a command, a setting, a signature, the exact file format. |
-| [Explanation](explanation/) | Explanation | You want to understand why things are designed a certain way, or how the parts fit together. |
-| [Audit](audit.md) | Audit: defects with evidence, and the uv-first remediation plan | You want the repo health check: findings, backlog, and what's stale. |
-| [Planning](planning/00-vision-and-decisions.md) | Planning: vision, decisions, and the phased roadmap | You want to know what is planned, why, and what is decided versus open. |
+| Page                                            | Diátaxis quadrant                                               | Choose it when…                                                                                    |
+| ----------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| [Tutorials](tutorials/getting-started.md)       | Tutorials                                                       | You are learning RadSSH for the first time, and want a guided, hands-on path to a working session. |
+| [How-to guides](how-to/)                        | How-to guides                                                   | You know RadSSH well enough to know what you want done, and need the recipe.                       |
+| [Reference](reference/)                         | Reference                                                       | You need facts: a command, a setting, a signature, the exact file format.                          |
+| [Explanation](explanation/)                     | Explanation                                                     | You want to understand why things are designed a certain way, or how the parts fit together.       |
+| [Audit](audit.md)                               | Audit: defects with evidence, and the uv-first remediation plan | You want the repo health check: findings, backlog, and what's stale.                               |
+| [Planning](planning/00-vision-and-decisions.md) | Planning: vision, decisions, and the phased roadmap             | You want to know what is planned, why, and what is decided versus open.                            |
 
 ## Quick orientation
 
@@ -26,7 +26,7 @@ The Microsoft style guide is applied throughout:
 
 - Use the active voice and the second person ("you", "run", "set"). Avoid passive constructions.
 - Use sentence-case headings.
-- Refer to UI elements in *italics* and code in `backticks`.
+- Refer to UI elements in _italics_ and code in `backticks`.
 - Use plain English. Avoid unexplained jargon.
 - Keep steps in numbered order; state one action per step.
 - Keep consistent terminology: **host** = remote machine, **cluster** = the set of hosts in one session, **session** = one `radssh.shell` invocation, **StarCommand** (`*`) = an in-session meta-command.

@@ -28,12 +28,12 @@ python -m radssh.shell --plugins=~/radssh_plugins host1 host2
 
 A plugin module is an importable Python file. It may define:
 
-| Name | Type | Purpose |
-|------|------|---------|
-| `init(**kwargs)` | function | Called once after import, with `defaults`, `auth`, `plugins`, `star_commands`, `shell` |
-| `lookup(name)` | function | Translate a symbolic name into a set of hosts |
-| `command_listener(cmd)` | function | Notification of each command line before execution |
-| `star_commands` | dict | Maps `'*command'` strings to `StarCommand` instances |
+| Name                    | Type     | Purpose                                                                                |
+| ----------------------- | -------- | -------------------------------------------------------------------------------------- |
+| `init(**kwargs)`        | function | Called once after import, with `defaults`, `auth`, `plugins`, `star_commands`, `shell` |
+| `lookup(name)`          | function | Translate a symbolic name into a set of hosts                                          |
+| `command_listener(cmd)` | function | Notification of each command line before execution                                     |
+| `star_commands`         | dict     | Maps `'*command'` strings to `StarCommand` instances                                   |
 
 All of these are optional. A module that defines none of them is loaded but does nothing.
 
@@ -41,18 +41,18 @@ All of these are optional. A module that defines none of them is loaded but does
 
 The `StarCommand` class is at a different import path in an installed distribution than in a source checkout:
 
-| Context | Import |
-|---------|--------|
-| Installed package (`uv pip install .`, `pip install .`) | `from radssh.plugins import StarCommand` |
-| Source checkout, running from the repository root | `from radssh.core_plugins import StarCommand` |
+| Context                                                 | Import                                        |
+| ------------------------------------------------------- | --------------------------------------------- |
+| Installed package (`uv pip install .`, `pip install .`) | `from radssh.plugins import StarCommand`      |
+| Source checkout, running from the repository root       | `from radssh.core_plugins import StarCommand` |
 
 The source tree keeps plugin modules in `radssh/core_plugins/` and `radssh/extra_plugins/`, and the build step copies them into `radssh/plugins/`. Code that must work in both contexts uses a guarded import:
 
 ```python
 try:
-    from radssh.plugins import StarCommand          # installed
+    from radssh.plugins import StarCommand  # installed
 except ImportError:
-    from radssh.core_plugins import StarCommand     # source checkout
+    from radssh.core_plugins import StarCommand  # source checkout
 ```
 
 ## Minimal example
@@ -62,14 +62,14 @@ A plugin that adds a `*greet` command:
 ```python
 from radssh.plugins import StarCommand
 
+
 def star_greet(cluster, logdir, cmdline, *args):
     """Print the size of the active cluster."""
     print(f"Cluster has {len(cluster)} hosts")
-    return 'ok'
+    return "ok"
 
-star_commands = {
-    '*greet': StarCommand(star_greet, synopsis='Show cluster size')
-}
+
+star_commands = {"*greet": StarCommand(star_greet, synopsis="Show cluster size")}
 ```
 
 Save it as `~/radssh_plugins/greet.py`, restart the shell, and run `*greet`.
@@ -94,11 +94,10 @@ A lookup plugin translates a name into hosts. Return an iterator of 3-tuples:
 
 ```python
 def lookup(name):
-    if not name.startswith('team-'):
+    if not name.startswith("team-"):
         return None
-    team = name.split('-', 1)[1]
-    return iter([(f"web-{i}", f"web-{i}.{team}.example.org", None)
-                 for i in range(1, 10)])
+    team = name.split("-", 1)[1]
+    return iter([(f"web-{i}", f"web-{i}.{team}.example.org", None) for i in range(1, 10)])
 ```
 
 The tuple is `(label, hostname_or_socket, socket_or_None)`. The label is used for output and logging; `hostname` is the host RadSSH connects to; the optional socket is used only if you connect manually (for example to a proxied/forwarded destination).

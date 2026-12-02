@@ -37,7 +37,7 @@ As with AuthManager objects discussed above, if you do not pass a Console object
 Configuration Settings
 ----------------------
 
-Most of the settings applicable to the RadSSH Shell have direct influence on the behavior of the RadSSH Cluster object itself. If you want to provide the same custom configuration options as the RadSSH shell, you should call radssh.config.load_settings() to get a Python dictionary that is the accumulation of the embedded default settings, the (optional) system settings read from ```/etc/radssh_config```, and the (optional) user settings read from ```~/.radssh_config```. You may also include any additional override settings, similar to RadSSH Shell command line options, passing in a list of strings of the form **--keyword=value**. 
+Most of the settings applicable to the RadSSH Shell have direct influence on the behavior of the RadSSH Cluster object itself. If you want to provide the same custom configuration options as the RadSSH shell, you should call radssh.config.load_settings() to get a Python dictionary that is the accumulation of the embedded default settings, the (optional) system settings read from ```/etc/radssh_config```, and the (optional) user settings read from ```~/.radssh_config```. You may also include any additional override settings, similar to RadSSH Shell command line options, passing in a list of strings of the form **--keyword=value**.
 
 
 Creating The Cluster Object

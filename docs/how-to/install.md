@@ -13,11 +13,11 @@ Use this guide to install RadSSH in a fresh environment, in a virtual environmen
 
 The code was last verified on Python 3.11. The table records what happens on newer interpreters.
 
-| Interpreter | Result |
-|-------------|--------|
-| 3.10, 3.11 | Works. Plugins load. |
+| Interpreter    | Result                                                                                                                                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3.10, 3.11     | Works. Plugins load.                                                                                                                                                                                            |
 | 3.12 and later | Every plugin fails to load (`ModuleNotFoundError: No module named 'imp'` at `radssh/plugins/__init__.py:89`). The shell prints `Plugins directory not found - *commands disabled` in place of each `*` command. |
-| Paramiko 4, 5 | `python -m radssh` raises `AttributeError: module 'paramiko' has no attribute '__version_info__'`. |
+| Paramiko 4, 5  | `python -m radssh` raises `AttributeError: module 'paramiko' has no attribute '__version_info__'`.                                                                                                              |
 
 The package metadata declares no `python_requires` at all and no upper bound on Paramiko (`paramiko>=2.7.0`), so `pip` and `uv` install a combination that fails. Pin the interpreter and Paramiko as shown below until the limits are declared in `pyproject.toml`.
 

@@ -9,7 +9,7 @@
 # included with the distribution as file LICENSE.txt
 #
 
-'''
+"""
 RadSSH Main Module
 ==================
 
@@ -21,16 +21,18 @@ It also runs a few basic limit checks to determine the maximum concurrent
 threads and open file handles for the runtime environment. These two limits
 factor into the maximum number of simultaneous connections that RadSSH
 can manage.
-'''
+"""
+
 import os
-import sys
-import time
 import platform
+import sys
 import threading
+import time
 
 import netaddr
-import radssh
 import paramiko
+
+import radssh
 
 # Paramiko 2.0 switched dependency from PyCrypto to cryptography.io
 if paramiko.__version_info__ >= (2, 0):
@@ -43,7 +45,7 @@ def open_file(name):
     """
     Return an open file object.
     """
-    return open(name, 'r')
+    return open(name)
 
 
 def start_thread(event):
@@ -64,59 +66,66 @@ def start_thread(event):
     return t
 
 
-if __name__ == '__main__':
-    print('RadSSH Runtime Information Report')
-    print('Package RadSSH %s from (%s)' % (radssh.version, radssh.__file__))
+if __name__ == "__main__":
+    print("RadSSH Runtime Information Report")
+    print(f"Package RadSSH {radssh.version} from ({radssh.__file__})")
     # Dependent modules - Print version and location
-    print('  Using Paramiko ', paramiko.__version__, 'from', paramiko.__file__)
-    print('  Using', crypto_module.__name__, crypto_module.__version__, 'from', crypto_module.__file__)
-    print('  Using netaddr', netaddr.__version__, 'from', netaddr.__file__)
+    print("  Using Paramiko ", paramiko.__version__, "from", paramiko.__file__)
+    print(
+        "  Using", crypto_module.__name__, crypto_module.__version__, "from", crypto_module.__file__
+    )
+    print("  Using netaddr", netaddr.__version__, "from", netaddr.__file__)
     print()
 
     # Runtime environment info
-    print('Python %s (%s)' % (platform.python_version(), platform.python_implementation()))
-    print('Running on', platform.system(), platform.release(), '[%s]' % platform.node())
-    if platform.system() == 'Linux':
+    print(f"Python {platform.python_version()} ({platform.python_implementation()})")
+    print("Running on", platform.system(), platform.release(), f"[{platform.node()}]")
+    if platform.system() == "Linux":
         # Use distro if available for details, otherwise fallback to platform.platform
         try:
             import distro
-            print('  %s (%s)' % (distro.linux_distribution()[0],
-                  '/'.join([fld for fld in distro.linux_distribution()[1:] if fld])))
+
+            print(
+                "  {} ({})".format(
+                    distro.linux_distribution()[0],
+                    "/".join([fld for fld in distro.linux_distribution()[1:] if fld]),
+                )
+            )
         except ImportError:
-            print('  %s' % platform.platform())
-    print('Encoding for stdout:', sys.stdout.encoding)
+            print(f"  {platform.platform()}")
+    print("Encoding for stdout:", sys.stdout.encoding)
 
     # Test runtime limits of open files and threads
-    print('\nChecking runtime limits...')
+    print("\nChecking runtime limits...")
     lim = []
     t0 = time.time()
     try:
-        for x in range(10000):
+        for _x in range(10000):
             lim.append(open_file(os.devnull))
     except Exception as e:
-        print('  System is able to open a maximum of %d concurrent files' % len(lim))
-        print('    Attempting to open file #%d reported (%s)' % (len(lim) + 1, repr(e)))
+        print(f"  System is able to open a maximum of {len(lim):d} concurrent files")
+        print(f"    Attempting to open file #{len(lim) + 1:d} reported ({repr(e)})")
     else:
-        print('  System is able to open at least %d concurrent files' % len(lim))
+        print(f"  System is able to open at least {len(lim):d} concurrent files")
     finally:
         t1 = time.time()
-        print('  File check completed in %f seconds\n' % (t1 - t0))
+        print("  File check completed in %f seconds\n" % (t1 - t0))
         while lim:
             lim.pop().close()
     t0 = time.time()
     kill_threads = threading.Event()
     try:
-        for x in range(10000):
+        for _x in range(10000):
             lim.append(start_thread(kill_threads))
     except Exception as e:
-        print('  System is able to run %d concurrent threads' % len(lim))
-        print('    Attempting to start thread #%d reported (%s)' % (len(lim) + 1, repr(e)))
+        print(f"  System is able to run {len(lim):d} concurrent threads")
+        print(f"    Attempting to start thread #{len(lim) + 1:d} reported ({repr(e)})")
     else:
-        print('  System is able to run %d concurrent threads' % len(lim))
+        print(f"  System is able to run {len(lim):d} concurrent threads")
     finally:
         t1 = time.time()
-        print('  Thread check completed in %f seconds\n' % (t1 - t0))
+        print("  Thread check completed in %f seconds\n" % (t1 - t0))
         kill_threads.set()
         while lim:
             lim.pop().join()
-    print('End of runtime check')
+    print("End of runtime check")

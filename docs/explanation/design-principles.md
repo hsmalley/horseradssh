@@ -22,12 +22,12 @@ No two operational environments are the same. Plugins, the AuthFile, `force_tty`
 
 As powerful as the core, customization is where the power lies. The plugin system and the `Cluster` API are the extension points.
 
-| Extension | Mechanism |
-|-----------|-----------|
-| New StarCommand | Plugin with `star_commands` dict |
-| Custom host lookup | Plugin with a `lookup` function |
-| Custom output formatter | Plugin whose `shell.console` value names a formatter function `(tag, text)` (see `radssh/shell.py:448`) |
-| Custom behavior around the shell | Plugin with `command_listener` |
+| Extension                        | Mechanism                                                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| New StarCommand                  | Plugin with `star_commands` dict                                                                        |
+| Custom host lookup               | Plugin with a `lookup` function                                                                         |
+| Custom output formatter          | Plugin whose `shell.console` value names a formatter function `(tag, text)` (see `radssh/shell.py:448`) |
+| Custom behavior around the shell | Plugin with `command_listener`                                                                          |
 
 The mechanics of each extension point are in [Explanation → Plugin architecture](plugin-architecture.md); the step-by-step recipe is in [How-to → Write a plugin](../how-to/write-a-plugin.md).
 
