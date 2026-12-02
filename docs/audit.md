@@ -13,6 +13,16 @@
 | Method                            | Static reading of every module in `radssh/`, three parallel delegate reviews (code, documentation accuracy, style/Diátaxis), and dynamic verification of every critical claim in the local environment |
 | Environment used for verification | CPython 3.15.2, Paramiko 5.1.0, netaddr absent locally (import order noted per probe)                                                                                                                  |
 
+## How to read this report
+
+This is a point-in-time audit of the repository at the commit in the table above, written as a report of what was broken then. Three things have moved since:
+
+- **The findings are written in the present tense on purpose.** “The import dies today” means “at the audited commit”, and every `file.py:NNN` citation in this report points at that commit, not the current tree. Fixes landed afterward are tracked in [Third-pass corrections](#third-pass-corrections-to-this-document) and in [TODO](TODO.md).
+- **`radssh/core_plugins/…` paths refer to the pre-rebrand layout.** The plugin tree is `radssh/plugins/` in the current tree; `setup.py` and `MANIFEST.in`, also cited below, no longer exist (packaging moved to `pyproject.toml`).
+- **The platform claims below describe the audited tree.** The shipped tree requires Python 3.14+ with Paramiko 4 or 5; see [How-to → Install](how-to/install.md#supported-python-versions) for the current window.
+
+For anything still open, [TODO](TODO.md) is the live list; this document is the evidence behind it.
+
 Every claim in this document is marked **Verified** (reproduced in a running interpreter), **Inference** (reasoned from code you can read at the cited line), or **Opinion** (a recommendation). Line references are to this checkout. Findings 1-16 are the second pass, re-verified still present at `ad52bf4`; the third-pass findings follow them, and [Third-pass corrections](#third-pass-corrections-to-this-document) amends this document's own earlier claims.
 
 ## Executive summary

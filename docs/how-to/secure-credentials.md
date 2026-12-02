@@ -58,7 +58,7 @@ The path defaults to `~/.radssh_auth` and is set via `authfile=` in the config. 
 
 ## Audit the AuthFile
 
-> **Warning:** `python -m radssh.authmgr <file>` prints every stored password in cleartext to the terminal (`radssh/authmgr.py:511-519`). Run it only where nobody can read your screen, and clear your scrollback afterward.
+> **Warning:** `python -m radssh.authmgr <file>` prints every stored password in cleartext to the terminal. Run it only where nobody can read your screen, and clear your scrollback afterward.
 
 With no arguments, the command prints its usage text only:
 

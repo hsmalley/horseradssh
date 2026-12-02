@@ -15,7 +15,7 @@ RadSSH reads that file and applies the mode; it does not maintain a separate tru
 
 ## Modes
 
-The mode branches on two values only; every other value falls through to the prompt path (`radssh/known_hosts.py:108-148`):
+The mode branches on two values only; every other value falls through to the prompt path:
 
 | Mode                                 | Behavior                                                                                                                                                                                                            |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -43,18 +43,18 @@ Lines that remain unreadable:
 - Security-key variants `sk-ecdsa-*` / `sk-ssh-ed25519@openssh.com` (paramiko has no key classes for them)
 - `@cert-authority` entries load, but CA-chain validation is not performed: paramiko exposes no CA-signature API, so verification stays direct fingerprint comparison
 
-`KnownHosts.load()` logs one line per unreadable entry — `Skipping unloadable key line (<file>:<line>): <type> ...` — at the `ERROR` level (`radssh/known_hosts.py:250-251`), so the message shows at the default log level.
+`KnownHosts.load()` logs one line per unreadable entry — `Skipping unloadable key line (<file>:<line>): <type> ...` — at the `ERROR` level, so the message shows at the default log level.
 
 What happens to a host whose only pinned key is unreadable:
 
 | `StrictHostKeyChecking`                             | Behavior                                                                                                                                                                                            |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `yes`                                               | `verify_transport_key` raises `Missing known_hosts entry for: <host>`, `radssh/ssh.py:264-272` logs `Unable to verify host key for <host>`, and the connection fails.                               |
+| `yes`                                               | `verify_transport_key` raises `Missing known_hosts entry for: <host>`, `connection_worker` logs `Unable to verify host key for <host>`, and the connection fails.                                   |
 | `ask` (default)                                     | RadSSH prompts you to accept the key, and `KnownHosts.add()` appends a new entry. The pinned entry stays unreadable, so the prompt repeats on the next session and the file grows a duplicate line. |
 | `no`                                                | No verification, so no symptom.                                                                                                                                                                     |
 | Any other value (`accept-new`, `off`, unrecognized) | Same as `ask`: you are prompted, and the file grows a duplicate line.                                                                                                                               |
 
-RadSSH also replaces the negotiated key-type preference list with `ecdsa-sha2-nistp256,ssh-rsa,ssh-dss` (or your `HostKeyAlgorithms` setting) when a host yields no readable entries (`radssh/ssh.py:253-260`). The server therefore offers a key type other than the one you pinned.
+RadSSH also replaces the negotiated key-type preference list with `ssh-ed25519,ecdsa-sha2-nistp256,ssh-rsa` (or your `HostKeyAlgorithms` setting) when a host yields no readable entries. The server therefore offers a key type other than the one you pinned.
 
 To check what a file parses (the method yields one tuple per matching entry, and `None` if the file does not exist):
 
@@ -62,7 +62,7 @@ To check what a file parses (the method yields one tuple per matching entry, and
 python -c "from radssh.known_hosts import KnownHosts; print(list(KnownHosts('$HOME/.ssh/known_hosts').matching_keys('web1.example.org')))"
 ```
 
-Ed25519 works for _client_ authentication (`radssh/authmgr.py:132-158`). The limitation applies to host keys only. Adding the missing key types is tracked in [Explanation → Migration and roadmap](migration-and-roadmap.md).
+Ed25519 works for _client_ authentication (see `radssh/authmgr.py`). The limitation applies to host keys only. Adding the missing key types is tracked in [Explanation → Migration and roadmap](migration-and-roadmap.md).
 
 ## The `known_hosts.py` module
 

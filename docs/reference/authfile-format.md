@@ -6,7 +6,7 @@ An AuthFile (default `~/.radssh_auth`) stores collections of passwords and keys 
 
 - Lines starting with `#` are comments.
 - Non-comment lines have one, two, or three fields separated by `|`; a line with no `|` is a single field.
-- Single-field line: the password itself, applied to every host (bare-password form, `radssh/authmgr.py:241`).
+- Single-field line: the password itself, applied to every host (bare-password form, handled by `AuthManager.read_auth_file`).
 - Field 1 of a multi-field line: `password`, `PKCSOAEP`, or `keyfile`.
 - Field 2 of a three-field line: a filter (hostname pattern, subnet, or glob).
 - Last field: the plaintext password, the Base64 ciphertext, or the path to a keyfile.
@@ -17,7 +17,7 @@ Each accepted shape:
 - Two fields: `password|also_insecure` — default password for every host
 - Three fields: `password|neptune|C0p3rn1cu5` — password for hosts matching `neptune`
 
-The one- and two-field forms both register as default passwords; the three-field form's filter scopes the entry to matching hosts (`radssh/authmgr.py:233-247`).
+The one- and two-field forms both register as default passwords; the three-field form's filter scopes the entry to matching hosts (see `AuthManager.add_password`).
 
 ## Examples
 
@@ -56,4 +56,4 @@ To create entries, see [How-to → Secure credentials](../how-to/secure-credenti
 
 - Plaintext passwords are supported for convenience but should be avoided where possible. Use `PKCSOAEP` entries with the `radssh.pkcs` utility instead.
 - The file is intended to be readable by the shell user only.
-- RadSSH never writes the authfile; it only reads it (`read_auth_file`, `radssh/authmgr.py:227`).
+- RadSSH never writes the authfile; it only reads it (`AuthManager.read_auth_file`).

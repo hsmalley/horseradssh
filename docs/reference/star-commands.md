@@ -49,7 +49,7 @@ The following `*commands` are added by core plugins (auto-loaded):
 | `*genders`                         | `genders_plugin` | Select hosts by a named attribute from the `genders` database. Requires the `genders` module                                                     |
 | `*chef`                            | `swedish_chef`   | Transform command output to run as the Swedish Chef (demo plugin)                                                                                |
 
-The built-in registry at `radssh/star_commands.py:321-334` also exposes `*?` as an alias for `*help`.
+The built-in registry in `radssh/star_commands.py` also exposes `*?` as an alias for `*help`.
 
 ## Output modes
 

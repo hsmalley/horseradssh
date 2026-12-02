@@ -4,24 +4,24 @@ Signatures from the shipped `radssh` modules. For behavior and design, see [Expl
 
 ## `radssh.ssh.CommandResult`
 
-Container for one command's outcome; `run_command` jobs return it as `job.result`. Fields set by the dispatcher: `command`, `return_code`, `stdout`, `stderr`, `status` (`radssh/ssh.py:96-103`).
+Container for one command's outcome; `run_command` jobs return it as `job.result`. Fields set by the dispatcher: `command`, `return_code`, `stdout`, `stderr`, `status`.
 
 ## `radssh.ssh.Cluster`
 
 Main entry point for programmatic use.
 
 ```python
-Cluster(hostlist, auth=None, console=None, mux={}, defaults={}, commandline_options={})
+Cluster(hostlist, auth=None, console=None, mux=None, defaults=None, commandline_options=None)
 ```
 
-| Argument              | Description                                                                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hostlist`            | List of `(label, hostname_or_socket)` pairs. Socket may be `None` (connect by hostname).                                                                                        |
-| `auth`                | An `AuthManager` for authentication. If omitted, RadSSH prompts.                                                                                                                |
-| `console`             | A `RadSSHConsole`. If omitted, RadSSH creates a default color console.                                                                                                          |
-| `mux`                 | Multiplexing (`mux`) configuration dict, populated by `Cluster.multiplex()` (`radssh/ssh.py:652-662`). Each mux value is addressable as `<label>:<index>` in command templates. |
-| `defaults`            | Optional merged settings dict.                                                                                                                                                  |
-| `commandline_options` | Optional `--keyword=value` dict.                                                                                                                                                |
+| Argument              | Description                                                                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hostlist`            | List of `(label, hostname_or_socket)` pairs. Socket may be `None` (connect by hostname).                                                        |
+| `auth`                | An `AuthManager` for authentication. If omitted, `Cluster` creates one from the environment defaults (`SSH_USER`/`USER`, `./.radssh_authfile`). |
+| `console`             | A `RadSSHConsole`. If omitted, RadSSH creates a default color console.                                                                          |
+| `mux`                 | Multiplexing configuration dict, populated by `Cluster.multiplex()`. Each mux value is addressable as `<label>:<index>` in command templates.   |
+| `defaults`            | Optional settings dict. Any key you omit is filled from the built-in defaults, so a partial dict works; keys you supply win.                    |
+| `commandline_options` | Optional `--keyword=value` dict.                                                                                                                |
 
 ### `run_command(template)`
 
@@ -29,31 +29,31 @@ Issues a command on all enabled, live hosts. Returns `{host: JobSummary}`.
 
 ### `update_connections()`
 
-Pull completed transport creations into the connections dict (`radssh/ssh.py:497`).
+Pull completed transport creations into the connections dict.
 
 ### `reauth(user)`
 
-Reconnect and reauthenticate to hosts in the cluster that are not already established (`radssh/ssh.py:559`).
+Reconnect and reauthenticate to hosts in the cluster that are not already established.
 
 ### `prep_command(cmd, target)`
 
-Preprocess the command line for one target host: expands `%host%`, `%ip%`, and other `%var%` constructs (`radssh/ssh.py:710`).
+Preprocess the command line for one target host: expands `%host%`, `%ip%`, and other `%var%` constructs.
 
 ### `log_result(logdir=None, command_header=True, encoding='UTF-8')`
 
-Save `last_result` content to a log directory, one file per host (`radssh/ssh.py:823`).
+Save `last_result` content to a log directory, one file per host.
 
 ### `enable(enable_list=None)`
 
-Enable exactly the hosts matching the name/wildcard/network/IP-glob patterns; all other connections move to the disabled set. With no argument, enable every host (`radssh/ssh.py:664`).
+Enable exactly the hosts matching the name/wildcard/network/IP-glob patterns; all other connections move to the disabled set. With no argument, enable every host.
 
 ### `locate(s)`
 
-Look up a cluster entry by connection key (keys may be an IP address object, not a string); returns the key or `None` (`radssh/ssh.py:936`).
+Look up a cluster entry by connection key (keys may be an IP address object, not a string); returns the key or `None`.
 
 ### `multiplex(mux_command='echo /mnt/gluster-brick*')`
 
-Run `mux_command` across the cluster and build a new `Cluster` from hosts that succeeded, with each host's output as its mux data (`radssh/ssh.py:652`).
+Run `mux_command` across the cluster and build a new `Cluster` from hosts that succeeded, with each host's output as its mux data.
 
 ### `status()` / `connection_summary()`
 
@@ -71,7 +71,7 @@ Cleanly disconnect and shut down all sessions.
 
 ```python
 AuthManager(
-    default_user,
+    default_user=None,
     auth_file="./.radssh_authfile",
     include_agent=...,
     include_userkeys=...,
@@ -82,9 +82,9 @@ AuthManager(
 
 > **Note:** The API default `auth_file='./.radssh_authfile'` differs from the shell's `authfile` setting, which defaults to `~/.radssh_auth`. `include_agent` and `include_userkeys` are obsolete parameters — configure OpenSSH via `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`) instead.
 
-### `authenticate(T, sshconfig={})`
+### `authenticate(T, sshconfig=None)`
 
-Attempt authentication against a Paramiko transport `T`. Returns the authenticated username, or raises an authentication failure.
+Attempt authentication against a Paramiko transport `T`. Returns a truthy value on success — `True` from the auth_none probe, or the credential (key or password) that authenticated — and a falsy value when every offered method fails.
 
 ### `interactive_password()`
 
@@ -102,7 +102,7 @@ The queue-driven output formatter. `status(message)` sets the console (titlebar)
 
 ### `radssh.console.user_input(prompt)`
 
-Module-level helper: prompt for a line of input with console access serialized by a mutex (`radssh/console.py:32`).
+Module-level helper: prompt for a line of input with console access serialized by a mutex.
 
 ## `radssh.dispatcher.Dispatcher`
 
@@ -116,11 +116,11 @@ Thread-pool dispatch with a queue-based result channel. `async_results(timeout=3
 
 ### `radssh.dispatcher.JobSummary`
 
-Per-job record returned as `{host: JobSummary}`: fields `job_id`, `result` (the `CommandResult`), `completed` (bool), `start_time`, `end_time` (epoch seconds), `thread_name` (`radssh/dispatcher.py:31-45`).
+Per-job record returned as `{host: JobSummary}`: fields `job_id`, `result` (the `CommandResult`), `completed` (bool), `start_time`, `end_time` (epoch seconds), `thread_name`.
 
 ### `radssh.dispatcher.UnfinishedJobs`
 
-Exception raised by `async_results()` when the result queue stalls; carries `remaining` and `total` as its constructor args and the message `Waiting on <remaining> of <total> results` (`radssh/dispatcher.py:22-26`).
+Exception raised by `async_results()` when the result queue stalls; carries `remaining` and `total` as its constructor args and the message `Waiting on <remaining> of <total> results`.
 
 ## `radssh.streambuffer.StreamBuffer`
 
@@ -144,7 +144,7 @@ RSA-OAEP encrypt (public key) and decrypt (private key). Raises `PKCSError` on f
 
 ### `encrypt_binary(blob)` / `decrypt_binary(blob)`
 
-Same operations on raw bytes, returning binary ciphertext/plaintext instead of Base64 strings (`radssh/pkcs.py:153,164`). Raises `PKCSError` on failure.
+Same operations on raw bytes, returning binary ciphertext/plaintext instead of Base64 strings. Raises `PKCSError` on failure.
 
 ## `radssh.known_hosts.KnownHosts`
 
@@ -156,4 +156,4 @@ Pass a path to read and write a known_hosts file. With no argument, the object h
 
 ### `add(hostname, key, hash_hostname=False)` / `load(filename)` / `save(filename=None)` / `check(hostname, key)` / `matching_keys(hostname, port=22)`
 
-Reads and writes known_hosts files in OpenSSH format, with per-host, hashed-host, and wildcard matching. `save()` writes to `filename` (or the file the object loaded) and preserves original lines. `matching_keys()` yields every `HostKeyEntry` matching a hostname, honoring negation entries; non-default ports use the `[host]:port` form. `HostKeyEntry.from_line` (`radssh/known_hosts.py:386-395`) parses three key types only: `ssh-rsa`, `ssh-dss`, and `ecdsa-sha2-nistp256`. Any other type raises `UnreadableKey`, and `load()` skips the line with the log message `Skipping unloadable key line (<file>:<line>): <type> ...`. See [Explanation → Host key verification](../explanation/host-key-verification.md#known-limitations).
+Reads and writes known_hosts files in OpenSSH format, with per-host, hashed-host, and wildcard matching. `save()` writes to `filename` (or the file the object loaded) and preserves original lines. `matching_keys()` yields every `HostKeyEntry` matching a hostname, honoring negation entries; non-default ports use the `[host]:port` form. `HostKeyEntry.from_line` parses `ssh-rsa`, `ssh-ed25519`, every `ecdsa-sha2-nistp*` curve, OpenSSH certificate lines (`*-cert-v01@openssh.com`), and `ssh-dss` where the installed Paramiko still ships the DSA key class. Any other type raises `UnreadableKey`, and `load()` skips the line with the log message `Skipping unloadable key line (<file>:<line>): <type> ...`. See [Explanation → Host key verification](../explanation/host-key-verification.md#known-limitations).

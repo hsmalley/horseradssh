@@ -24,7 +24,7 @@ RSA-OAEP encryption/decryption using the default `~/.ssh/id_rsa` (or `--key`). D
 
 Validate an AuthFile and print a summary of its contents (entry types, filters, file paths).
 
-> **Warning:** When given an authfile path, this command prints every stored password to stdout in cleartext (`radssh/authmgr.py:511-519`). Do not run it on a shared screen, in a session recorder, or in any log you intend to keep. With no arguments it prints usage only.
+> **Warning:** When given an authfile path, this command prints every stored password to stdout in cleartext. Do not run it on a shared screen, in a session recorder, or in any log you intend to keep. With no arguments it prints usage only.
 
 ## `python -m radssh.plugins list`
 

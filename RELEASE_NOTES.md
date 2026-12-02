@@ -6,13 +6,13 @@ This release contains documentation changes only. No code changed.
 
 - Not published to PyPI: install from a source checkout (`uv pip install .`). PyPI's `radssh` package is the unmaintained upstream, frozen at 1.1.2.
 - Host-key verification reads `ssh-ed25519`, `ecdsa-sha2-nistp256/384/521`, `ssh-rsa`, and OpenSSH certificate lines (`*-cert-v01@openssh.com`: the embedded key loads, so a cert-pinned host compares on the same name and fingerprint as its plain key) from `known_hosts` (`ssh-dss` only on Paramiko builds that still ship `DSSKey`). `@cert-authority` entries load but are not consulted — paramiko exposes no CA-signature API, so CA-chain trust is upstream-blocked. Ed25519 works for client authentication.
-- Supported range: Python 3.14+ with Paramiko 4 or 5, declared in `pyproject.toml` (`requires-python`, `paramiko>=4`) and verified on Python 3.14.10 with Paramiko 5.1.0. CI across the range is Phase 2.
+- Supported range: Python 3.14+ with Paramiko 4 or 5, declared in `pyproject.toml` (`requires-python`, `paramiko>=4`) and verified on Python 3.14.10 with Paramiko 5.1.0. CI runs the test suite across Python 3.14 and 3.15 with Paramiko 4 and 5.
 
 ## Documentation changes
 
 - Replaced `docs/audit.md` with a second-pass audit. Each defect carries a file and line reference, a severity, a **Verified** / **Inference** / **Opinion** label, and a reproduction command. The plan is phased and uses `uv` for environments, locks, and tool runs.
 - `docs/how-to/install.md`: added a supported-version matrix, `uv` install instructions, an interpreter pin (`.python-version`), and an install check (`python -c "import radssh.plugins"`) that replaces the diagnostic module as the primary verification.
-- `docs/how-to/write-a-plugin.md`: documented the two import paths (`radssh.plugins` in an installed distribution, `radssh.core_plugins` in a checkout), the semicolon separator for the `plugins` setting, the system plugin directory derivation, and the docstring requirement for `*help`.
+- `docs/how-to/write-a-plugin.md`: documented the `radssh.plugins` import path, the semicolon separator for the `plugins` setting, the system plugin directory derivation, and the docstring requirement for `*help`.
 - `docs/explanation/host-key-verification.md`: added a "Known limitations" section naming the supported key types and the per-mode failure behavior.
 - `docs/reference/api.md`: corrected the `KnownHosts` signature (`filename=None`) and the `mux` argument description.
 - `docs/reference/star-commands.md`: corrected `*error` to the registered name `*err`, and added `*propagate`, `*genders`, `*chef`, and the `*?` alias.

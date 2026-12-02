@@ -14,7 +14,7 @@ At startup, the shell:
 
 1. Imports every `.py` file in the system plugin directory (`radssh/plugins/`).
 2. Imports every `.py` file in any directory listed in the `plugins` setting.
-3. Logs any import failure as an error (`logger.error`, `radssh/shell.py:384`); the plugin is skipped.
+3. Logs any import failure as an error (`logger.error`); the plugin is skipped.
 4. Applies plugin settings from the merged config (`plugin.<name>.<key>`) before calling `init()`.
 5. Invokes each plugin's `init(**kwargs)` function (if defined).
 
@@ -66,10 +66,10 @@ The shell updates the plugin's local `settings` dict before calling `init()`. Th
 
 ## Failure model
 
-- Import failures are logged as errors; the shell continues with the rest of the plugins (`radssh/shell.py:384`).
+- Import failures are logged as errors; the shell continues with the rest of the plugins.
 - `init()` failures are also logged, and the shell continues.
 - `lookup()` returning `None` is a signal that the plugin does not handle the name, not a failure.
-- `command_listener()` exceptions are **not** caught: the shell feeds each command line to listeners with no per-listener handler (`radssh/shell.py:92-95`), and the session loop handles only `KeyboardInterrupt` and `EOFError`. A raising listener therefore propagates out of the session loop and ends the shell.
+- `command_listener()` exceptions are **not** caught: the shell feeds each command line to listeners with no per-listener handler, and the session loop handles only `KeyboardInterrupt` and `EOFError`. A raising listener therefore propagates out of the session loop and ends the shell.
 
 A well-behaved plugin cannot crash the shell; a buggy one can. Keep listener and lookup code defensive.
 
