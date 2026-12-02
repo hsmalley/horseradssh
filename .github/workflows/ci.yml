@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --python 3.14
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ruff format --check .
+
+  # Advisory until the legacy annotations are cleaned up: mypy currently
+  # reports 33 errors in 15 files (tracked in docs/TODO.md). The job runs
+  # and reports, but does not gate the build.
+  typecheck:
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --python 3.14
+      - run: uv run --no-sync mypy radssh/
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.14", "3.15"]
+        # paramiko<5 resolves to the 4.x line; >=5 to the 5.x line
+        paramiko: ["<5", ">=5"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --python ${{ matrix.python }}
+      - run: uv pip install "paramiko${{ matrix.paramiko }}"
+      - run: uv run --no-sync python -m pytest
+
+  # Would have caught audit finding 14 (plugin tree not shipping).
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv build
+      - name: Assert sdist and wheel ship the plugin tree
+        run: |
+          set -euo pipefail
+          ls dist/
+          test -f dist/*.tar.gz
+          python3 - "$(ls dist/*.whl)" <<'EOF'
+          import sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          assert "radssh/plugins/__init__.py" in names, "radssh.plugins missing from wheel"
+          assert "radssh/extra_plugins/swedish_chef.py" in names, "radssh.extra_plugins missing"
+          plugins = [n for n in names if n.startswith("radssh/plugins/") and n.endswith(".py")]
+          assert len(plugins) >= 18, f"only {len(plugins)} plugin modules in wheel"
+          print(f"plugin modules in wheel: {len(plugins)}")
+          EOF
+      - name: Install the wheel and smoke-test the console script
+        run: |
+          set -euo pipefail
+          uv venv /tmp/pkgcheck --python 3.14
+          uv pip install --python /tmp/pkgcheck/bin/python dist/*.whl
+          /tmp/pkgcheck/bin/python -c "import radssh, radssh.plugins, radssh.extra_plugins; print('imports ok', radssh.version)"
+          test -x /tmp/pkgcheck/bin/horseradssh

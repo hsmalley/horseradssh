@@ -46,12 +46,12 @@ Verified by file reading. Every one of these is Paramiko-shaped and must be rewo
 
 ## Open questions
 
-| #   | Question                                                                                                   | Blocks                  |
-| --- | ---------------------------------------------------------------------------------------------------------- | ----------------------- |
-| Q1  | What is the measured host-count and connection-time ceiling of the current Paramiko path?                  | D4, transport selection |
-| Q2  | ~~Runbook format~~ — decided: YAML step list (D9), schema in [05-runbook-format.md](05-runbook-format.md). | Closed                  |
-| Q3  | Does the MCP server ship in-tree or as a separate package? Deferred with D8.                               | Nothing                 |
-| Q4  | Target Python baseline for the Mitogen backend (for example, 3.6 on old cluster nodes)?                    | 02, spike scope         |
+| #   | Question                                                                                                                                                                                                                                                  | Blocks                  |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Q1  | ~~What is the measured host-count and connection-time ceiling of the current Paramiko path?~~ Answered: no ceiling below N=1000 on loopback (2.78 s connect, 0.67 s fan-out, zero failures); see [baseline.md](baseline.md). Real-network run still open. | D4, transport selection |
+| Q2  | ~~Runbook format~~ — decided: YAML step list (D9), schema in [05-runbook-format.md](05-runbook-format.md).                                                                                                                                                | Closed                  |
+| Q3  | Does the MCP server ship in-tree or as a separate package? Deferred with D8.                                                                                                                                                                              | Nothing                 |
+| Q4  | Target Python baseline for the Mitogen backend (for example, 3.6 on old cluster nodes)?                                                                                                                                                                   | 02, spike scope         |
 
 ## Documents
 

@@ -41,7 +41,7 @@ Exit test: `uv sync && uv run radssh *help` lists plugins in a fresh `uv` enviro
 | 2.1 | Convert `tests/dispatcher.py` and `tests/pkcs.py` to pytest; add one regression test per Phase 0 fix | The audit exists because nothing caught findings 1-6 |
 | 2.2 | CI matrix: Python 3.14-3.15, Paramiko 4.x and 5.x, `ruff`, `mypy`                                    | Latent failures are scheduled, not hypothetical      |
 | 2.3 | Packaging job: build sdist and wheel, assert the plugin tree ships                                   | Would have caught audit finding 14                   |
-| 2.4 | **Scale baseline benchmark** — see below                                                             | Gate on D4                                           |
+| 2.4 | **Scale baseline benchmark** (done: [baseline.md](baseline.md)) — see below                          | Gate on D4                                           |
 
 ### Scale baseline benchmark (new work, not in the audit)
 

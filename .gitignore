@@ -18,6 +18,9 @@ env/
 session_*/
 
 
+# Build artifacts
+dist/
+
 # HorseradSSH packaging artifacts (distribution name differs from the import package)
 horseradssh.egg-info/
 horseradssh.egg-info

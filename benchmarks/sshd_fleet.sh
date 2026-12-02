@@ -1,0 +1,100 @@
+#!/bin/bash
+# Launch the sshd fleet for the RadSSH scale baseline (Phase 2.4).
+#
+# One container, N sshd listeners on distinct ports, published on
+# 127.0.0.1:BASE_PORT..BASE_PORT+N-1. Same loopback semantics as the
+# plan's per-container fleet, without N-fold container overhead.
+#
+# Usage:
+#   ./benchmarks/sshd_fleet.sh up    [count] [base_port]   # default 1000 22000
+#   ./benchmarks/sshd_fleet.sh down
+set -euo pipefail
+
+NAME="horseradssh-fleet"
+IMAGE="localhost/horseradssh-sshd-fleet"
+KEY_DIR="${KEY_DIR:-/tmp/horseradssh-bench}"
+
+action="${1:-up}"
+count="${2:-1000}"
+base_port="${3:-22000}"
+last_port=$((base_port + count - 1))
+
+case "$action" in
+down)
+    podman rm -f "$NAME" >/dev/null 2>&1 || true
+    echo "fleet removed"
+    exit 0
+    ;;
+up) ;;
+*)
+    echo "usage: $0 up|down [count] [base_port]" >&2
+    exit 2
+    ;;
+esac
+
+mkdir -p "$KEY_DIR"
+if [ ! -f "$KEY_DIR/id_ed25519" ]; then
+    ssh-keygen -t ed25519 -N '' -f "$KEY_DIR/id_ed25519" -q
+fi
+
+cat > "$KEY_DIR/entrypoint.sh" <<'ENTRY'
+#!/bin/sh
+set -u
+BASE_PORT="${BASE_PORT:-22000}"
+COUNT="${COUNT:-1000}"
+mkdir -p /run/sshd /root/.ssh
+cp /keys/id_ed25519.pub /root/.ssh/authorized_keys
+chmod 700 /root/.ssh
+chmod 600 /root/.ssh/authorized_keys
+[ -f /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key -q
+# sshd rejects group/other-readable host keys (this key landed 0640)
+chmod 600 /etc/ssh/ssh_host_ed25519_key
+failed=0
+p=$BASE_PORT
+end=$((BASE_PORT + COUNT - 1))
+while [ "$p" -le "$end" ]; do
+    /usr/sbin/sshd -p "$p" \
+        -o "PidFile=/run/sshd-$p.pid" \
+        -o "StrictModes=no" \
+        -o "PasswordAuthentication=no" \
+        -o "KbdInteractiveAuthentication=no" \
+        -o "PubkeyAuthentication=yes" \
+        -o "LogLevel=ERROR" || failed=$((failed + 1))
+    p=$((p + 1))
+done
+echo "fleet ready: $COUNT listeners requested on $BASE_PORT-$end, spawn failures: $failed"
+exec tail -f /dev/null
+ENTRY
+chmod +x "$KEY_DIR/entrypoint.sh"
+
+cat > "$KEY_DIR/Containerfile" <<'CONTAINER'
+FROM docker.io/library/alpine:latest
+RUN apk add --no-cache openssh-server openssh-client
+COPY entrypoint.sh /entrypoint.sh
+ENTRYPOINT ["/entrypoint.sh"]
+CONTAINER
+
+# Always build: cached layers make this cheap, and entrypoint edits must land.
+podman build -q -t "$IMAGE" -f "$KEY_DIR/Containerfile" "$KEY_DIR"
+
+podman rm -f "$NAME" >/dev/null 2>&1 || true
+podman run -d --name "$NAME" \
+    --pids-limit 16384 \
+    --security-opt label=disable \
+    -v "$KEY_DIR:/keys:ro" \
+    -e BASE_PORT="$base_port" \
+    -e COUNT="$count" \
+    -p "127.0.0.1:$base_port-$last_port:$base_port-$last_port" \
+    "$IMAGE" >/dev/null
+
+echo "waiting for port $last_port ..."
+deadline=$((SECONDS + 90))
+while ! (exec 3<>"/dev/tcp/127.0.0.1/$last_port") 2>/dev/null; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+        echo "timed out waiting for fleet; last container logs:" >&2
+        podman logs "$NAME" 2>&1 | tail -20 >&2
+        exit 1
+    fi
+    sleep 0.5
+done
+echo "fleet up: $count listeners on 127.0.0.1:$base_port-$last_port"
