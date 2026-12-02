@@ -14,7 +14,7 @@ RadSSH Project
 
 #. What version(s) of Python does RadSSH work with?
 
-   RadSSH is developed and tested under Python 3.5 and later. Python 2 support was dropped with release 1.2; release 1.1.2 is the last version that supports Python 2. The goal is to support any Python runtime version that is supported by Paramiko.
+   RadSSH runs on Python 3.10 and 3.11. Python 2 support was dropped with release 1.2; release 1.1.2 is the last version that supports Python 2. The plugin loader imports the `imp` module, which the standard library removed in Python 3.12, so plugins do not load on 3.12 or later. Paramiko 2.7 through 3.x is supported; Paramiko 4 and 5 removed `paramiko.DSSKey` and `paramiko.__version_info__`, both of which RadSSH calls. See `docs/how-to/install.md` for the version matrix and `docs/audit.md` for the plan to widen this window.
 
 #. Does RadSSH work on Windows systems?
 

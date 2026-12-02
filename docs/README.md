@@ -10,7 +10,7 @@ This documentation is organized with the [Diátaxis](https://diataxis.fr/) frame
 | [How-to guides](how-to/) | How-to guides | You know RadSSH well enough to know what you want done, and need the recipe. |
 | [Reference](reference/) | Reference | You need facts: a command, a setting, a signature, the exact file format. |
 | [Explanation](explanation/) | Explanation | You want to understand why things are designed a certain way, or how the parts fit together. |
-| [Audit](audit.md) | Audit | You want the repo health check: findings, backlog, and what's stale. |
+| [Audit](audit.md) | Second-pass audit: defects with evidence, and the uv-first remediation plan | You want the repo health check: findings, backlog, and what's stale. |
 
 ## Quick orientation
 

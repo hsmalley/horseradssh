@@ -1,7 +1,15 @@
+radssh.egg-info
 docs/build
 build/
 dist/
 radssh.egg-info/
 radssh/plugins
+__pycache__/
+*.py[cod]
 *.log
-*.pyc
+*.egg-info/
+
+# Python virtual environments
+.venv/
+venv/
+env/

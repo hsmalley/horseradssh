@@ -32,19 +32,24 @@ The following `*commands` are added by core plugins (auto-loaded):
 | `*add` | `add_drop` | Add host connections to the active cluster |
 | `*drop` | `add_drop` | Drop connections from the active cluster |
 | `*banner` | `banner` | Print a startup banner |
-| `*error` / `*noerr` | `grep` | Enable hosts that match (or don't match) a status code |
+| `*err` / `*noerr` | `grep` | Enable hosts that match (or don't match) a status code |
 | `*match` / `*nomatch` | `grep` | Enable hosts whose output matches (or doesn't match) a pattern |
 | `*grep` | `grep` | Print output lines matching a pattern |
 | `*lines` | `lines` | Print the last N lines of output (default 10) |
 | `*words` | `lines` | Print the last N words of output (default 100) |
 | `*jump` | `jumpbox` | Print the jumpbox connection info |
 | `*sftp` / `*run` | `sftp` | Push a local file to all hosts (`*sftp <src> [dst]`) or run a local script across hosts |
+| `*propagate` | `sftp` | Copy a file to hosts, creating parent directories as needed |
 | `*pushkey` | `ssh_key` | Push a local SSH key to remote hosts |
 | `*cd` | `star_cd` | Change directory per session (persists for the session) |
 | `*tty` | `star_tty` | Launch an interactive TTY session on one host |
 | `*tar` / `*tgz` / `*tbz` | `tar` | Tar (and optionally compress) remote files |
 | `*record` / `*pause` / `*playback` | `vcr` | Record/replay a session of commands (VCR-like) |
 | `*alias` / `*history` | `alias` | Print aliases / replay by history number or `!nnn` |
+| `*genders` | `genders_plugin` | Select hosts by gender (cluster attribute). Requires the `genders` module |
+| `*chef` | `swedish_chef` | Transform command output to run as the Swedish Chef (demo plugin) |
+
+The built-in registry at `radssh/star_commands.py:321-334` also exposes `*?` as an alias for `*help`.
 
 ## Output modes
 

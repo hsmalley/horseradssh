@@ -16,7 +16,7 @@ All settings live in one of four sources (in increasing precedence): embedded de
 | `ordered_placeholder` | `on` | `on` / `off` — show `[No Output]` in ordered mode |
 | `stalled_job_buffer` | `0` | Retain last N lines of output for stalled jobs (Ctrl-C) |
 | `show_altered_commands` | `off` | `on` / `off` — report when a plugin modifies your command |
-| `auto_tty` | `off` | `on` / `off` — enter `*tty` mode immediately if the cluster is single-host |
+| `auto_tty` | `off` | `on` / `off` — enter `*tty` mode immediately if the cluster is single-host. Read at `radssh/shell.py:486` with a direct dict lookup, and not present in the built-in defaults, so the shell raises `KeyError: 'auto_tty'` on a single-host success unless you set this key in a settings file |
 | `max_threads` | `120` | Thread pool size (excluding 1 per-connection overhead) |
 | `socket.timeout` | `30` | Socket/read timeout in seconds |
 | `keepalive` | `180` | Send periodic traffic to keep the connection open |
@@ -60,7 +60,7 @@ All settings live in one of four sources (in increasing precedence): embedded de
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `plugins` | (none) | Comma-separated list of plugin directories |
+| `plugins` | (none) | Plugin directories, separated by `;` (`radssh/shell.py:346`). The shell appends its own system plugin directory |
 | `disable_plugins` | (none) | Comma-separated plugin names to skip |
 | `authfile` | `~/.radssh_auth` | AuthFile path |
 | `username` | `$SSH_USER` / `$USER` | Remote login name |

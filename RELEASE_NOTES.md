@@ -1,3 +1,30 @@
+Unreleased (documentation only, 2026-12-02)
+===========================================
+
+This release contains documentation changes only. No code changed.
+
+Known limitations
+-----------------
+
+ - RadSSH runs on Python 3.10 and 3.11. The plugin loader imports `imp`, which the standard library removed in Python 3.12. On 3.12 and later, no plugin loads and the shell prints `Plugins directory not found - *commands disabled` in place of every `*` command.
+ - Paramiko 2.7 through 3.x is supported. Paramiko 4 and 5 removed `paramiko.DSSKey` (used for DSA keys) and `paramiko.__version_info__` (used by `python -m radssh`).
+ - Host-key verification reads `ssh-rsa`, `ssh-dss`, and `ecdsa-sha2-nistp256` from `known_hosts`. `ssh-ed25519` and other modern key types are unreadable, so a host pinned with such a key fails in `StrictHostKeyChecking=yes` mode and prompts on every session in `ask` mode. Ed25519 works for client authentication.
+ - `auto_tty` is documented and read by the shell, and is missing from the built-in defaults, so the shell raises `KeyError: 'auto_tty'` on the single-host success path unless you set the key in a settings file.
+
+Documentation changes
+---------------------
+
+ - Replaced `docs/audit.md` with a second-pass audit. Each defect carries a file and line reference, a severity, a **Verified** / **Inference** / **Opinion** label, and a reproduction command. The plan is phased and uses `uv` for environments, locks, and tool runs.
+ - `docs/how-to/install.md`: added a supported-version matrix, `uv` install instructions, an interpreter pin (`.python-version`), and an install check (`python -c "import radssh.plugins"`) that replaces the diagnostic module as the primary verification.
+ - `docs/how-to/write-a-plugin.md`: documented the two import paths (`radssh.plugins` in an installed distribution, `radssh.core_plugins` in a checkout), the semicolon separator for the `plugins` setting, the system plugin directory derivation, and the docstring requirement for `*help`.
+ - `docs/explanation/host-key-verification.md`: added a "Known limitations" section naming the supported key types and the per-mode failure behaviour.
+ - `docs/reference/api.md`: corrected the `KnownHosts` signature (`filename=None`) and the `mux` argument description.
+ - `docs/reference/star-commands.md`: corrected `*error` to the registered name `*err`, and added `*propagate`, `*genders`, `*chef`, and the `*?` alias.
+ - `docs/reference/config-settings.md`: documented the `;` separator for `plugins` and the `auto_tty` implementation gap.
+ - `docs/reference/cli-modules.md`: added a per-module status table for unsupported interpreters and Paramiko versions.
+ - `docs/explanation/migration-and-roadmap.md`, `docs/reference/faq.md`, `FAQ.md`, `README.md`: replaced the "Python 3.5+" and "Paramiko 2.7+" claims with the verified compatibility window.
+ - `docs/TODO.md`: reorganized the pending list by audit phase, and reclassified the `netaddr` migration — netaddr 1.3.0 provides every symbol RadSSH uses, so it is a dependency reduction, not a breakage fix.
+
 Features
 ==========
 

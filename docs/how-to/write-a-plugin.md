@@ -2,14 +2,20 @@
 
 Use this guide to add a custom `*command` (or a custom host lookup) to the RadSSH shell.
 
+## Prerequisites
+
+Run the shell on Python 3.10 or 3.11. The plugin loader imports `imp`, which the standard library removed in Python 3.12, so no plugin loads on a newer interpreter. See [How-to → Install](install.md#supported-python-versions).
+
 ## How plugins load
 
-RadSSH imports every `.py` file in `radssh/plugins/` (the system directory) and in any directory listed in the `plugins` setting. Each module is imported once; if it raises an exception, the load is logged as a warning and the plugin is skipped. This means a broken plugin never blocks the rest of the shell.
+RadSSH imports every `.py` file in the system plugin directory and in any directory listed in the `plugins` setting. Each module is imported once; if it raises an exception, the load is logged as a warning and the plugin is skipped. This means a broken plugin never blocks the rest of the shell.
 
-Add user directories via config:
+The system plugin directory is the `plugins` directory beside the file you run (`os.path.dirname(os.path.realpath(sys.argv[0]))/plugins`, at `radssh/shell.py:347-350`). When you launch the shell as `python -m radssh.shell` from an installed package, that resolves to `site-packages/radssh/plugins`. Directories that do not exist are skipped silently.
+
+Add user directories via config. Separate multiple directories with a semicolon:
 
 ```
-plugins=~/radssh_plugins
+plugins=~/radssh_plugins;~/shared_plugins
 ```
 
 or on the command line:
@@ -31,14 +37,33 @@ A plugin module is an importable Python file. It may define:
 
 All of these are optional. A module that defines none of them is loaded but does nothing.
 
-## Minimal example
+## Import path
 
-A plugin that adds a `*banner`-style command:
+The `StarCommand` class is at a different import path in an installed distribution than in a source checkout:
+
+| Context | Import |
+|---------|--------|
+| Installed package (`uv pip install .`, `pip install .`) | `from radssh.plugins import StarCommand` |
+| Source checkout, running from the repository root | `from radssh.core_plugins import StarCommand` |
+
+The source tree keeps plugin modules in `radssh/core_plugins/` and `radssh/extra_plugins/`, and the build step copies them into `radssh/plugins/`. Code that must work in both contexts uses a guarded import:
 
 ```python
-from radssh.core_plugins import StarCommand
+try:
+    from radssh.plugins import StarCommand          # installed
+except ImportError:
+    from radssh.core_plugins import StarCommand     # source checkout
+```
+
+## Minimal example
+
+A plugin that adds a `*greet` command:
+
+```python
+from radssh.plugins import StarCommand
 
 def star_greet(cluster, logdir, cmdline, *args):
+    """Print the size of the active cluster."""
     print(f"Cluster has {len(cluster)} hosts")
     return 'ok'
 
@@ -48,6 +73,8 @@ star_commands = {
 ```
 
 Save it as `~/radssh_plugins/greet.py`, restart the shell, and run `*greet`.
+
+Give the handler a docstring, or pass `help_text=` to `StarCommand`. The class reads `help_text` first and the handler docstring second; a command with neither has no help text and `*help` reports an error for it.
 
 ## Passive variables
 
@@ -78,11 +105,17 @@ The tuple is `(label, hostname_or_socket, socket_or_None)`. The label is used fo
 
 ## Verify your plugin
 
+Start the shell and list the command. Use the module form of the plugin tool:
+
 ```bash
 python -m radssh.plugins list
 ```
 
-Lists loaded plugins, and reports any that failed to import.
+This lists loaded plugins and reports any that failed to import. The command imports the plugin loader, so it fails on Python 3.12 and later. Where that is your interpreter, confirm the plugin file imports on its own:
+
+```bash
+python -c "import importlib.util,sys; s=importlib.util.spec_from_file_location('greet','$HOME/radssh_plugins/greet.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.star_commands)"
+```
 
 ## Disable a plugin
 

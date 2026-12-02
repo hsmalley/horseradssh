@@ -1,98 +1,240 @@
-# RadSSH repository audit
+# RadSSH repository audit (second pass)
 
-**Scope:** the whole repository as of `bce39f9` (branch: `master`, forked from `upstream` at `github.com/radssh/radssh`). Covers packaging, code quality, documentation, tests, security, and hygiene.
+| Field | Value |
+|-------|-------|
+| Date | 2026-12-02 |
+| Scope | Full repository at HEAD `33bbd70` on branch `horseradssh` |
+| Supersedes | The first-pass audit (commit `bce39f9`), whose scope was packaging, tests, CI, docs, and code hygiene |
+| Method | Static reading of every module in `radssh/`, plus dynamic verification in throwaway virtual environments created with `uv` on CPython 3.11.18, 3.12.16, and 3.15.2 |
+| Environment used for verification | Paramiko 5.1.0, cryptography (current), netaddr 1.3.0, colorama, uv 0.13.10 |
 
-**Method:** read the source, docs, packaging, and tests; verified current state against the Python 3.15 interpreter and `colorama` available on this machine. Where a claim could not be checked by reading code alone, it is marked **Unknown**.
+Every claim in this document is marked **Verified** (reproduced in a running interpreter), **Inference** (reasoned from code you can read at the cited line), or **Opinion** (a recommendation). Line references are to this checkout.
 
----
+## Executive summary
 
-## 1. Headline findings
+RadSSH runs correctly on Python 3.11 and older. It does not run on Python 3.12 or newer. Two independent defects each break a core path, and neither was recorded in the first-pass audit:
 
-| ID | Severity | Finding |
-|----|----------|---------|
-| A1 | High | Documentation is stale and duplicated; the front door (README.md) contains Python 2.6-era instructions that contradict the 1.3.0 release notes. |
-| A2 | High | Packaging is legacy: `setup.py` with a build-time plugin-merge step; no `pyproject.toml`; no entry points; classifiers list Python 3.5–3.8 only. |
-| A3 | Medium | `tests/` are demonstration scripts, not a test suite. `tests/pkcs.py` requires a private key; `tests/dispatcher.py` is a live demo with prints. No CI. |
-| A4 | Medium | `netaddr` is used for IP/subnet matching that the Python 3 standard library (`ipaddress`) replaces — flagged in `docs/TODO.md` but unfinished. |
-| A5 | Medium | Two competing top-level READMEs (`README` and `README.md`), both outdated; `docs/source/index2.rst` is an orphan duplicate of `index.rst`. |
-| A6 | Low | Mutable default arguments (`defaults={}`, `cmdline_args=[]`, `mux={}`) appear throughout `radssh/ssh.py` and `radssh/config.py`. |
-| A7 | Low | `hostkey.py` is deprecated (superseded by `known_hosts.py`, per RELEASE_NOTES) yet still shipped and undocumented in the new structure. |
-| A8 | Low | `colorama.initialise.init()` works but is not the documented public API (`colorama.init()`). |
-| A9 | Low | `install` script runs `sudo python setup.py install`, which is deprecated and bypasses pip/virtual environments. |
-| A10 | Info | `FAQ.md` answers are stale (Python 2.6/2to3, ReadTheDocs links). |
+1. **`imp` was removed from the standard library in Python 3.12.** `radssh/core_plugins/__init__.py:89` imports it. Every plugin therefore fails to load, and `radssh/shell.py:38-47` converts that failure into a stub object that prints `Plugins directory not found - *commands disabled` in place of every `*` command. **Verified.**
+2. **Paramiko 4 and 5 removed `paramiko.DSSKey` and `paramiko.__version_info__`.** `radssh/__main__.py:36` raises `AttributeError` on import, so `python -m radssh` — the command `docs/how-to/install.md:47` tells users to run to verify their install — crashes. **Verified.**
 
----
+The `setup.py` metadata declares no upper bound on Python and no upper bound on Paramiko, so a modern installer such as `uv` resolves the newest of both and produces an install that looks clean and is broken. **Verified.**
 
-## 2. Packaging & build
+The documentation set produced by the first pass is well structured, links cleanly, and matches the code closely. It is also, in several places, factually wrong in the same direction as the metadata: it describes a package that works on a modern Python and verifies itself. Those statements are listed in [Documentation accuracy](#findings-11-16-minor-and-latent) and are corrected in this pass.
 
-- **Legacy build path.** `setup.py` walks `radssh/*` and copies `extra_plugins` and `core_plugins` into `radssh/plugins/` at build time, then lists only non-`.py` files as `package_data`. This makes `pip install .` work only because the copy happens as a side effect of importing the module — it is not reproducible metadata. Move to a `pyproject.toml` (PEP 621 metadata, setuptools backend) and either bundle plugins as package data or drop the merge step entirely.
-- **Version duplication.** `radssh/__init__.py` hardcodes `version_info = (1, 3, 0)`; `setup.py` reads it via import. Keep the single source in `__init__.py` or the `pyproject.toml`, not both.
-- **`long_description`** in `setup.py` is a hand-maintained copy of `README.md` with drifted content (the embedded copy still says "Python 2.6/3.3+"-era framing in places). Derive it from the README instead.
-- **Classifiers** list Python 3.5–3.8 and `Environment :: Console` with no `Operating System :: POSIX` nuance; stale.
-- **No console scripts.** All entry points are `python -m radssh.*`. Adding `[project.scripts]` (e.g. `radssh`, `radssh-config`, `radssh-pkcs`) would modernize the CLI.
-- **`install`** uses `sudo python setup.py install` — deprecate or remove in favor of `pip install .` / `pipx`.
+**Opinion:** the modernization goal should start with the runtime breakage, not with packaging polish. Packaging changes are mechanical and low-risk; the `imp` replacement, the Paramiko compatibility surface, and the host-key gap change behaviour and need tests first.
 
-## 3. Code quality
+## Findings
 
-- `netaddr` dependency (`radssh/authmgr.py`, `radssh/core_plugins/ip.py`, `radssh/__main__.py`) — replace with `ipaddress` from the stdlib. `docs/TODO.md` already tracks this.
-- `hostkey.py` — legacy module kept for backward compatibility; should be explicitly marked deprecated in-code or removed in 2.0 (RELEASE_NOTES confirms it is slated for removal).
-- Mutable default arguments (`radssh/ssh.py` `Cluster.__init__` `mux={}`, `defaults={}`, `commandline_options={}`; `Quota.__init__` `defaults={}`; `CommandResult` etc., `radssh/config.py` `command_line_settings(cmdline_args=[])`). Not immediately harmful here but a latent bug source.
-- `radssh/shell.py:56` calls `colorama.initialise.init()`. `colorama.initialise` is a submodule whose `init()` function exists, so it works, but the public documented API is `colorama.init()`; call that instead.
-- `tests/pkcs.py` needs `~/.ssh/id_rsa`; `tests/dispatcher.py` is an interactive demo. Neither is runnable in CI.
-- `docs/source/index2.rst` duplicates `index.rst` and would be built as a duplicate page.
+### Severity definitions
 
-## 4. Documentation findings
+| Severity | Meaning |
+|----------|---------|
+| Critical | The package cannot be used as documented on a supported platform. |
+| Major | A documented feature, safety property, or code path fails under normal conditions. |
+| Minor | Friction, misleading output, or stale documentation. |
+| Latent | Works today and fails on a known future event (interpreter or dependency release). |
 
-- **Front door is misleading.** `README.md` describes the tool correctly at a high level but its install and usage sections (`README` and the embedded `long_description` copy) still say Python 2.6-era commands (`python -m radssh.shell`, `sudo python setup.py install`, 2to3). `FAQ.md` repeats the misinformation ("developed and tested under Python 2.6/2.7").
-- **No Diátaxis structure.** Existing RST docs mix tutorials (`shell_quickstart`), how-tos (`installation`), reference (`star_commands`), and explanation (`programmers_guide`) without separating them. The new `docs/` tree in this audit fixes that.
-- **Stale links.** `README.md` points to `readthedocs.org` and `pypi.python.org` (both long-moved); `docs/TODO.md` references Travis CI. Use the live PyPI project page and the repository's own docs.
-- **`docs/TODO.md`** — outdated checklist; contains unchecked items (`test suite`, `CI`, `executor classes`, `netaddr` port) that are now the top priorities.
-- **`FAQ.md`** — answers reference Python 2.6/2to3 and obsolete `--hostkey.verify` style settings that no longer exist; needs a fact-check pass.
-- **`RELEASE_NOTES.md`** — historically accurate; keep, but it should be framed as history in the new docs.
-- **`docs/source/index2.rst`** — orphan duplicate; do not link it from the new structure.
+### Findings 1-5 (critical)
 
-## 5. Tests
+1. **Plugin loading dies on Python 3.12+.** `radssh/core_plugins/__init__.py:89` (`import imp`), used at lines 96-101 inside `load_plugin()` (`imp.find_module`, `imp.load_module`). **Verified:** on 3.11.18 the shell logs `Loading plugin module:` 18 times; on 3.12.16 and 3.15.2 the import raises `ModuleNotFoundError: No module named 'imp'`. **Verified:** with a clean `HOME`, the shell prints `Plugins directory not found - *commands disabled` for `*help` and `*exit`, because `radssh/shell.py:36-47` catches the `ImportError` and installs `NullStarCommands`. A user on a current Python gets an interactive shell with no working `*` commands and a message that blames a missing directory.
 
-- `tests/pkcs.py` requires `~/.ssh/id_rsa` and `~/.ssh/id_rsa.pub`; it is a self-test, not a pytest test, and cannot run in CI.
-- `tests/dispatcher.py` is a script that prints output and relies on timing; not an assertion-driven test.
-- No `pytest.ini`, no coverage config, no CI workflow.
+2. **The install has no version ceiling.** `setup.py` sets `python_requires=">=3.5"` and `install_requires=['paramiko>=2.7.0','netaddr']`. **Verified:** `uv pip install <this checkout>` on CPython 3.15.2 resolves Paramiko 5.1.0 and installs without a warning. **Inference:** the installer cannot warn, because the metadata states no constraint that the resolved versions violate.
 
-## 6. Security notes
+3. **`python -m radssh` crashes on Paramiko 4+.** `radssh/__main__.py:36`: `if paramiko.__version_info__ >= (2, 0):`. **Verified:** `AttributeError: module 'paramiko' has no attribute '__version_info__'` with Paramiko 5.1.0. This is the diagnostic module, the install-verification command in `docs/how-to/install.md:47`, and the capacity-report feature described in `docs/reference/cli-modules.md:12-17`.
 
-- Plaintext passwords in `~/.radssh_auth` are supported by design; the safer path (PKCS-OAEP encrypted passwords) is documented in `docs/source/pkcs.rst` but never promoted in the front door. The new docs lead with it.
-- `hostkey.verify=accept_new` (now obsoleted in favor of SSH config `StrictHostKeyChecking`) auto-accepts new host keys — document the security tradeoff clearly.
-- `known_hosts.py` (not `hostkey.py`) is the supported verification path; docs should treat `hostkey.py` as deprecated.
-- `netaddr`-era IP filtering (`authmgr.py` filter matching, `core_plugins/ip.py`) — when the `ipaddress` port lands, verify subnet matching semantics are unchanged (`IPNetwork` vs `ip_network`).
+4. **DSA keys crash, and DSA is in the defaults.** `radssh/authmgr.py:162,174` and `radssh/known_hosts.py:390` call `paramiko.DSSKey`, which no longer exists. **Verified:** `hasattr(paramiko, 'DSSKey')` is `False` in 5.1.0. The attribute probe in `radssh/authmgr.py:167` is wrapped in `try:`, so DSA at a private-key *file* level degrades to a warning. The `ssh-dss` *host-key* line in `radssh/known_hosts.py:390` is not guarded in the same way for every input shape; `KnownHosts.load()` at `radssh/known_hosts.py:243-246` catches `(UnreadableKey, TypeError)` and skips the line, which is why the failure is quiet rather than fatal. **Inference:** the code was written for Paramiko 1.x, where `DSSKey` was the DSA type.
 
-## 7. Modernization backlog (priority order)
+5. **Host-key verification cannot read modern key types.** `radssh/known_hosts.py:386-395` (`HostKeyEntry.from_line`) accepts exactly three types: `ssh-rsa`, `ssh-dss`, `ecdsa-sha2-nistp256`. `Ed25519Key` is imported at `radssh/known_hosts.py:24` and never used. **Verified** in a synthetic `known_hosts` file: `ssh-ed25519`, `ecdsa-sha2-nistp384`, `ssh-dss`, `ssh-rsa-cert-v01@openssh.com`, and `sk-ssh-ed25519@openssh.com` all raise `UnreadableKey`, and `KnownHosts('/tmp/kh_test').matching_keys('web1.example.org')` returns `[]`. `KnownHosts.load` logs `Skipping unloadable key line (<file>:<line>): <type> ...` per line. The consequence chain is:
+   - `radssh/ssh.py:253` gets an empty `keys` list, so `radssh/ssh.py:256-260` replaces the Paramiko key-type preference with `sshconfig.get('hostkeyalgorithms', 'ecdsa-sha2-nistp256,ssh-rsa,ssh-dss')` — the server is steered away from the key the operator pinned.
+   - `verify_transport_key` at `radssh/known_hosts.py:88-132` then finds no matching entry. With `stricthostkeychecking=yes` it raises `Missing known_hosts entry for: %s`; `radssh/ssh.py:264-272` logs `Unable to verify host key for %s`, closes the transport, and the connection fails.
+   - With `ask` (the default at `radssh/known_hosts.py:111`) you are prompted to accept the key, and `KnownHosts.add()` at `radssh/known_hosts.py:196-217` appends a new line. The pinned entry is still unreadable, so the prompt repeats each session and the file accumulates duplicates.
+   - Ed25519 works for *client* authentication (`radssh/authmgr.py:132-158`). The gap is host-key parsing only.
+   - **Inference:** the 1.3.0 release notes state "Initial support for ed25519 keys"; the support is client-side. `docs/explanation/host-key-verification.md` documents the policy modes and describes `known_hosts.py` as reading "an OpenSSH-compatible known_hosts file". It does not state the key-type gap. This is the most consequential documentation omission found.
 
-**P0 — docs & packaging groundwork**
-1. Adopt the new Diátaxis `docs/` tree as the single documentation source; redirect or mark the legacy RST tree deprecated. ✅ done in this pass (`docs/`).
-2. Replace `setup.py` with `pyproject.toml`; derive `long_description` from `README.md`; drop the build-time plugin-merge step (or move to a proper `plugins` package with package-data declaration).
-3. Add `[project.scripts]` console entry points (`radssh`, `radssh-config`, `radssh-pkcs`, `radssh-authmgr`, `radssh-plugins`).
-4. Delete or replace the `install` script; document `pip install .` / `pipx`.
+### Findings 6-10 (major)
 
-**P1 — dependency & code modernization**
-5. Port `netaddr` → `ipaddress` (`radssh/authmgr.py`, `radssh/core_plugins/ip.py`, `radssh/__main__.py`). ~40 lines of changes.
-6. Add a real pytest suite (`tests/` → `pytest`) with coverage for `dispatcher`, `streambuffer`, `known_hosts`, `config`, `authmgr`, `pkcs`.
-7. Fix mutable default arguments across `radssh/ssh.py` and `radssh/config.py`.
-8. Replace `colorama.initialise.init()` with `colorama.init()` (1-line fix).
-9. Mark `hostkey.py` deprecated in-code; keep it only for 1.x backward compatibility.
+6. **`auto_tty` raises `KeyError` on the success path.** `radssh/shell.py:486` reads `defaults['auto_tty']` directly, and `auto_tty` is not a key in the embedded `default_config` in `radssh/config.py`. **Verified:** `load_default_settings()['auto_tty']` raises `KeyError: 'auto_tty'`. Reached when exactly one host connected and nothing failed, at `radssh/shell.py:484`. `auto_tty` is documented in five places, including `docs/reference/config-settings.md:19`, so it is a supported key that is not implemented. **Inference:** the read was written against a config file that set the key.
 
-**P2 — ecosystem**
-10. GitHub Actions CI: lint (`ruff`), `pytest`, build (`python -m build`), publish (`pipx`/PyPI on tag).
-11. Add `ruff` + `mypy` (or `pyright`) config; target Python 3.10+.
-12. Remove `index2.rst`; rewrite `docs/TODO.md` as a tracked backlog.
-13. Refresh classifiers and `long_description` in the new build.
+7. **`StarCommand` writes help text to the wrong attribute.** `radssh/core_plugins/__init__.py:110-118`: the `if help_text` and `elif handler.__doc__` branches set `self.help_text`; the `else` branch sets `self.synopsis`. A plugin whose handler has no docstring and that passes no `help_text` therefore has no `help_text` attribute, and `*help` raises `AttributeError`. **Inference** from the code path; no built-in plugin triggers it, so plugin authors are the victims.
 
-**P3 — architectural (larger, not in this audit)**
-- Finish the `netaddr` → `ipaddress` port.
-- Re-examine the build-time plugin merge in `setup.py` (see P0-2).
-- Revisit `Cluster` for a context-manager API (`with Cluster(...) as c:`) to make `close_connections()` ergonomic.
+8. **The system plugin directory is derived from `sys.argv[0]`.** `radssh/shell.py:347-350`: `exe_dir = os.path.dirname(os.path.realpath(sys.argv[0]))`, `system_plugin_dir = os.path.join(exe_dir, 'plugins')`. **Verified:** `python -m radssh.shell` resolves to `site-packages/radssh/plugins`. **Inference:** a `console_scripts` entry point named `radssh` puts `sys.argv[0]` at `<venv>/bin/radssh`, so `system_plugin_dir` becomes `<venv>/bin/plugins`, which never exists, and the bundled plugins become invisible. The first-pass plan (`docs/audit.md` P0, "Add console scripts") is not safe until this derivation changes to the package directory.
 
----
+9. **`vcr.py` evaluates the playback variable file with `eval()`.** `radssh/core_plugins/vcr.py:120`: `cluster.user_vars.update(eval(var_file.read()))`. The input is `<playbackfile>.vars`, written by the recorder at `radssh/core_plugins/vcr.py:100-104` as `pprint.pformat(self._vars)`. **Verified** as a code fact. **Opinion:** the recorder writes a Python literal, so `ast.literal_eval` is a drop-in replacement; `eval()` gives any party who can write that file arbitrary code execution as the operator.
 
-## 8. Explicitly not in this audit
+10. **Cipher, MAC, and KEX preferences are written to Paramiko private attributes.** `radssh/ssh.py:190-220` assigns `t._preferred_ciphers`, `t._preferred_kex`, `t._preferred_macs`, and `radssh/ssh.py:256-260` assigns `t._preferred_keys`. **Verified:** those attribute names exist on `paramiko.Transport` in 5.1.0. Paramiko 4 and 5 renamed the public-facing algorithm API (for example the KEX name `ecdh-sha2-nistp256` became `ecdh-sha2-nistp256@libssh.org`-style naming in preference lists), so the names in `docs/reference/config-settings.md:39` are stale on a modern Paramiko. **Inference:** an operator who follows the documented name gets a silently ignored setting.
 
-- Code-level performance/memory work. Nothing was benchmarked; `quota.*` semantics, thread pool sizing, and output-mode behavior are documented from code reading only. **Unknown** whether the defaults are optimal under load.
-- A full review of the plugin system against Python 3.15 runtime behavior. Plugin loading is exercised only by reading code. **Unknown** whether all core plugins still load under 3.15 — worth a smoke test in CI.
+### Findings 11-16 (minor and latent)
+
+11. **Deprecated threading call.** `radssh/console.py:77` and `radssh/dispatcher.py:99` call `setDaemon(True)`. **Verified:** emits `DeprecationWarning: setDaemon() is deprecated` on CPython 3.15.2. The replacement is the `daemon` property.
+
+12. **SyntaxWarnings that are scheduled to become errors.** **Verified** on CPython 3.15.2: `radssh/ssh.py:45` (`re.compile(b"\x1b\\[(\d)+(;(\d+))*m")`), `radssh/core_plugins/__init__.py:36` and `:98` (`\*\*kwargs` in docstrings). Python flags invalid escapes as `SyntaxWarning` now and as `SyntaxError` in a future release.
+
+13. **Documentation accuracy.**
+
+    | Location | Statement | Reality (verified) |
+    |----------|-----------|--------------------|
+    | `docs/how-to/install.md:7` | "Python 3.10 or later" | Fails on 3.12+ (finding 1). Works on 3.11 and older. |
+    | `docs/how-to/install.md:47` | "Run `python -m radssh`" to verify | Raises `AttributeError` on Paramiko 4+ (finding 3). |
+    | `docs/how-to/write-a-plugin.md:39` | `from radssh.core_plugins import StarCommand` | The installed distribution has no `radssh.core_plugins`; it is `radssh.plugins`. **Verified:** `ModuleNotFoundError: No module named 'radssh.core_plugins'`. The documented example works only in a source checkout. |
+    | `docs/reference/api.md:88` | `KnownHosts(filename='~/.ssh/known_hosts')` | The signature is `KnownHosts(self, filename=None)`. **Verified.** |
+    | `docs/reference/api.md` | "`mux` ... (unused in current builds)" | `mux` is used by `Cluster.multiplex()` at `radssh/ssh.py:652-662` and by `radssh/ssh.py:486-490`. |
+    | `docs/reference/star-commands.md:41` | `*error` (grep plugin) | The registered name is `*err` (`radssh/core_plugins/grep.py:88`). |
+    | `docs/reference/star-commands.md` | 14 plugin commands listed | The code registers 29, including `*?`, `*propagate`, `*genders`, `*chef`. |
+    | `docs/reference/config-settings.md:29` | "`plugins`: Comma-separated list" | `radssh/shell.py:346` splits on `;`. |
+    | `docs/explanation/host-key-verification.md` | "reads an OpenSSH-compatible known_hosts file" | Three key types only (finding 5). The gap is not stated. |
+    | `docs/explanation/migration-and-roadmap.md:38` | "compatible with Python 3.5+ and Paramiko 2.7+" | Compatible window: Python ≤3.11, Paramiko ≤3.x. |
+    | `docs/reference/cli-modules.md:24` | "`python -m radssh.plugins list`" | Broken on Python 3.12+ (finding 1). **Verified.** |
+
+14. **Two package layouts, one source tree.** `setup.py:23-33` copies `radssh/core_plugins/*.py` and `radssh/extra_plugins/*.py` into `radssh/plugins/` at build time, and `setup.py:14` runs `os.mkdir('radssh/plugins')` at import. **Verified:** `uv pip install <checkout>` wrote `radssh/plugins/` and `__pycache__/` into the working tree (both gitignored, removed after the probe). `MANIFEST.in` excludes `core_plugins` and `extra_plugins` from the sdist, and `package_data` ships only non-`.py` files, so a plugin's `.rc` file ships and its `.py` ships by a different mechanism. Import paths differ between a checkout (`radssh.core_plugins`) and an install (`radssh.plugins`), which is the root cause of the `write-a-plugin.md` defect.
+
+15. **No runnable tests and no CI.** `tests/dispatcher.py` and `tests/pkcs.py` are scripts (shebang plus `if __name__ == '__main__'`), not pytest functions, and `tests/__init__.py` is empty. `pytest` collects nothing. No `.github/workflows`, no `pyproject.toml`, no `tox.ini`. **Inference:** nothing in the repository can detect findings 1-6, which is why they survived a release cycle.
+
+16. **Repository hygiene.** `README` (8 lines) duplicates `README.md`. `docs/source/index2.rst` is an undocumented legacy file. `RELEASE_NOTES.md` has no entry for the 1.3.0 work in this checkout (ed25519 client keys, `*drop` change, `*add` URI change, `*result` append). `setup.py:66-73` `long_description` duplicates README text. Git tags stop at `v1.1.2`. The `install` script runs `sudo python setup.py install`, and `setup.py` chdir's at module scope, so an in-place build mutates the source tree.
+
+## Verified evidence
+
+Run these to reproduce. All probes used isolated environments; none touched the source tree except the recorded `radssh/plugins/` write in finding 14.
+
+```bash
+# 1. Plugin loading boundary (findings 1, 2)
+uv venv /tmp/py311 && uv pip install --python /tmp/py311/bin/python .
+/tmp/py311/bin/python -c "import radssh.plugins"       # 3.11.18: imports
+uv venv /tmp/py312 && uv pip install --python /tmp/py312/bin/python .
+/tmp/py312/bin/python -c "import radssh.plugins"       # 3.12.16: ModuleNotFoundError: No module named 'imp'
+
+# 2. Shell behaviour on a modern Python (finding 1)
+mkdir -p /tmp/radhome && cd /tmp/radhome
+echo "nonexistent-host.invalid
+*help
+*exit" | HOME=/tmp/radhome python -m radssh.shell
+# -> Plugins directory not found - *commands disabled   (twice)
+
+# 3. Diagnostic module (finding 3)
+python -m radssh          # -> AttributeError: module 'paramiko' has no attribute '__version_info__'
+
+# 4. Host-key gap (finding 5)
+printf '%s\n' 'web1.example.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGFrbWV5b25seWtleWtleWtleWtleWtleWtleWtleWtleWtle' \
+  'web1.example.org ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQ=' > /tmp/kh_test
+python -c "from radssh.known_hosts import KnownHosts; print(KnownHosts('/tmp/kh_test').matching_keys('web1.example.org'))"
+# -> []
+
+# 5. auto_tty (finding 6)
+python -c "from radssh.config import load_default_settings; load_default_settings()['auto_tty']"
+# -> KeyError: 'auto_tty'
+
+# 6. Paramiko surface (findings 3, 4, 10)
+python -c "import paramiko; print(hasattr(paramiko,'DSSKey'), hasattr(paramiko,'__version_info__'))"
+# -> False False
+```
+
+## Remediation plan
+
+The plan is ordered so that each phase ends with something you can run. It uses `uv` for every Python and dependency action, per the tooling decision.
+
+### Phase 0 — Make the package importable on a current Python
+
+| # | Change | Files |
+|---|--------|-------|
+| 0.1 | Replace `imp` with `importlib.util.spec_from_file_location` + `module_from_spec` + `exec_module`, keeping `load_plugin(module_file)` and `discover_plugin(module)` signatures. Guard `sys.modules` the way `radssh/plugins/__init__.py` does today. | `radssh/core_plugins/__init__.py` |
+| 0.2 | Replace `paramiko.__version_info__` with a release-tolerant read (`getattr(paramiko, '__version__', '0')` parsed, or `importlib.metadata.version('paramiko')`). | `radssh/__main__.py:36` |
+| 0.3 | Gate DSA behind `getattr(paramiko, 'DSSKey', None)` and drop `ssh-dss` from the default key-algorithm string. | `radssh/authmgr.py:156-177`, `radssh/known_hosts.py:386-395`, `radssh/ssh.py:258` |
+| 0.4 | Fix the help-attribute typo (`self.synopsis` → `self.help_text`). | `radssh/core_plugins/__init__.py:117` |
+| 0.5 | Add `auto_tty` to the embedded defaults, and read it with `defaults.get('auto_tty','off')`. | `radssh/config.py`, `radssh/shell.py:486` |
+
+Exit test: `uv run --python 3.12 python -m radssh` and the shell run in evidence block 2 print a plugin list instead of an error.
+
+### Phase 1 — Declare what actually works
+
+| # | Change | Files |
+|---|--------|-------|
+| 1.1 | Add `pyproject.toml` with `[build-system]`, `[project]`, `requires-python = ">=3.10"`, and upper bounds that match reality (`paramiko>=2.7,<4` until Phase 2 lands). Move `setup.py` data into it and keep `setup.py` as a thin shim, or delete it. | new `pyproject.toml`, `setup.py` |
+| 1.2 | Derive the system plugin directory from the package location, not `sys.argv[0]`. | `radssh/shell.py:347-350` |
+| 1.3 | Add console scripts (`radssh`, `radssh-config`, `radssh-pkcs`, `radssh-authmgr`, `radssh-plugins`) after 1.2. | `pyproject.toml`, `radssh/shell.py:radssh_shell_main` |
+| 1.4 | Commit a source layout with a single import path (`radssh.plugins`, subpackages for `core`/`extra`), removing the build-time copy. Update `MANIFEST.in`, `package_data`, `radssh/core_plugins/__main__.py`. | `setup.py:23-33`, `MANIFEST.in` |
+| 1.5 | Pin the interpreter and lockfile for development: `.python-version` (3.11 until Phase 2, then 3.13), `uv.lock`, and a `dev` dependency group containing `pytest`, `ruff`, `mypy`, `bandit`. | new files |
+| 1.6 | Remove the `install` script; document `uv tool install .` and `uv sync`. Update `docs/how-to/install.md`. | `install`, `docs/how-to/install.md` |
+
+Exit test: `uv sync && uv run radssh --help` works, and `uv run radssh *help` lists plugins in a `uv`-created venv.
+
+### Phase 2 — Close the security and compatibility gaps
+
+| # | Change | Files |
+|---|--------|-------|
+| 2.1 | Add `ssh-ed25519`, `ecdsa-sha2-nistp384/521`, `sk-*`, and certificate key types to `HostKeyEntry.from_line`, driven by a lookup table over Paramiko's key classes. Keep the `UnreadableKey` path for genuinely unknown types. | `radssh/known_hosts.py:383-400` |
+| 2.2 | Reconcile default algorithm names with the Paramiko version in the environment; stop writing private attributes when a public API exists. | `radssh/ssh.py:190-220,256-260` |
+| 2.3 | Replace `eval()` with `ast.literal_eval`. | `radssh/core_plugins/vcr.py:120` |
+| 2.4 | Replace `os.system('PS1="..." bash')` with `subprocess.run` on an explicit argument list and a configurable shell. | `radssh/star_commands.py:194` |
+| 2.5 | Set restrictive permissions (0600) when writing the auth file. | `radssh/authmgr.py` (`save_key_data`) |
+| 2.6 | Fix latent items: `daemon=True`, raw strings for regex bytes, raw strings for docstrings with backslashes. | `radssh/console.py:77`, `radssh/dispatcher.py:99`, `radssh/ssh.py:45`, `radssh/core_plugins/__init__.py:36,98` |
+
+Exit test: the evidence-block-4 probe returns a matching key, and `ruff check` reports no `B` (bugbear) findings in the touched files.
+
+### Phase 3 — Make the guarantees keep
+
+| # | Change | Files |
+|---|--------|-------|
+| 3.1 | Convert `tests/dispatcher.py` and `tests/pkcs.py` to pytest test functions with a `pkcs` fixture. | `tests/` |
+| 3.2 | Add regression tests for each critical finding: plugin import on the supported Python range, `python -m radssh` with a Paramiko stub, `KnownHosts` parsing for each key type, `load_default_settings()` key completeness against every `defaults[...]` read in `radssh/shell.py`, `StarCommand` help for a docstring-less handler. | new `tests/test_*.py` |
+| 3.3 | Add `.github/workflows/ci.yml`: `uv sync`, `ruff check`, `mypy`, `pytest` on a matrix of `3.11`, `3.12`, `3.13`, and a Paramiko matrix (`3.x`, `5.x`) once 2.2 lands. | new file |
+| 3.4 | Add a packaging job that builds the sdist and wheel and asserts the plugin tree is present, which is the test that would have caught finding 14. | `ci.yml` |
+
+### Phase 4 — Documentation and hygiene
+
+| # | Change | Files |
+|---|--------|-------|
+| 4.1 | Correct the 11 documentation defects in finding 13. | as listed |
+| 4.2 | Add a "Known limitations" section to `docs/explanation/host-key-verification.md` stating the supported key types and the failure behaviour per `StrictHostKeyChecking` mode. | `docs/explanation/host-key-verification.md` |
+| 4.3 | Add uv-based install, develop, and run instructions. | `docs/how-to/install.md`, `README.md` |
+| 4.4 | Delete `README` (8-line duplicate); add a `CHANGELOG.md` entry for the unreleased 1.3.0/2.0 work; delete `docs/source/index2.rst`; replace `setup.py` `long_description` with a README read. | as listed |
+| 4.5 | Adopt the style rules listed in [Style conformance](#style-conformance) as the writing baseline for new docs. | `docs/README.md` |
+
+### Deferred
+
+Keep on the roadmap; not needed to unblock the above.
+
+- Remove the deprecated `radssh/hostkey.py` module and `include_agent`/`include_userkeys` parameters (planned for 2.0).
+- GSSAPI/Kerberos authentication (needs `python3-gssapi` and a test fixture).
+- Executor classes to replace `Cluster.multiplex()`.
+- Remove the legacy Sphinx tree in `docs/source/` (planned for 2.0).
+- `netaddr` → `ipaddress`: **Verified** that netaddr 1.3.0 still provides `IPGlob`, `IPNetwork`, `IPAddress`, and `IPSet` at every call site in `radssh/authmgr.py:413-423`, `radssh/core_plugins/ip.py:23-35`, `radssh/ssh.py:685-694`. `IPStd` is gone and is not used. The migration is a dependency reduction, not a breakage fix, and it drops a licence-encumbered dependency.
+
+## First-pass audit: carried forward, corrected, closed
+
+| First-pass finding | Status after this pass |
+|--------------------|------------------------|
+| A1 Stale README/FAQ | Confirmed. Not corrected. |
+| A2 `setup.py` only, no `pyproject.toml` | Confirmed, and elevated: the missing constraints are the mechanism behind findings 1-3. |
+| A3 Tests are demo scripts | Confirmed. Elevated: absence of tests is why findings 1-6 shipped. |
+| A4 `netaddr` is dead upstream | Partly corrected: the dependency is **not** broken (netaddr 1.3.0 satisfies every call site). Reclassified as a licence/maintenance reduction. |
+| A5 Duplicate README, orphan `index2.rst` | Confirmed. |
+| A6 Mutable default arguments | Confirmed at `radssh/authmgr.py:285`, `radssh/config.py:183`, `radssh/core_plugins/vcr.py:33`, `radssh/ssh.py:69,169,428`. |
+| A7 `hostkey.py` deprecation warning | Confirmed at `radssh/hostkey.py:21` (`FutureWarning`, removal in 2.0). |
+| A8 `colorama.initialise.init()` | Confirmed at `radssh/shell.py:56`. |
+| A9 `install` script | Confirmed. |
+| A10 FAQ is stale | Confirmed. |
+| P0 "Add console scripts" | **Challenged:** unsafe as written. See finding 8 and Phase 1.2. |
+| P1 "Port `netaddr` → `ipaddress`" | Descoped from P1 (see Deferred). |
+| P1 "Fix mutable defaults", "Fix `colorama.initialise`", "Deprecate `hostkey.py`" | Carried into Phase 2.6 and Deferred. |
+| P2 CI, ruff, mypy, remove `index2.rst` | Carried into Phase 3.3 and 4.4. |
+| P3 `Cluster` context manager | Carried to Deferred. **Verified** `Cluster` has no `__enter__`/`__exit__`. |
+
+New in this pass, absent from the first: findings 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, and the 11 documentation corrections.
+
+## Style conformance
+
+Guidance applied to this document and to the `docs/` tree, for future writing.
+
+- **Voice.** Address the reader as `you`. Use the present tense and the active voice. Prefer short sentences; aim for one idea per sentence.
+- **Terminology.** Use consistent names: `host`, `cluster`, `command`, `*command`, `plugin`, `known_hosts`, `key type`, `virtual environment`. Do not alternate with synonyms.
+- **No filler.** Do not use `simply`, `easily`, `just`, `simply put`, `obviously`, `of course`, `in order to`, `leverage` (use `use`), or `utilize` (use `use`).
+- **No Latin.** Use `for example`, `that is`, `versus`, `etc.`, not `e.g.`, `i.e.`, `vs.`, `et al.`.
+- **Serial comma.** Use it.
+- **Headings.** Sentence case. No punctuation at the end.
+- **Code.** Wrap file names, module paths, settings keys, command names, and code identifiers in backticks. Use fenced blocks with a language label for commands and code. Put the literal command in the block, not in prose.
+- **Placeholders.** Angle brackets in commands (`<venv>`, `<host>`), and say what they mean.
+- **Verbs for instructions.** `Run`, not `Execute`. `Enter`, not `Type`. `Install`, not `Get`.
+- **Normative keywords.** `must` (requirement), `may` (permission), `should` (recommendation), `can` (capability). Use them only with that meaning.
+- **Numbers.** Spell out one through nine in prose; use numerals for versions, counts, and measurements.
+- **Sentence-case headings for tables**, and put the noun first in table rows so rows scan.
+- **Diátaxis placement.** A tutorial teaches a first success. A how-to guide achieves a named goal. Reference is a description of what exists. Explanation builds a mental model. Keep the audit out of those four quadrants and record it as an internal report; put user-visible consequences in the matching quadrant.
+- **Label uncertainty in engineering docs.** Mark **Verified**, **Inference**, and **Opinion** where a reader would otherwise guess. Do not present an inference as a verified fact.

@@ -5,10 +5,10 @@ RadSSH is a Python package that uses Paramiko to run commands across many remote
 ## Install
 
 ```bash
-pip install radssh        # from PyPI
+uv venv --python 3.11 && uv pip install .     # from a source checkout
 ```
 
-Requires Python 3.5+ and Paramiko. On Windows, RadSSH works through `colorama`; Linux and macOS behave as expected.
+Requires Python 3.10 or 3.11 and Paramiko 2.7 through 3.x. RadSSH imports the `imp` module, which Python removed in 3.12, and it calls `paramiko.DSSKey` and `paramiko.__version_info__`, which Paramiko 4 and 5 removed. On an unsupported interpreter the shell starts and then prints `Plugins directory not found - *commands disabled` for every `*` command. See [Install](docs/how-to/install.md) for the version matrix and for `pip` instructions. On Windows, RadSSH works through `colorama`; Linux and macOS behave as expected.
 
 ## Quick start
 

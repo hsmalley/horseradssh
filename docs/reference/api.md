@@ -15,7 +15,7 @@ Cluster(hostlist, auth=None, console=None, mux={}, defaults={}, commandline_opti
 | `hostlist` | List of `(label, hostname_or_socket)` pairs. Socket may be `None` (connect by hostname). |
 | `auth` | An `AuthManager` for authentication. If omitted, RadSSH prompts. |
 | `console` | A `RadSSHConsole`. If omitted, a default color console is created. |
-| `mux` | Mux configuration dict (unused in current builds). |
+| `mux` | Mux configuration dict, populated by `Cluster.multiplex()` (`radssh/ssh.py:652-662`). Each mux value is addressable as `<label>:<index>` in command templates. |
 | `defaults` | Optional merged settings dict. |
 | `commandline_options` | Optional `--keyword=value` dict. |
 
@@ -92,9 +92,11 @@ RSA-OAEP encrypt (public key) and decrypt (private key). Raises `PKCSError` on f
 ## `radssh.known_hosts.KnownHosts`
 
 ```python
-KnownHosts(filename='~/.ssh/known_hosts')
+KnownHosts(filename=None)
 ```
+
+Pass a path to read and write a known_hosts file. With no argument, the object holds no entries and `check()` reports every key as unknown.
 
 ### `add(hostname, key, hash_hostname=False)` / `load(filename)` / `save(filename)` / `check(hostname, key)`
 
-Known-hosts file reader/writer, OpenSSH-compatible.
+Reads and writes known_hosts files in OpenSSH format, with per-host, hashed-host, and wildcard matching. `HostKeyEntry.from_line` (`radssh/known_hosts.py:386-395`) parses three key types only: `ssh-rsa`, `ssh-dss`, and `ecdsa-sha2-nistp256`. Any other type raises `UnreadableKey`, and `load()` skips the line with the log message `Skipping unloadable key line (<file>:<line>): <type> ...`. See [Explanation → Host key verification](../explanation/host-key-verification.md#known-limitations).

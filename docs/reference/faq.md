@@ -10,11 +10,11 @@ A Python package that builds on Paramiko to give you a parallel shell-like envir
 
 ### How do I install RadSSH?
 
-Use `pip install radssh` (from PyPI) or `pip install .` (from a checkout). See [Install how-to](../how-to/install.md).
+Use `uv venv --python 3.11 && uv pip install .` (from a checkout), or `pip install .` with a Python 3.10 or 3.11 interpreter. See [Install how-to](../how-to/install.md).
 
 ### What Python versions does RadSSH support?
 
-1.3.0 requires Python 3.5+. Use Python 3.10+ for modern support. Python 2 is not supported. For Python 2, install version 1.1.2.
+Python 3.10 and 3.11. The plugin loader imports `imp`, which the standard library removed in Python 3.12, so plugins do not load on 3.12 or later. Paramiko 2.7 through 3.x is supported; Paramiko 4 and 5 removed `paramiko.DSSKey` and `paramiko.__version_info__`. Python 2 is not supported; for Python 2, install version 1.1.2. The fixes that widen this window are Phase 0 of [Audit](../audit.md).
 
 ### Does RadSSH work on Windows?
 
