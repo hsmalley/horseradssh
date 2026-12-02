@@ -33,7 +33,7 @@ python -m radssh.pkcs "MyPassword"
 
 The utility prints a Base64-encoded ciphertext. Copy it into your auth file or config:
 
-```
+```text
 PKCSOAEP|*|<base64-ciphertext>
 ```
 
@@ -43,7 +43,7 @@ Only the public-key holder can encrypt; only the private-key holder can decrypt.
 
 AuthFiles let you bind passwords and keys to host filters (hostnames, subnets, wildcards):
 
-```
+```text
 # Common password for neptune
 password|neptune|C0p3rn1cu5
 
@@ -58,11 +58,13 @@ The path defaults to `~/.radssh_auth` and is set via `authfile=` in the config. 
 
 ## Audit the AuthFile
 
+> **Warning:** `python -m radssh.authmgr <file>` prints every stored password in cleartext to the terminal (`radssh/authmgr.py:511-519`). Run it only where nobody can read your screen, and clear your scrollback afterward.
+
+With no arguments, the command prints its usage text only:
+
 ```bash
 python -m radssh.authmgr
 ```
-
-Prints the resolved contents of your authfile without exposing secrets (it shows the file name and the types of entries, not the plaintext).
 
 ## What not to do
 

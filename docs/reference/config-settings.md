@@ -4,6 +4,8 @@ All settings live in one of four sources (in increasing precedence): embedded de
 
 > Settings marked **obsolete** are ignored (and a warning is printed). Use the new name instead.
 
+Columns: setting key, default value, description.
+
 ## General
 
 | Setting | Default | Description |
@@ -11,15 +13,15 @@ All settings live in one of four sources (in increasing precedence): embedded de
 | `username` | `$SSH_USER` or `$USER` | Login name for SSH sessions |
 | `loglevel` | `ERROR` | `CRITICAL` / `ERROR` / `WARNING` / `INFO` / `DEBUG` |
 | `shell.prompt` | `RadSSH $` | Prompt shown at each command line |
-| `shell.console` | `color` | `color` or `mono` |
+| `shell.console` | `color` | `color` (default, ANSI colorized), `monochrome` (plain output; also used automatically when stdout is not a terminal), or `<module>.<function>` to select a formatter function from a loaded plugin, for example `formatters.ansi256`. The formatter functions are `monochrome` and `colorizer` (`radssh/console.py:44,51`) plus `ansi256`, `ansi256_rj`, and `ip_colorizer` (`radssh/core_plugins/formatters.py`) |
 | `output_mode` | `stream` | `stream` / `ordered` / `off` |
 | `ordered_placeholder` | `on` | `on` / `off` — show `[No Output]` in ordered mode |
 | `stalled_job_buffer` | `0` | Retain last N lines of output for stalled jobs (Ctrl-C) |
 | `show_altered_commands` | `off` | `on` / `off` — report when a plugin modifies your command |
-| `auto_tty` | `off` | `on` / `off` — enter `*tty` mode immediately if the cluster is single-host. Read at `radssh/shell.py:486` with a direct dict lookup, and not present in the built-in defaults, so the shell raises `KeyError: 'auto_tty'` on a single-host success unless you set this key in a settings file |
-| `max_threads` | `120` | Thread pool size (excluding 1 per-connection overhead) |
+| `auto_tty` | (unset) | `on` / `off` — enter `*tty` mode immediately if the cluster is single-host. The key has no built-in default, so set it explicitly in a settings file (see Known limitations in `RELEASE_NOTES.md`) |
+| `max_threads` | `120` | Thread-pool size in threads; one extra thread per connection is additional |
 | `socket.timeout` | `30` | Socket/read timeout in seconds |
-| `keepalive` | `180` | Send periodic traffic to keep the connection open |
+| `keepalive` | `180` | Send keepalive traffic every 180 seconds to hold the connection open |
 | `character_encoding` | `sys.stdout.encoding` | Character encoding for output |
 
 ## Session logging
@@ -35,8 +37,8 @@ All settings live in one of four sources (in increasing precedence): embedded de
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `commands.forbidden` | `telnet,ftp,sftp,vi,vim,ssh` | Commands whose names are passed verbatim and blocked |
-| `commands.restricted` | `rm,reboot,shutdown,halt,poweroff,telinit` | Commands requiring `100%` confirmation |
+| `commands.forbidden` | `telnet,ftp,sftp,vi,vim,ssh` | Comma-separated command names the shell refuses to run. The check matches the command's basename (after stripping `sudo`) |
+| `commands.restricted` | `rm,reboot,shutdown,halt,poweroff,telinit` | Comma-separated command names the shell runs only after you type `100%` at the STOP prompt |
 
 ## Host key / SSH config
 
@@ -60,10 +62,9 @@ All settings live in one of four sources (in increasing precedence): embedded de
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `plugins` | (none) | Plugin directories, separated by `;` (`radssh/shell.py:346`). The shell appends its own system plugin directory |
+| `plugins` | (none) | Plugin directories, separated by `;` (`radssh/shell.py:351`). The shell appends its own system plugin directory |
 | `disable_plugins` | (none) | Comma-separated plugin names to skip |
 | `authfile` | `~/.radssh_auth` | AuthFile path |
-| `username` | `$SSH_USER` / `$USER` | Remote login name |
 | `user.settings` | `~/.radssh_config` | Override for the user settings file; blank disables user settings |
 
 ## Plugin-specific settings
@@ -72,7 +73,7 @@ Settings with `plugin.<name>.<key>` syntax are passed to plugins:
 
 | Plugin | Setting | Default | Description |
 |--------|---------|---------|-------------|
-| `star_tty` | `plugin.star_tty.prompt_delay` | `5.0` | Seconds before the tty prompt appears |
+| `star_tty` | `plugin.star_tty.prompt_delay` | `5` | Seconds before the tty prompt appears |
 | `star_tty` | `plugin.star_tty.rc_file` | (none) | Path to a startup command file |
 | `star_cd` | `plugin.star_cd.paths` | (none) | Extra `$PATH` entries to append to the remote side |
 
@@ -88,3 +89,7 @@ Settings with `plugin.<name>.<key>` syntax are passed to plugins:
 | `ssh-agent` | `IdentitiesOnly` (in `~/.ssh/config`) |
 
 Passing an obsolete setting prints a warning and the setting is ignored.
+
+## File format
+
+Settings files use `keyword=value` lines, with `#` as a comment prefix. Blank lines are ignored. The `user.settings` file format is identical to the system file format.

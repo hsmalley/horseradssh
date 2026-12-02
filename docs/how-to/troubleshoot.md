@@ -17,11 +17,12 @@ Use this guide to diagnose common failure modes.
 
 ## Host key rejected
 
-If the key is unknown, RadSSH refuses to connect by default. Do not ignore this prompt. Options:
+If the key is unknown, RadSSH prompts you to accept it by default (the `ask` mode). Do not dismiss this prompt blindly. Options:
 
 - Refresh known_hosts: `ssh <host>` once from a healthy machine.
-- Set `StrictHostKeyChecking ask` (OpenSSH config) if you want an interactive prompt.
-- `StrictHostKeyChecking accept-new` is a valid, explicit choice — it auto-accepts new keys but rejects known-key mismatches. See [Explanation → Host key verification](../explanation/host-key-verification.md).
+- `StrictHostKeyChecking yes` refuses any host whose key is not already recorded — the strict setting.
+- `StrictHostKeyChecking no` accepts every key without prompting.
+- Any other value, including `accept-new`, falls through to the interactive prompt: RadSSH does not implement OpenSSH's accept-new semantics, so you are asked on every new host. See [Explanation → Host key verification](../explanation/host-key-verification.md).
 
 ## Plugins fail to load
 
@@ -29,13 +30,13 @@ If the key is unknown, RadSSH refuses to connect by default. Do not ignore this 
 python -m radssh.plugins list
 ```
 
-Shows which plugins failed and why. Most failures are missing Python dependencies; some are plugins that don't support the current runtime. If a plugin is unnecessary, disable it with `disable_plugins=`.
+Shows which plugins failed and why. Most failures are missing Python dependencies; some are plugins that don't support the current runtime. Note that this command itself fails on Python 3.12 and later, because the plugin loader imports the removed `imp` module. If a plugin is unnecessary, disable it with `disable_plugins=`.
 
 ## `*tty` hangs
 
-If the connection is a Cisco/Force10 switch or a known exec_command-incompatible server, the `force_tty` setting is already on by default. Confirm with `*vars`.
+If the connection is a Cisco/Force10 switch or a known exec_command-incompatible server, the `force_tty` setting is already on by default. `*vars` reports the shell's runtime variables; for a config setting such as `force_tty`, check your settings file (`~/.radssh_config`) or run `python -m radssh.config` for the template.
 
-If a session does not come back promptly, check `plugin.star_tty.prompt_delay` (default 5.0) and `force_tty.signoff` — a `term length 20` signoff may be too long for slower hardware.
+If a session does not come back promptly, check `plugin.star_tty.prompt_delay` (default `5`) and `force_tty.signoff` — a `term length 20` signoff may be too long for slower hardware.
 
 ## Output is truncated or missing
 
@@ -51,7 +52,7 @@ If `quota.bytes` or `quota.lines` is set, RadSSH aborts the command after the li
 
 RadSSH does not provide a tty on by default. Run commands that need interactive input via the `*tty` plugin:
 
-```
+```text
 *tty <command>
 ```
 
@@ -63,4 +64,4 @@ Check `historyfile` (default `~/.radssh_history`). It must be writable.
 
 ## Debug logging
 
-Set `loglevel=DEBUG` in `~/.radssh_config`. Logs go to `radssh.log` in the current directory (or `logdir` if set).
+Set `loglevel=DEBUG` in `~/.radssh_config`. Logs are written inside the session log directory (`logdir`, a `session_*` directory under it), not the current directory.

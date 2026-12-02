@@ -42,11 +42,11 @@ The `Cluster` object is the main entry point. It owns:
 Pass a `RadSSHConsole` instance to the constructor to control output formatting and color:
 
 ```python
-from radssh.console import RadSSHConsole
+from radssh.console import RadSSHConsole, monochrome
 cluster = Cluster(hosts, console=RadSSHConsole(formatter=monochrome))
 ```
 
-Defaults to a color-coded console.
+Defaults to a color-coded console. For every class, method, and signature in this guide, see [Reference → API](../reference/api.md).
 
 ### AuthManager
 

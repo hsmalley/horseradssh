@@ -14,7 +14,7 @@ At startup, the shell:
 
 1. Imports every `.py` file in the system plugin directory (`radssh/plugins/`).
 2. Imports every `.py` file in any directory listed in the `plugins` setting.
-3. Logs any import failure as a warning; the plugin is skipped.
+3. Logs any import failure as an error (`logger.error`, `radssh/shell.py:384`); the plugin is skipped.
 4. Applies plugin settings from the merged config (`plugin.<name>.<key>`) before calling `init()`.
 5. Invokes each plugin's `init(**kwargs)` function (if defined).
 
@@ -28,7 +28,7 @@ Called after a plugin is successfully imported. Receives `defaults`, `auth`, `pl
 
 ### `lookup(name)`
 
-A function that takes a symbolic name and returns an iterator of 3-tuples `(label, hostname, socket)`. The shell uses this to translate plugin-specific names into actual host connections. Returning `None` means "I don't recognize this name".
+A function that takes a symbolic name and returns an iterator of 3-tuples `(label, hostname_or_socket, socket_or_None)` — the same shape the [lookup how-to](../how-to/write-a-plugin.md#lookup-plugins) documents. The shell uses this to translate plugin-specific names into actual host connections. Returning `None` means "I don't recognize this name".
 
 ### `command_listener(cmd)`
 
@@ -47,27 +47,31 @@ The `StarCommand` class provides:
 - `help_text` — full help text (shown by `*help`)
 - `min_args` / `max_args` — argument count validation
 - `auto_help` — whether to print help if the argument count is wrong
+- `version` — optional version string (`radssh/core_plugins/__init__.py:120`)
 - `tab_completion` — optional function for tab completion
+
+If the handler has no docstring and you pass no `help_text`, the `else` branch writes to `self.synopsis` instead of `self.help_text` (`radssh/core_plugins/__init__.py:116`), so the instance has no `help_text` and `*help` raises `AttributeError` for it. Always give the handler a docstring or pass `help_text=`.
 
 ## Settings plumbing
 
 Plugin settings are configured via the config file with `plugin.<name>.<key>` syntax. For example:
 
-```
+```text
 plugin.star_tty.prompt_delay=10
 plugin.star_tty.rc_file=~/.radssh_tty_rc
 plugin.star_cd.paths=/opt/extra/bin:/opt/more/bin
 ```
 
-The shell updates the plugin's local `settings` dict before calling `init()`.
+The shell updates the plugin's local `settings` dict before calling `init()`. The full key list is in [Reference → Configuration settings](../reference/config-settings.md).
 
 ## Failure model
 
-- Import failures are warnings. The shell continues with the rest of the plugins.
-- `init()` failures are also warnings (logged), and the shell continues.
+- Import failures are logged as errors; the shell continues with the rest of the plugins (`radssh/shell.py:384`).
+- `init()` failures are also logged, and the shell continues.
 - `lookup()` returning `None` is a signal that the plugin does not handle the name, not a failure.
-- `command_listener()` raising an exception is caught and logged.
-- A plugin cannot crash the shell.
+- `command_listener()` exceptions are **not** caught: the shell feeds each command line to listeners with no per-listener handler (`radssh/shell.py:92-95`), and the session loop handles only `KeyboardInterrupt` and `EOFError`. A raising listener therefore propagates out of the session loop and ends the shell.
+
+A well-behaved plugin cannot crash the shell; a buggy one can. Keep listener and lookup code defensive.
 
 ## How to write one
 

@@ -5,14 +5,23 @@ An AuthFile (default `~/.radssh_auth`) stores collections of passwords and keys 
 ## Format
 
 - Lines starting with `#` are comments.
-- Non-comment lines have 3 (or 2) space-separated fields separated by `|`.
-- Field 1 is `password` or `keyfile` (or `PKCSOAEP`).
-- Field 2 is an optional filter (hostname pattern, subnet, glob).
-- Field 3 is the plaintext password, the Base64 ciphertext, or the path to a keyfile.
+- Non-comment lines have one, two, or three fields separated by `|`; a line with no `|` is a single field.
+- Single-field line: the password itself, applied to every host (bare-password form, `radssh/authmgr.py:241`).
+- Field 1 of a multi-field line: `password`, `PKCSOAEP`, or `keyfile`.
+- Field 2 of a three-field line: a filter (hostname pattern, subnet, or glob).
+- Last field: the plaintext password, the Base64 ciphertext, or the path to a keyfile.
+
+Each accepted shape:
+
+- One field: `INSECURE` — default password for every host
+- Two fields: `password|also_insecure` — default password for every host
+- Three fields: `password|neptune|C0p3rn1cu5` — password for hosts matching `neptune`
+
+The one- and two-field forms both register as default passwords; the three-field form's filter scopes the entry to matching hosts (`radssh/authmgr.py:233-247`).
 
 ## Examples
 
-```
+```text
 # Common password for all hosts
 password|also_insecure
 
@@ -41,8 +50,10 @@ keyfile|db*|/home/mysqldba/admin/id_ed25519
 
 Any combination can match; the first matching entry wins.
 
+To create entries, see [How-to → Secure credentials](../how-to/secure-credentials.md).
+
 ## Security notes
 
 - Plaintext passwords are supported for convenience but should be avoided where possible. Use `PKCSOAEP` entries with the `radssh.pkcs` utility instead.
 - The file is intended to be readable by the shell user only.
-- The authfile is never modified by RadSSH itself.
+- RadSSH never writes the authfile; it only reads it (`read_auth_file`, `radssh/authmgr.py:227`).

@@ -11,29 +11,23 @@ RadSSH follows the same model as the OpenSSH client:
 - `UserKnownHostsFile` (or the global `GlobalKnownHostsFile`) provides the file to use.
 - The `known_hosts` file is the trust record of every host RadSSH has connected to.
 
+RadSSH reads that file and applies the mode; it does not maintain a separate trust database of its own.
+
 ## Modes
+
+The mode branches on two values only; every other value falls through to the prompt path (`radssh/known_hosts.py:108-148`):
 
 | Mode | Behavior |
 |------|----------|
-| `yes` / `ask` | Accept known keys; prompt on unknown. Prompts are queued (not interactive in non-tty mode). |
-| `no` / `accept-new` | Accept new keys, reject modified known keys. |
-| `off` / `accept-new` (equivalent) | Accept everything (equivalent to OpenSSH `accept-new`). |
+| `yes` | Refuse any host whose key is not already recorded. Never prompts — an unknown key raises `Missing known_hosts entry for: <host>` and the connection fails. |
+| `no` | Accept new keys without prompting (adds the key unconditionally). Known-key mismatches still fail validation. |
+| Anything else (the default is `ask`) | Prompt you to accept an unknown key; mismatches are rejected. `accept-new` and unrecognized values land here too — RadSSH does not implement OpenSSH's accept-new semantics, so you are prompted on every new host. |
 
 The exact mode is controlled by `StrictHostKeyChecking` in the OpenSSH config, not by a RadSSH setting. The 1.x `hostkey.verify` setting is **obsolete** and ignored.
 
-## Why RadSSH does not auto-accept
+## Why RadSSH prompts instead of auto-accepting
 
-Host key trust is the foundation of SSH security. Auto-accepting a new key makes it indistinguishable from a man-in-the-middle attack. RadSSH defaults to `StrictHostKeyChecking yes` (or `ask`) rather than `no`.
-
-## The `accept_new` mode
-
-Setting `StrictHostKeyChecking accept-new` is a reasonable choice for development:
-
-- New keys are accepted automatically (with a warning in the session summary).
-- Modified keys are rejected.
-- Known-key mismatches are fatal.
-
-This is the only safe mode for unattended clusters.
+Host key trust is the foundation of SSH security: an auto-accepted key is indistinguishable from a man-in-the-middle attack. RadSSH therefore defaults to `StrictHostKeyChecking ask`, which prompts before recording a new key.
 
 ## The `hostkey.verify` setting
 
@@ -48,22 +42,23 @@ The parser in `radssh/known_hosts.py:386-395` reads three key types: `ssh-rsa`, 
 - Certificate key types (`*-cert-v01@openssh.com`)
 - `ssh-dss` on Paramiko 4 and 5, where the DSA key class no longer exists
 
-`KnownHosts.load()` logs one line per unreadable entry — `Skipping unloadable key line (<file>:<line>): <type> ...` — at the `DEBUG` level, so the message is invisible at the default log level.
+`KnownHosts.load()` logs one line per unreadable entry — `Skipping unloadable key line (<file>:<line>): <type> ...` — at the `ERROR` level (`radssh/known_hosts.py:250-251`), so the message shows at the default log level.
 
 What happens to a host whose only pinned key is unreadable:
 
-| `StrictHostKeyChecking` | Behaviour |
-|-------------------------|-----------|
+| `StrictHostKeyChecking` | Behavior |
+|-------------------------|----------|
 | `yes` | `verify_transport_key` raises `Missing known_hosts entry for: <host>`, `radssh/ssh.py:264-272` logs `Unable to verify host key for <host>`, and the connection fails. |
 | `ask` (default) | RadSSH prompts you to accept the key, and `KnownHosts.add()` appends a new entry. The pinned entry stays unreadable, so the prompt repeats on the next session and the file grows a duplicate line. |
-| `no` / `accept-new` / `off` | No verification, so no symptom. |
+| `no` | No verification, so no symptom. |
+| Any other value (`accept-new`, `off`, unrecognized) | Same as `ask`: you are prompted, and the file grows a duplicate line. |
 
 RadSSH also replaces the negotiated key-type preference list with `ecdsa-sha2-nistp256,ssh-rsa,ssh-dss` (or your `HostKeyAlgorithms` setting) when a host yields no readable entries (`radssh/ssh.py:253-260`). The server therefore offers a key type other than the one you pinned.
 
-To verify a file's parseable entries:
+To check what a file parses (the method yields one tuple per matching entry, and `None` if the file does not exist):
 
 ```bash
-python -c "from radssh.known_hosts import KnownHosts, logging; logging.basicConfig(level='DEBUG'); print(len(KnownHosts('$HOME/.ssh/known_hosts').host_keys))"
+python -c "from radssh.known_hosts import KnownHosts; print(list(KnownHosts('$HOME/.ssh/known_hosts').matching_keys('web1.example.org')))"
 ```
 
 Ed25519 works for *client* authentication (`radssh/authmgr.py:132-158`). The limitation applies to host keys only. Adding the missing key types is tracked in [Explanation → Migration and roadmap](migration-and-roadmap.md).

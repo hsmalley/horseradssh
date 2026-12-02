@@ -10,7 +10,7 @@ This documentation is organized with the [Diátaxis](https://diataxis.fr/) frame
 | [How-to guides](how-to/) | How-to guides | You know RadSSH well enough to know what you want done, and need the recipe. |
 | [Reference](reference/) | Reference | You need facts: a command, a setting, a signature, the exact file format. |
 | [Explanation](explanation/) | Explanation | You want to understand why things are designed a certain way, or how the parts fit together. |
-| [Audit](audit.md) | Second-pass audit: defects with evidence, and the uv-first remediation plan | You want the repo health check: findings, backlog, and what's stale. |
+| [Audit](audit.md) | Audit: defects with evidence, and the uv-first remediation plan | You want the repo health check: findings, backlog, and what's stale. |
 
 ## Quick orientation
 
@@ -30,15 +30,12 @@ The Microsoft style guide is applied throughout:
 - Keep steps in numbered order; state one action per step.
 - Keep consistent terminology: **host** = remote machine, **cluster** = the set of hosts in one session, **session** = one `radssh.shell` invocation, **StarCommand** (`*`) = an in-session meta-command.
 
-## Sphinx build
+## Legacy material: the Sphinx tree
 
-The Sphinx documentation tree under `docs/source/` is **deprecated** and scheduled
-for removal in the 2.0 cleanup. A rebuild — either in-place or generated from the
-Diátaxis Markdown via `myst-parser` — is tracked as a TODO in
-[docs/TODO.md](TODO.md). Until then, the Markdown under `docs/tutorials/`,
-`docs/how-to/`, `docs/reference/`, and `docs/explanation/` is the primary source
-of truth.
-
-## Legacy material
-
-The Sphinx tree under `docs/source/` was written before this Diátaxis reorganization. It still exists for historical reference but is **deprecated**: several pages contain stale Python 2.6-era instructions. The new pages under `docs/tutorials/`, `docs/how-to/`, `docs/reference/`, and `docs/explanation/` supersede them. The legacy tree is scheduled for removal in the 2.0 cleanup.
+The Sphinx tree under `docs/source/` predates this Diátaxis reorganization and is
+**deprecated**: several pages still carry Python 2.6-era instructions. Rebuilding
+an HTML site — in place or generated from the Diátaxis Markdown via
+`myst-parser` — is tracked as a TODO in [docs/TODO.md](TODO.md), and the tree is
+scheduled for removal in the 2.0 cleanup. Until then, the Markdown under
+`docs/tutorials/`, `docs/how-to/`, `docs/reference/`, and `docs/explanation/`
+is the primary source of truth.

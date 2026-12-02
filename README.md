@@ -8,7 +8,7 @@ RadSSH is a Python package that uses Paramiko to run commands across many remote
 uv venv --python 3.11 && uv pip install .     # from a source checkout
 ```
 
-Requires Python 3.10 or 3.11 and Paramiko 2.7 through 3.x. RadSSH imports the `imp` module, which Python removed in 3.12, and it calls `paramiko.DSSKey` and `paramiko.__version_info__`, which Paramiko 4 and 5 removed. On an unsupported interpreter the shell starts and then prints `Plugins directory not found - *commands disabled` for every `*` command. See [Install](docs/how-to/install.md) for the version matrix and for `pip` instructions. On Windows, RadSSH works through `colorama`; Linux and macOS behave as expected.
+Requires Python 3.10 or 3.11 and Paramiko 2.7 through 3.x. RadSSH imports the `imp` module, which Python removed in 3.12, and it calls `paramiko.DSSKey` and `paramiko.__version_info__`, which Paramiko 4 and 5 removed. On an unsupported interpreter the shell starts and then prints `Plugins directory not found - *commands disabled` for every `*` command. See [Install](docs/how-to/install.md) for the version matrix and for `pip` instructions. On Windows, RadSSH runs through `colorama`; on Linux and macOS it runs natively.
 
 ## Quick start
 
@@ -18,7 +18,7 @@ python -m radssh.shell huey dewey louie
 
 First run prompts for the password for the local user (or uses your SSH agent/keys), connects, and shows a `RadSSH $` prompt. Commands run on the hosts as you type them:
 
-```
+```text
 RadSSH $ hostname
 [huey] huey.example.org
 [dewey] dewey.example.org
@@ -36,8 +36,8 @@ RadSSH $ *exit
 
 Two things to know before your first session:
 
-- Typing `exit` at the prompt runs `exit` **on the remote hosts**; it does not leave the shell. Use `*exit` or <Ctrl-D> to exit.
-- There is no persistence of state. You cannot `cd` and stay in the directory; each command line runs in a fresh remote context. Compound commands work; interactive input does not.
+- Use `*exit` or Ctrl-D to exit.
+- State does not persist between commands: you cannot `cd` and stay in the directory, because each command line runs in a fresh remote context. (The `*cd` plugin provides its own session-level directory.) Compound commands work; interactive input does not.
 
 Try `*info`, `*status`, and `*result` to see what the shell is doing.
 
@@ -48,7 +48,7 @@ All documentation lives in the [`docs/`](docs/README.md) directory, structured w
 - [Tutorials](docs/tutorials/getting-started.md) — learning by doing, from install to a productive session.
 - [How-to guides](docs/how-to/install.md) — task-oriented recipes: install, configure, secure credentials, write plugins, script with the API, troubleshoot.
 - [Reference](docs/reference/star-commands.md) — exhaustive, dry: commands, settings, CLI, API, authfile format, FAQ.
-- [Explanation](docs/explanation/architecture.md) — the why and the mental model: architecture, configuration precedence, host-key verification, plugins, roadmap.
+- [Explanation](docs/explanation/architecture.md) — the why and the mental model: architecture, design principles, configuration precedence, host-key verification, plugins, roadmap.
 
 A full audit of the current repository — what is good, what is stale, and what to modernize — is in [`docs/audit.md`](docs/audit.md).
 
@@ -56,7 +56,7 @@ The Sphinx documentation tree at [`docs/source/`](docs/source/index.rst) is **de
 
 ## Project links
 
-- Install: `pip install radssh`
+- Install: `pip install radssh` — note this currently serves version 1.1.2 from PyPI, while this checkout is 1.3.0; install from a source checkout (`uv pip install .`) for the current code. See the [install guide](docs/how-to/install.md).
 - Repository: https://github.com/radssh/radssh
 - Acknowledgements: built on [Paramiko](https://www.paramiko.org/)
 - License: Revised BSD (see [`LICENSE.txt`](LICENSE.txt))

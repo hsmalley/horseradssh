@@ -1,6 +1,6 @@
 # CLI modules reference
 
-RadSSH ships five command-line modules. Each is invoked as `python -m radssh.<module>`. RadSSH has no console script entry points, so the module form is the only supported spelling.
+RadSSH ships six command-line modules. Each is invoked as `python -m radssh.<module>`. RadSSH has no console script entry points, so the module form is the only supported spelling.
 
 Run these on Python 3.10 or 3.11 with Paramiko 2.7 through 3.x. The status column records what happens elsewhere; see [How-to → Install](../how-to/install.md#supported-python-versions).
 
@@ -19,7 +19,7 @@ Runtime diagnostic. Reports the RadSSH version, dependency versions and paths (P
 
 ## `python -m radssh.shell <hosts...>`
 
-The interactive shell. Arguments are hostnames or IP addresses (bash expansion works; e.g. `webfarm_{001..025}`). `--keyword=value` options override settings.
+The interactive shell. Arguments are hostnames or IP addresses (bash expansion works, for example `webfarm_{001..025}`). `--keyword=value` options override settings.
 
 ## `python -m radssh.config [> file]`
 
@@ -31,7 +31,9 @@ RSA-OAEP encryption/decryption using the default `~/.ssh/id_rsa` (or `--key`). D
 
 ## `python -m radssh.authmgr [path]`
 
-Validate an AuthFile and print a summary of its contents (entry types, filters, file paths). Does not print plaintext passwords.
+Validate an AuthFile and print a summary of its contents (entry types, filters, file paths).
+
+> **Warning:** When given an authfile path, this command prints every stored password to stdout in cleartext (`radssh/authmgr.py:511-519`). Do not run it on a shared screen, in a session recorder, or in any log you intend to keep. With no arguments it prints usage only.
 
 ## `python -m radssh.plugins list`
 
@@ -39,4 +41,4 @@ List loaded plugins (and any that failed to load, with the error).
 
 ## `python -m radssh.plugins install <plugin> [<dest>]`
 
-Install a plugin `.py` file into the system plugins directory. Requires administrative rights.
+Install a plugin `.py` file into the system plugins directory. Writes outside your home directory, so run it as administrator/root.

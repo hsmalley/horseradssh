@@ -26,11 +26,15 @@ As powerful as the core, customization is where the power lies. The plugin syste
 |-----------|-----------|
 | New StarCommand | Plugin with `star_commands` dict |
 | Custom host lookup | Plugin with a `lookup` function |
-| Custom output formatter | Plugin with a formatter class |
+| Custom output formatter | Plugin whose `shell.console` value names a formatter function `(tag, text)` (see `radssh/shell.py:448`) |
 | Custom behavior around the shell | Plugin with `command_listener` |
+
+The mechanics of each extension point are in [Explanation → Plugin architecture](plugin-architecture.md); the step-by-step recipe is in [How-to → Write a plugin](../how-to/write-a-plugin.md).
 
 ## What these principles do not mean
 
-- RadSSH is not a real shell. There is no persistent state between commands, no persistence of the working directory, no tty by default. It is a command dispatcher with a shell-like interface.
+- RadSSH is not a real shell. State does not persist between commands (the `*cd` plugin provides its own session-level working directory), there is no tty by default, and there is no persistent environment. It is a command dispatcher with a shell-like interface.
 - RadSSH is not a cluster manager. It is a parallel command runner with a session state, nothing more.
 - RadSSH is not a CI tool. It is for interactive operations and scripts.
+
+How the pieces are laid out to deliver these principles is in [Explanation → Architecture](architecture.md).

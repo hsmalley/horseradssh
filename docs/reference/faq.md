@@ -1,6 +1,6 @@
 # FAQ
 
-> This is the fact-checked version of the FAQ. The original `FAQ.md` at the repo root contains stale Python 2.6-era answers and is scheduled for removal.
+> This page overlaps `FAQ.md` at the repo root. Both are maintained pending consolidation into a single page.
 
 ## Project
 
@@ -22,7 +22,7 @@ Yes. Since 1.1.2, Windows is supported via `colorama`.
 
 ### Can I use wildcard host names?
 
-No direct expansion. You can leverage bash: `webfarm_{001..025}` or `cat hosts.txt`. Custom plugins can also translate names into hosts.
+No direct expansion. Use bash expansion: `webfarm_{001..025}`, or pass a file with `cat hosts.txt`. Custom plugins can also translate names into hosts.
 
 ### Does RadSSH work with Cisco or force10 switches?
 
@@ -44,11 +44,11 @@ All settings can be set in `~/.radssh_config` or on the command line (`--keyword
 
 ### I keep getting "Unable to verify host key"
 
-RadSSH refuses to communicate with hosts not in `~/.ssh/known_hosts` by default. Run `ssh <host>` once to refresh it. For other choices, see [Explanation → Host key verification](../explanation/host-key-verification.md).
+By default RadSSH prompts before trusting a host whose key is not in `~/.ssh/known_hosts` (it refuses only when `StrictHostKeyChecking yes` is set). Run `ssh <host>` once to record the key. For other choices, see [Explanation → Host key verification](../explanation/host-key-verification.md).
 
 ### Plugins failed to load
 
-Plugins are optional. A load failure is a warning, not an error. Use `python -m radssh.plugins list` to see which failed and why. Install the missing dependency, or add the plugin name to `disable_plugins`.
+Plugins are optional. A load failure is a warning, not an error. Use `python -m radssh.plugins list` to see which failed and why; this command itself fails on stock Python 3.12 or later (the loader imports `imp`, which the standard library removed — see [CLI modules](cli-modules.md)). Install the missing dependency, or add the plugin name to `disable_plugins`.
 
 ## Authentication
 
@@ -62,4 +62,4 @@ No. Passwords must live in the AuthFile (`~/.radssh_auth`). Prefer PKCS-OAEP-enc
 
 ### Can I set a saved password in the AuthFile?
 
-Yes. Use plaintext (insecure) or `PKCSOAEP` entries (recommended). Run `python -m radssh.pkcs <password>` to encrypt.
+Yes. Use plaintext (insecure) or `PKCSOAEP` entries (recommended). Run `python -m radssh.pkcs "<password>"` to encrypt (quote the placeholder).

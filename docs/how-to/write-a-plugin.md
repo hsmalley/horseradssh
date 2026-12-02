@@ -8,13 +8,13 @@ Run the shell on Python 3.10 or 3.11. The plugin loader imports `imp`, which the
 
 ## How plugins load
 
-RadSSH imports every `.py` file in the system plugin directory and in any directory listed in the `plugins` setting. Each module is imported once; if it raises an exception, the load is logged as a warning and the plugin is skipped. This means a broken plugin never blocks the rest of the shell.
+RadSSH imports every `.py` file in the system plugin directory and in any directory listed in the `plugins` setting. Each module is imported once; if it raises an exception, the load failure is logged as an error and the plugin is skipped. This means a broken plugin never blocks the rest of the shell.
 
-The system plugin directory is the `plugins` directory beside the file you run (`os.path.dirname(os.path.realpath(sys.argv[0]))/plugins`, at `radssh/shell.py:347-350`). When you launch the shell as `python -m radssh.shell` from an installed package, that resolves to `site-packages/radssh/plugins`. Directories that do not exist are skipped silently.
+The system plugin directory is the `plugins` directory beside the file you run (`os.path.dirname(os.path.realpath(sys.argv[0]))/plugins`, at `radssh/shell.py:348-349`). When you launch the shell as `python -m radssh.shell` from an installed package, that resolves to `site-packages/radssh/plugins`. Directories that do not exist are skipped silently.
 
 Add user directories via config. Separate multiple directories with a semicolon:
 
-```
+```text
 plugins=~/radssh_plugins;~/shared_plugins
 ```
 
@@ -114,7 +114,7 @@ python -m radssh.plugins list
 This lists loaded plugins and reports any that failed to import. The command imports the plugin loader, so it fails on Python 3.12 and later. Where that is your interpreter, confirm the plugin file imports on its own:
 
 ```bash
-python -c "import importlib.util,sys; s=importlib.util.spec_from_file_location('greet','$HOME/radssh_plugins/greet.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.star_commands)"
+python -c "import importlib.util,sys; s=importlib.util.spec_from_file_location('greet',\"$HOME/radssh_plugins/greet.py\"); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.star_commands)"
 ```
 
 ## Disable a plugin

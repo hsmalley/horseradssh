@@ -17,7 +17,7 @@ Documentation changes
  - Replaced `docs/audit.md` with a second-pass audit. Each defect carries a file and line reference, a severity, a **Verified** / **Inference** / **Opinion** label, and a reproduction command. The plan is phased and uses `uv` for environments, locks, and tool runs.
  - `docs/how-to/install.md`: added a supported-version matrix, `uv` install instructions, an interpreter pin (`.python-version`), and an install check (`python -c "import radssh.plugins"`) that replaces the diagnostic module as the primary verification.
  - `docs/how-to/write-a-plugin.md`: documented the two import paths (`radssh.plugins` in an installed distribution, `radssh.core_plugins` in a checkout), the semicolon separator for the `plugins` setting, the system plugin directory derivation, and the docstring requirement for `*help`.
- - `docs/explanation/host-key-verification.md`: added a "Known limitations" section naming the supported key types and the per-mode failure behaviour.
+ - `docs/explanation/host-key-verification.md`: added a "Known limitations" section naming the supported key types and the per-mode failure behavior.
  - `docs/reference/api.md`: corrected the `KnownHosts` signature (`filename=None`) and the `mux` argument description.
  - `docs/reference/star-commands.md`: corrected `*error` to the registered name `*err`, and added `*propagate`, `*genders`, `*chef`, and the `*?` alias.
  - `docs/reference/config-settings.md`: documented the `;` separator for `plugins` and the `auto_tty` implementation gap.
@@ -28,7 +28,7 @@ Documentation changes
 Features
 ==========
 
- - Staring with 1.3.0 release, RadSSH has dropped support for all versions of Python2.  Users who still require Python2 runtime should install version 1.1.2. Version 1.3.0 requires Python 3.5 or greater, and Paramiko 2.7.0 or greater, as its new minimum system requirements.
+ - Starting with the 1.3.0 release, RadSSH has dropped support for all versions of Python 2. Users who still require a Python 2 runtime should install version 1.1.2. Version 1.3.0 declared Python 3.5 and Paramiko 2.7.0 as its new minimum system requirements; the window the code actually runs on today is Python 3.10/3.11 with Paramiko 2.7 through 3.x (see Known limitations above).
 
  - Added support for ed25519 keys for user authentication (1.3.0)
 
@@ -40,20 +40,20 @@ Features
 
  - New module for host key handling and validation, closer to the functionality of OpenSSH. Significantly improved performance when operating with very large known_hosts files.
 
- - Now relies on standard OpenSSH config file settings for options related to connection, host key validation, and user authentiction. Many, but not all options are supported.
+ - Now relies on standard OpenSSH config file settings for options related to connection, host key validation, and user authentication. Many, but not all options are supported.
 
-    #### Connection Options Supported
+    ### Connection Options Supported
     Hostname, Port, LogLevel, ConnectTimeout, Ciphers, KexAlgorithms, Macs, ProxyCommand, LocalCommand, PermitLocalCommand
 
-    #### Hostkey Validation Options Supported
+    ### Hostkey Validation Options Supported
     GlobalKnownHostsFile, UserKnownHostsFile, StrictHostKeyChecking, HostKeyAlias, HostKeyAlgorithms, HashKnownHosts, CheckHostIP
 
-    #### User Authentication Options Supported
+    ### User Authentication Options Supported
     User, PreferredAuthentications, KbdInteractiveAuthentiction, PasswordAuthentication, PubkeyAuthentication, NumberOfPasswordPrompts, IdentityFile, IdentitiesOnly, BatchMode
 
  - Added support for ECDSA key files for user authentication.
 
- - Now supports for Paramiko version 2.0, and cryptography.io. Installations using Paramiko 1.X can continue to be used along with the unmaintained PyCrypto module.
+ - Now supports Paramiko version 2.0, and cryptography.io. Installations using Paramiko 1.X can continue to be used along with the unmaintained PyCrypto module.
 
   - Improved support for specifying explicit port and username with URI style formatting (user@host:port).
 
@@ -85,8 +85,8 @@ Enhancements
     -------------------------|------------------------
     hostkey.verify|StrictHostKeyChecking
     hostkey.known_hosts|UserKnownHostsFile
-    ssh_identity|IdentityFile
-    ssh_agent|IdentitiesOnly
+    ssh-identity|IdentityFile
+    ssh-agent|IdentitiesOnly
 
  - Added new config option **ssh_config** to allow overriding the default location of the user SSH Config file (~/.ssh/config).
  - `~/.ssh` directory will be created at startup, if it does not exist. [ Fixed in 1.1.2 ]
@@ -96,7 +96,7 @@ Enhancements
 Plugin Enhancements
 =================
  - Plugin loading will now update plugin settings from the user configuration file prior to calling the plugin's `init()` function. (1.3.0)
- - **\*cd** allows conifgutation settings for initial `curr_dir` (default: ~) and new option `paths` allowing dynamic appending to the remote side `$PATH` environment variable prior to command execution. [Mark Kelly] (1.3.0)
+ - **\*cd** allows configuration settings for initial `curr_dir` (default: ~) and new option `paths` allowing dynamic appending to the remote side `$PATH` environment variable prior to command execution. [Mark Kelly] (1.3.0)
  - **\*tty** allows configuration setting for the time delay value, via `plugin.star_tty.prompt_delay`. Default value updated to 5 seconds [Inspired by Mark Kelly] (1.3.0)
  - **\*tty** allows configuration setting for `plugin.star_tty.rc_file`, specifying a filename with commands to invoke at the start of a `*tty` session, similar to having commands in a .bashrc file. [ Mark Kelly] (1.3.0)
  - Console formatter will safely revert back to one of the built-in formatters, if the specified plugin fails to load. (1.3.0)
@@ -104,10 +104,10 @@ Plugin Enhancements
  - **\*enable** now includes explicit count of hosts when all hosts enabled.
  - **\*drop** with no arguments will now drop hosts that are not connected/authenticated.
  - **\*add** now handles URI style (user@host:port) format; lists summary of connections added to cluster.
- - Now supports shell alias definitions with escaped single quotes are supported.
+ - Shell alias definitions now support escaped single quotes.
  - **\*result** can include > and >> to save/append to local file [ Added in 1.1.1 ]
  - **\*history** added to alias plugin, with support for `!nnn` replay of command by history number [ Added in 1.1.1 ]
- - **\*tty** should no longer be prone to "Resource temporarily unavailable" exceptions. [ Fixed in 1.1.1 ]
+ - **\*tty** no longer raises "Resource temporarily unavailable" exceptions. [ Fixed in 1.1.1 ]
  - **\*sftp** now silently ignores `chown` errors
 
 API Changes
@@ -122,6 +122,6 @@ Known Issues
 
 Additional Notes
 ==============
- - **PyCrypto** identified as an unmaintained module. **Paramiko** 2.0 has transitioned to using **cryptography**. RadSSH usage will prefer to use **cryptography**, but will continue to work with **PyCrypto** and **Paramiko** 1.X. Installations are strongly recommended to upgrade to using **cryptography** (and **Paramiko** 2.0) from **PyCrypto**. When RadSSH is unable to load the preferred **cryptography** module and reverts to using **PyCrypto**, a warning will be issued encouraging users to install **cryptography**.
+ - **PyCrypto** identified as an unmaintained module. **Paramiko** 2.0 has transitioned to using **cryptography**. RadSSH usage will prefer to use **cryptography**, but will continue to work with **PyCrypto** and **Paramiko** 1.X. Installations should upgrade to **cryptography** (and **Paramiko** 2.0) from **PyCrypto**. When RadSSH is unable to load the preferred **cryptography** module and reverts to using **PyCrypto**, a warning will be issued encouraging users to install **cryptography**.
  - **Paramiko** library does not include support for OpenSSH configuration *Match* blocks, so currently these are not supported for RadSSH configuration options as well.
  - Python 2.6 and Python 3.2 will continue to be supported by RadSSH 1.1.0, even though these Python versions are no longer being actively maintained. Future releases of RadSSH may not continue focus or effort on compatibility with these python versions.

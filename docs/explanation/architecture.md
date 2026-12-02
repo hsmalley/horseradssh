@@ -4,7 +4,7 @@ RadSSH is a layered Python package built on Paramiko. The layers move from SSH t
 
 ## Layer diagram
 
-```
+```text
 ┌────────────────────────────────────────────────┐
 │ radssh.shell.py                                   │  interactive prompt, history, command listeners
 ├────────────────────────────────────────────────┤
@@ -43,11 +43,11 @@ Line-buffering per host. Pushed output is parsed into lines, buffered, and hande
 
 ### Console
 
-Queue-driven formatter. Each host gets a color tag. Output can be `stream`, `ordered`, or `off`.
+Queue-driven formatter. Each host gets a color tag. Output can be `stream`, `ordered`, or `off`. For the classes behind each layer, see [Reference → API](../reference/api.md).
 
 ### AuthManager
 
-Authentication is a separate concern from the connection. AuthManager enumerates candidate credentials (keys, agent, passwords, AuthFile) and tries them in order. Failures are per-host, not fatal.
+Authentication is a separate concern from the connection. `AuthManager` enumerates candidate credentials (keys, agent, passwords, AuthFile) and tries them in order. A failure on one host does not affect the others.
 
 ### KnownHosts
 
@@ -63,4 +63,4 @@ Host key verification is OpenSSH-compatible: `~/.ssh/known_hosts` is consulted w
 
 ## Plugin model
 
-Plugins load at shell startup. Each is a Python module with optional `init`, `lookup`, `command_listener`, or `star_commands`. See [Explanation → Plugin architecture](plugin-architecture.md).
+Plugins load at shell startup. Each is a Python module with optional `init`, `lookup`, `command_listener`, or `star_commands`. See [Explanation → Plugin architecture](plugin-architecture.md). The design rationale for each layer is in [Design principles](design-principles.md).

@@ -4,7 +4,7 @@ Use this guide to set RadSSH behavior without editing code.
 
 ## Where settings live
 
-RadSSH reads settings from three sources, in increasing order of precedence:
+RadSSH reads settings from four sources, in increasing order of precedence (see [Explanation → Configuration precedence](../explanation/configuration-precedence.md) for how the layers combine):
 
 1. Embedded defaults (inside the package; printable via `python -m radssh.config`)
 2. System file `/etc/radssh_config` (if it exists)

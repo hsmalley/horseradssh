@@ -19,7 +19,7 @@ The code was last verified on Python 3.11. The table records what happens on new
 | 3.12 and later | Every plugin fails to load (`ModuleNotFoundError: No module named 'imp'` at `radssh/plugins/__init__.py:89`). The shell prints `Plugins directory not found - *commands disabled` in place of each `*` command. |
 | Paramiko 4, 5 | `python -m radssh` raises `AttributeError: module 'paramiko' has no attribute '__version_info__'`. |
 
-The package metadata states `python_requires=">=3.5"` and `paramiko>=2.7.0` with no upper bound, so `pip` and `uv` install a combination that fails. Pin the interpreter and Paramiko as shown below until the limits are declared in `pyproject.toml`.
+The package metadata declares no `python_requires` at all and no upper bound on Paramiko (`paramiko>=2.7.0`), so `pip` and `uv` install a combination that fails. Pin the interpreter and Paramiko as shown below until the limits are declared in `pyproject.toml`.
 
 ## Install with uv
 
@@ -76,10 +76,10 @@ uvx ruff check radssh tests
 uvx --with=mypy mypy radssh/ssh.py
 ```
 
-Two behaviours to know when you install from a checkout:
+Two behaviors to know when you install from a checkout:
 
 - `setup.py` merges `radssh/core_plugins/` and `radssh/extra_plugins/` into `radssh/plugins/` at build time, and runs `os.mkdir('radssh/plugins')` when the file is imported. An install from a checkout therefore writes into the working tree. Both paths are gitignored, so `git status` stays clean.
-- `python setup.py --version` runs `setup()` in a context without `__main__`, so it prints a traceback. Use `python -c "import radssh; print(radssh.__version__)"` to read the version.
+- To read the installed version, run `python setup.py --version` (prints `1.3.0`) or `python -c "import radssh; print(radssh.version)"`. The attribute `radssh.__version__` does not exist.
 
 ## Install with pip
 
@@ -113,7 +113,7 @@ Then run the diagnostic module:
 python -m radssh
 ```
 
-You should see:
+You will see:
 
 - The RadSSH version and the `radssh` module path
 - The Paramiko, cryptography, and netaddr versions and paths
@@ -129,9 +129,9 @@ If you see an error, it means dependencies are missing or mismatched. Resolve th
 - **`Plugins directory not found - *commands disabled`.** The plugin loader failed to import. This is a Python version problem (3.12 or later), not a missing directory. Confirm with `python -c "import radssh.plugins"`.
 - **`AttributeError: module 'paramiko' has no attribute '__version_info__'`.** Paramiko 4 or 5 is installed. Install `paramiko<4`, or use the import check in [Verify the install](#verify-the-install).
 - **`ModuleNotFoundError: No module named 'paramiko.DSSKey'` or a DSA key warning.** Paramiko 4 and 5 removed the DSA key type. Generate a new key with `ssh-keygen -t ed25519`.
+- **`ModuleNotFoundError: No module named 'netaddr'`.** Dependencies did not resolve. Install them explicitly: `pip install paramiko netaddr` (or `uv pip install paramiko netaddr`).
 - **Paramiko install fails.** Try `pip install paramiko` first; pre-install Paramiko with your distribution's package manager (`apt`/`dnf`/`yum`) if the wheel build fails.
 - **Cryptography fails to build.** Install `python3-dev`, `libssl-dev`, `libffi-dev` (or the platform equivalents), then retry `pip install cryptography`.
-- **You get "radssh is a package and cannot be directly executed".** This means you ran `python -m radssh` with the wrong submodule spelling. Use `python -m radssh` (the runtime diagnostic), not `python -m radssh.shell`.
 
 ## Uninstall
 

@@ -9,7 +9,7 @@ RadSSH merges settings from four sources, in increasing order of precedence (lat
 
 ## Resolution order
 
-```
+```text
 default_config → /etc/radssh_config → ~/.radssh_config → --keyword=value
 ```
 
@@ -26,6 +26,4 @@ default_config → /etc/radssh_config → ~/.radssh_config → --keyword=value
 - **Obsoleted settings**: `verbose`, `paramiko_log_level`, `hostkey.verify`, `hostkey.known_hosts`, `ssh-identity`, `ssh-agent` are ignored with a warning. Use the new names (see [Reference → Configuration settings](../reference/config-settings.md)).
 - **Command line only applies to user settings**: if `user.settings` is blank, `--keyword=value` options are ignored.
 
-## File format
-
-Settings files use `keyword=value` lines, with `#` as a comment prefix. Blank lines are ignored. The `user.settings` file format is identical to the system file format.
+The `keyword=value` line format of these files is specified in [Reference → Configuration settings](../reference/config-settings.md#file-format).

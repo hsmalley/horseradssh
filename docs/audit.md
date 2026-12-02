@@ -1,14 +1,14 @@
-# RadSSH repository audit (second pass)
+# RadSSH repository audit (third pass)
 
 | Field | Value |
 |-------|-------|
 | Date | 2026-12-02 |
-| Scope | Full repository at HEAD `33bbd70` on branch `horseradssh` |
-| Supersedes | The first-pass audit (commit `bce39f9`), whose scope was packaging, tests, CI, docs, and code hygiene |
-| Method | Static reading of every module in `radssh/`, plus dynamic verification in throwaway virtual environments created with `uv` on CPython 3.11.18, 3.12.16, and 3.15.2 |
-| Environment used for verification | Paramiko 5.1.0, cryptography (current), netaddr 1.3.0, colorama, uv 0.13.10 |
+| Scope | Full repository at HEAD `ad52bf4` on branch `horseradssh` |
+| Supersedes | The second-pass audit (scope HEAD `33bbd70`, fixes landed in `ad52bf4`) and the first-pass audit (commit `bce39f9`) |
+| Method | Static reading of every module in `radssh/`, three parallel delegate reviews (code, documentation accuracy, style/Diátaxis), and dynamic verification of every critical claim in the local environment |
+| Environment used for verification | CPython 3.15.2, Paramiko 5.1.0, netaddr absent locally (import order noted per probe) |
 
-Every claim in this document is marked **Verified** (reproduced in a running interpreter), **Inference** (reasoned from code you can read at the cited line), or **Opinion** (a recommendation). Line references are to this checkout.
+Every claim in this document is marked **Verified** (reproduced in a running interpreter), **Inference** (reasoned from code you can read at the cited line), or **Opinion** (a recommendation). Line references are to this checkout. Findings 1-16 are the second pass, re-verified still present at `ad52bf4`; the third-pass findings follow them, and [Third-pass corrections](#third-pass-corrections-to-this-document) amends this document's own earlier claims.
 
 ## Executive summary
 
@@ -21,7 +21,16 @@ The `setup.py` metadata declares no upper bound on Python and no upper bound on 
 
 The documentation set produced by the first pass is well structured, links cleanly, and matches the code closely. It is also, in several places, factually wrong in the same direction as the metadata: it describes a package that works on a modern Python and verifies itself. Those statements are listed in [Documentation accuracy](#findings-11-16-minor-and-latent) and are corrected in this pass.
 
-**Opinion:** the modernization goal should start with the runtime breakage, not with packaging polish. Packaging changes are mechanical and low-risk; the `imp` replacement, the Paramiko compatibility surface, and the host-key gap change behaviour and need tests first.
+**Opinion:** the modernization goal should start with the runtime breakage, not with packaging polish. Packaging changes are mechanical and low-risk; the `imp` replacement, the Paramiko compatibility surface, and the host-key gap change behavior and need tests first.
+
+### Third-pass summary
+
+The third pass verified every second-pass finding against HEAD `ad52bf4` (all 16 still present), re-probed the runtime behavior, and added three critical and one major defect the earlier passes missed, plus a packaging finding, plus 38 documentation defects that were corrected as part of this pass. **Verified:**
+
+- `import radssh.authmgr` fails on a stock modern key: `PKCS_OAEP()` runs at class definition (`radssh/authmgr.py:50`) and `radssh/pkcs.py:129` rejects every format except legacy PEM, so a default `ssh-keygen` key aborts the import (finding 17).
+- History expansion can kill an interactive session: `echo !$` on the first command and `!999` past history raise `IndexError` outside the session loop's protection (finding 18).
+- `Cluster()` without an explicit `auth` argument raises `TypeError` at construction (finding 19), and an exhausted dispatcher raises `RuntimeError: generator raised StopIteration` (finding 20).
+- The second-pass audit itself contained four false claims, corrected in [Third-pass corrections](#third-pass-corrections-to-this-document) below.
 
 ## Findings
 
@@ -89,7 +98,42 @@ The documentation set produced by the first pass is well structured, links clean
 
 15. **No runnable tests and no CI.** `tests/dispatcher.py` and `tests/pkcs.py` are scripts (shebang plus `if __name__ == '__main__'`), not pytest functions, and `tests/__init__.py` is empty. `pytest` collects nothing. No `.github/workflows`, no `pyproject.toml`, no `tox.ini`. **Inference:** nothing in the repository can detect findings 1-6, which is why they survived a release cycle.
 
-16. **Repository hygiene.** `README` (8 lines) duplicates `README.md`. `docs/source/index2.rst` is an undocumented legacy file. `RELEASE_NOTES.md` has no entry for the 1.3.0 work in this checkout (ed25519 client keys, `*drop` change, `*add` URI change, `*result` append). `setup.py:66-73` `long_description` duplicates README text. Git tags stop at `v1.1.2`. The `install` script runs `sudo python setup.py install`, and `setup.py` chdir's at module scope, so an in-place build mutates the source tree.
+16. **Repository hygiene.** `README` (8 lines) duplicates `README.md`. `docs/source/index2.rst` is an undocumented legacy file. `RELEASE_NOTES.md` gained an `Unreleased` documentation section in `ad52bf4`, so the 1.3.0 work is recorded there; `CHANGELOG.md` is still absent. `setup.py:78` `long_description` duplicates RST-era README text. Git tags stop at `v1.1.2`, and PyPI's latest `radssh` release is 1.1.2 while this checkout reports 1.3.0 (finding 21). The `install` script runs `sudo python setup.py install`, and `setup.py` chdir's at module scope, so an in-place build mutates the source tree.
+
+### Findings 17-21 (third pass)
+
+17. **`import radssh.authmgr` fails on a stock modern private key. (Critical)** `radssh/authmgr.py:50` constructs `PKCS_OAEP()` at class definition time, and the constructor (`radssh/pkcs.py:115`) defaults to `~/.ssh/id_rsa`. `radssh/pkcs.py:124-129` accepts only `-----BEGIN RSA PRIVATE KEY-----` (legacy PEM) or a base64 `ssh-rsa ` blob header, then raises `PKCSError('Key format not recognized', keyfile)` for anything else. **Verified:** with `HOME` pointed at a directory containing a key written by current `ssh-keygen` (which emits `-----BEGIN OPENSSH PRIVATE KEY-----`), importing `radssh.pkcs` raises `PKCSError ('Key format not recognized', '~/.ssh/id_rsa')`. `ssh-keygen` has produced this format by default since OpenSSH 7.8 (2018). The second pass's probe used a legacy PEM key and missed this path. Consequence: every entry point that imports `radssh.authmgr` (the shell, `python -m radssh.authmgr`) fails before argument parsing on any machine with a default-format key. **Inference:** the PKCS layer predates the OpenSSH format change.
+
+18. **History expansion can kill an interactive session. (Critical)** Two paths raise `IndexError`:
+   - `radssh/core_plugins/alias.py:71`: `last_command.split()[-1]` on `!$` when no command has run yet. **Verified:** `command_listener('echo !$')` on a fresh history raises `IndexError: list index out of range`.
+   - `radssh/core_plugins/alias.py:77`: `hist[n - 1]` for `!999`; the `except` catches only `ValueError` (`radssh/core_plugins/alias.py:78-79`), not `IndexError`. **Verified:** `command_listener('!999')` raises `IndexError`.
+   Listeners are consumed at `radssh/shell.py:92-95` inside a `try` that handles only `KeyboardInterrupt` (`radssh/shell.py:87-88`) and `EOFError` (`radssh/shell.py:154-157`), so either `IndexError` propagates out of the session loop and the session ends without `close_connections()` cleanup. **Verified by code path**; not exercised end-to-end.
+
+19. **`Cluster()` cannot be constructed with defaults. (Major)** `radssh/ssh.py:433` calls `self.auth = AuthManager()` in the `else` branch, but `radssh/authmgr.py:203` requires a positional `default_user`. **Verified:** `AuthManager()` raises `TypeError: AuthManager.__init__() missing 1 required positional argument: 'default_user'`. The zero-argument construction in `docs/reference/api.md` only works when callers pass `auth` explicitly. **Inference:** written before `default_user` became required.
+
+20. **Dispatcher raises `RuntimeError` instead of stopping cleanly. (Major)** `radssh/dispatcher.py:128-129` does `raise StopIteration` inside a generator; under PEP 479 (Python 3.7+) the interpreter converts that to `RuntimeError: generator raised StopIteration`. **Verified:** `Dispatcher(outQ=None, threadpool_size=1)` followed by `list(d.async_results(0.1))` raises the `RuntimeError`. Reached whenever the result queue is exhausted (default-constructed dispatcher, or after `terminate()`), not a normal interactive path. **Inference:** code predates PEP 479.
+
+21. **PyPI serves a two-minor-old release. (Major)** `radssh.__init__` reports `version_info = (1, 3, 0)`; git tags stop at `v1.1.2`. **Verified:** the PyPI JSON API lists latest `radssh` as 1.1.2, with unbounded `Requires-Dist: paramiko` and `netaddr`. **Verified:** `https://radssh.readthedocs.org` returns HTTP 200. Consequence: `pip install radssh` (recommended at `README.md:59` before this pass) installs 1.1.2, which predates every 1.3.0 feature the current docs describe. `README.md` now states this and points to a checkout install; `docs/how-to/install.md` is the linked guide.
+
+## Third-pass corrections to this document
+
+The second pass contained four claims that the third pass disproved. This section records the corrections; where the original text above conflicts with this section, this section governs.
+
+| Second-pass claim | Correction |
+|-------------------|------------|
+| Finding 2: `setup.py` sets `python_requires=">=3.5"` | `setup.py` contains no `python_requires` at all. The installer states no Python constraint. The reality is weaker, not stronger, than pass 2 recorded. |
+| Finding 14: "`MANIFEST.in` excludes `core_plugins` and `extra_plugins` from the sdist" | No `MANIFEST.in` exists and none has ever existed in git history. The egg-info `SOURCES.txt` ships only `radssh/plugins/*.py`, which reproduces the substance of the finding by a different mechanism (setuptools' default file discovery), but the cited file does not exist. |
+| Phase 2.5: "Set restrictive permissions (0600) when writing the auth file (`radssh/authmgr.py` `save_key_data`)" | No `save_key_data` function exists; RadSSH never writes the auth file (only `open(auth_file, 'r')` at `radssh/authmgr.py:230`). The real write path lacking permission control is `KnownHosts.save()` at `radssh/known_hosts.py:267`. Corrected in Phase 2.5 above. |
+| Finding 13 rows: the 11 documentation defects | All 11 are fixed at `ad52bf4`; the row descriptions refer to pre-fix line numbers. A fresh list of 38 documentation defects was found in pass 3 and corrected during this pass (see below). |
+
+## Documentation work completed in this pass
+
+**Verified by file diff.** This pass corrected the documentation defects found by the accuracy and style reviews across the four Diátaxis quadrants and the root-level pages:
+
+- **Accuracy:** the Python version claims (`getting-started.md`, `install.md`, `migration-and-roadmap.md`), the duplicate `pip install .` block, the Paramiko 4+ caveat, the default `ask` behavior, the `auto_tty` caveat, the false `python_requires` claim, the `radssh.version` command, the self-contradictory failure-mode bullet, the `three sources` count, the plaintext-password disclosure (`secure-credentials.md`, `cli-modules.md`), the `*enable`/`*lines`/`*words`/`*tty` descriptions, the `shell.console` values, the `prompt_delay` default, the authfile format spec, the host-key log level and Modes table, the listener-exception claim, the formatter description, the `lookup` tuple shape, the FAQ obsolete-key advice, the missing `id_ed25519` default, the PyPI version bullet in `README.md`, and the release-notes key names.
+- **Coverage:** `docs/reference/api.md` gained entries for `CommandResult`, `JobSummary`, `UnfinishedJobs`, the `Cluster` methods, `KnownHosts.matching_keys`/`save`, `PKCS_OAEP.encrypt_binary`/`decrypt_binary`, and the console methods.
+- **Style:** labeled code fences, active voice, second-person instructions, sentence-case headings, filler-word removal, `Enter` not `Type`, `Ctrl-D`, `behavior` spelling, and the `#.`-to-`1.` numbered-list conversion in `FAQ.md`.
+- **Structure:** the duplicate Sphinx sections in `docs/README.md` merged into one; the roadmap plan section in `migration-and-roadmap.md` replaced with a link to this document; the "File format" section moved from `docs/explanation/configuration-precedence.md` to `docs/reference/config-settings.md`; lateral links added to pages that had none; the `*output` table row's unescaped pipes fixed.
 
 ## Verified evidence
 
@@ -102,7 +146,7 @@ uv venv /tmp/py311 && uv pip install --python /tmp/py311/bin/python .
 uv venv /tmp/py312 && uv pip install --python /tmp/py312/bin/python .
 /tmp/py312/bin/python -c "import radssh.plugins"       # 3.12.16: ModuleNotFoundError: No module named 'imp'
 
-# 2. Shell behaviour on a modern Python (finding 1)
+# 2. Shell behavior on a modern Python (finding 1)
 mkdir -p /tmp/radhome && cd /tmp/radhome
 echo "nonexistent-host.invalid
 *help
@@ -127,6 +171,25 @@ python -c "import paramiko; print(hasattr(paramiko,'DSSKey'), hasattr(paramiko,'
 # -> False False
 ```
 
+```bash
+# 7. Import abort on a stock modern key (finding 17)
+ssh-keygen -t rsa -b 2048 -f /tmp/h4/id_rsa -N '' -q
+HOME=/tmp/h4 python -c "import radssh.pkcs"
+# -> PKCSError: ('Key format not recognized', '~/.ssh/id_rsa')
+
+# 8. History expansion crashes (finding 18)
+python -c "from radssh.core_plugins import alias; alias.command_listener('echo !\$')"
+# -> IndexError: list index out of range   (empty history)
+python -c "from radssh.core_plugins import alias; alias.command_listener('!999')"
+# -> IndexError: list index out of range   (past end of history)
+
+# 9. Cluster/Dispatcher construction (findings 19, 20)
+python -c "from radssh.authmgr import AuthManager; AuthManager()"
+# -> TypeError: AuthManager.__init__() missing 1 required positional argument: 'default_user'
+python -c "from radssh.dispatcher import Dispatcher; d=Dispatcher(outQ=None,threadpool_size=1); list(d.async_results(0.1))"
+# -> RuntimeError: generator raised StopIteration
+```
+
 ## Remediation plan
 
 The plan is ordered so that each phase ends with something you can run. It uses `uv` for every Python and dependency action, per the tooling decision.
@@ -140,6 +203,9 @@ The plan is ordered so that each phase ends with something you can run. It uses 
 | 0.3 | Gate DSA behind `getattr(paramiko, 'DSSKey', None)` and drop `ssh-dss` from the default key-algorithm string. | `radssh/authmgr.py:156-177`, `radssh/known_hosts.py:386-395`, `radssh/ssh.py:258` |
 | 0.4 | Fix the help-attribute typo (`self.synopsis` → `self.help_text`). | `radssh/core_plugins/__init__.py:117` |
 | 0.5 | Add `auto_tty` to the embedded defaults, and read it with `defaults.get('auto_tty','off')`. | `radssh/config.py`, `radssh/shell.py:486` |
+| 0.6 | Make `PKCS_OAEP` lazy: move the `decoder_ring = PKCS_OAEP()` construction out of class-body scope, and parse OpenSSH-format keys (`BEGIN OPENSSH PRIVATE KEY`) in `radssh/pkcs.py` — or defer the format check to first use — so `import radssh.authmgr` cannot abort (finding 17). | `radssh/authmgr.py:50`, `radssh/pkcs.py:115-129` |
+| 0.7 | Guard history expansion: handle `IndexError` for `!$` with an empty history and for `!nnn` past the end of history (finding 18). | `radssh/core_plugins/alias.py:71,77-79` |
+| 0.8 | Give `AuthManager` a default `default_user` (or pass one at `radssh/ssh.py:433`); replace `raise StopIteration` with `return` (findings 19, 20). | `radssh/authmgr.py:203`, `radssh/ssh.py:433`, `radssh/dispatcher.py:128-129` |
 
 Exit test: `uv run --python 3.12 python -m radssh` and the shell run in evidence block 2 print a plugin list instead of an error.
 
@@ -164,7 +230,7 @@ Exit test: `uv sync && uv run radssh --help` works, and `uv run radssh *help` li
 | 2.2 | Reconcile default algorithm names with the Paramiko version in the environment; stop writing private attributes when a public API exists. | `radssh/ssh.py:190-220,256-260` |
 | 2.3 | Replace `eval()` with `ast.literal_eval`. | `radssh/core_plugins/vcr.py:120` |
 | 2.4 | Replace `os.system('PS1="..." bash')` with `subprocess.run` on an explicit argument list and a configurable shell. | `radssh/star_commands.py:194` |
-| 2.5 | Set restrictive permissions (0600) when writing the auth file. | `radssh/authmgr.py` (`save_key_data`) |
+| 2.5 | Add a world-readable permission check before opening the auth file (`radssh/authmgr.py:230`), and set 0600 in `KnownHosts.save()` (`radssh/known_hosts.py:267`), the only write path that lacks permission control. | `radssh/authmgr.py:230`, `radssh/known_hosts.py:267` |
 | 2.6 | Fix latent items: `daemon=True`, raw strings for regex bytes, raw strings for docstrings with backslashes. | `radssh/console.py:77`, `radssh/dispatcher.py:99`, `radssh/ssh.py:45`, `radssh/core_plugins/__init__.py:36,98` |
 
 Exit test: the evidence-block-4 probe returns a matching key, and `ruff check` reports no `B` (bugbear) findings in the touched files.
@@ -182,8 +248,8 @@ Exit test: the evidence-block-4 probe returns a matching key, and `ruff check` r
 
 | # | Change | Files |
 |---|--------|-------|
-| 4.1 | Correct the 11 documentation defects in finding 13. | as listed |
-| 4.2 | Add a "Known limitations" section to `docs/explanation/host-key-verification.md` stating the supported key types and the failure behaviour per `StrictHostKeyChecking` mode. | `docs/explanation/host-key-verification.md` |
+| 4.1 | Correct the 11 documentation defects in finding 13, and the 38 accuracy/style defects found in pass 3. | See [Documentation work completed in this pass](#documentation-work-completed-in-this-pass) |
+| 4.2 | Add a "Known limitations" section to `docs/explanation/host-key-verification.md` stating the supported key types and the failure behavior per `StrictHostKeyChecking` mode. | `docs/explanation/host-key-verification.md` |
 | 4.3 | Add uv-based install, develop, and run instructions. | `docs/how-to/install.md`, `README.md` |
 | 4.4 | Delete `README` (8-line duplicate); add a `CHANGELOG.md` entry for the unreleased 1.3.0/2.0 work; delete `docs/source/index2.rst`; replace `setup.py` `long_description` with a README read. | as listed |
 | 4.5 | Adopt the style rules listed in [Style conformance](#style-conformance) as the writing baseline for new docs. | `docs/README.md` |
@@ -219,6 +285,8 @@ Keep on the roadmap; not needed to unblock the above.
 | P3 `Cluster` context manager | Carried to Deferred. **Verified** `Cluster` has no `__enter__`/`__exit__`. |
 
 New in this pass, absent from the first: findings 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, and the 11 documentation corrections.
+
+New in the third pass: findings 17-21, the corrections to this document's own claims, and the documentation work recorded above.
 
 ## Style conformance
 
