@@ -1,11 +1,28 @@
 name: CI
 
 on:
+  # push only on the default branch: with push enabled for every branch, each
+  # pull request builds twice (once for the branch push, once for the PR)
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 jobs:
+  # Every hook in .pre-commit-config.yaml: markdownlint, prettier, bandit,
+  # shellcheck, editorconfig-checker - the docs and security checks that the
+  # ruff/mypy/pytest jobs below do not cover
+  style:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - run: uvx pre-commit run --all-files
+
   lint:
     runs-on: ubuntu-latest
     steps:

@@ -72,4 +72,6 @@ make lint     # run every check against the whole tree
 make format   # apply all formatters and auto-fixes to the whole tree
 ```
 
+CI runs the same checks on every pull request and on pushes to `main`: the full pre-commit suite (markdownlint, prettier, bandit, shellcheck, editorconfig-checker), then ruff, mypy, pytest across a Python 3.14/3.15 x Paramiko 4/5 matrix, plus a packaging job that asserts the wheel ships the plugin tree.
+
 Hook revisions are bumped by Renovate; pip dependencies by Dependabot. Run `make help` for all targets.
