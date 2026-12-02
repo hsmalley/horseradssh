@@ -25,8 +25,9 @@ repos:
       - id: debug-statements
       - id: detect-private-key
         # Excluded files quote PEM header *strings* (format detection in
-        # pkcs.py, tables in two documents) - none contain an actual key.
-        exclude: '(^radssh/pkcs\.py$|^docs/audit\.md$|^docs/planning/01-modernization\.md$)'
+        # pkcs.py, tables in two documents, a key-format fixture in the Phase 0
+        # tests) - none contain an actual key.
+        exclude: '(^radssh/pkcs\.py$|^docs/audit\.md$|^docs/planning/01-modernization\.md$|^tests/test_phase0\.py$)'
 
   # Prettier is pinned directly instead of using pre-commit/mirrors-prettier:
   # that mirror's newest stable tag is v3.1.0 (2023) and newer tags are 4.0
@@ -65,6 +66,8 @@ repos:
         # ruff SIM105/SIM102 own that pattern and bandit's variant is not a
         # security signal in this codebase.
         args: ["-q", "--skip", "B110"]
+        # Tests assert by design (B101); bandit audits the package, not the suite.
+        exclude: ^tests/
 
   - repo: https://github.com/editorconfig-checker/editorconfig-checker
     rev: v4.0.2

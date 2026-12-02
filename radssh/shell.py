@@ -515,7 +515,7 @@ def radssh_shell_main():
     if (
         ready == 1
         and disabled + failed_auth + failed_connect + dropped == 0
-        and defaults["auto_tty"] == "on"
+        and defaults.get("auto_tty") == "on"
         and "star_tty" in loaded_plugins
     ):
         print("Auto-invoking *tty for a cluster size of 1")

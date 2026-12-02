@@ -47,6 +47,9 @@ stalled_job_buffer=0
 # Report when command entered is modified (by a plugin) prior to executing
 show_altered_commands=off
 
+# Automatically invoke *tty when the cluster has exactly one ready host
+auto_tty=off
+
 max_threads=120
 # Automatically save log files into date/time-stamped local directory
 logdir=session_%Y%m%d_%H%M%S

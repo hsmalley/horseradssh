@@ -86,10 +86,10 @@ Cluster object and pass it back as a return value, which will cause RadSSH to
 shift context to the new cluster for the remainder of the session.
 """
 
+import importlib.util
 import os
+import sys
 import warnings
-
-import imp
 
 
 class StarCommand:
@@ -125,7 +125,7 @@ class StarCommand:
         elif handler.__doc__:
             self.help_text = handler.__doc__
         else:
-            self.synopsis = "Help not provided and no docstring available"
+            self.help_text = "Help not provided and no docstring available"
         self.auto_help = auto_help
         self.min_args = min_args
         self.max_args = max_args
@@ -163,8 +163,20 @@ def load_plugin(src):
     if not src.endswith(".py"):
         raise RuntimeError(f"RadSSH Plugins must be .py files [{src}]")
     module = src[:-3]
-    handle = imp.find_module(module, [plugin_dir])
-    plugin = imp.load_module(module, *handle)
+    # importlib replaces the removed imp module (gone in Python 3.12).
+    # spec_from_file_location matches imp.find_module's load-by-path behavior;
+    # registering in sys.modules before exec mirrors what imp.load_module did.
+    path = os.path.join(plugin_dir, src)
+    spec = importlib.util.spec_from_file_location(module, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Unable to create import spec for plugin [{path}]")
+    plugin = importlib.util.module_from_spec(spec)
+    sys.modules[module] = plugin
+    try:
+        spec.loader.exec_module(plugin)
+    except BaseException:
+        sys.modules.pop(module, None)
+        raise
     # Patch in StarCommand class wrapper for plain *command functions
     if hasattr(plugin, "star_commands"):
         for name, cmd in plugin.star_commands.items():

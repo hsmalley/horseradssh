@@ -42,7 +42,7 @@ Package RadSSH 1.3.0 from (.../radssh/__init__.py)
   ...
 ```
 
-If anything reports errors, resolve them before continuing — see the [installation how-to](../how-to/install.md). On Paramiko 4 or 5, `python -m radssh` itself raises `AttributeError` (`__version_info__` was removed); use `python -c "import radssh.plugins; print('plugins import OK')"` as the check there instead.
+If anything reports errors, resolve them before continuing — see the [installation how-to](../how-to/install.md).
 
 ## Step 2: Confirm host key trust
 
@@ -67,7 +67,7 @@ You will be prompted for a password if you do not have keys or a running `ssh-ag
 - **`O`** — connected, but authentication failed
 - **`X`** — network connection failed
 
-> **Tip:** If you have a single host (or your cluster is configured to start in `*tty` mode), `auto_tty=on` in the config will launch you straight into the `*tty` plugin instead of the prompt. Note that `auto_tty` is documented but missing from the shipped defaults, so add it to your settings file first — reading it without that entry raises `KeyError` (see [Reference → Configuration settings](../reference/config-settings.md)).
+> **Tip:** If you have a single host (or your cluster is configured to start in `*tty` mode), `auto_tty=on` in the config will launch you straight into the `*tty` plugin instead of the prompt. The shipped defaults define `auto_tty=off`, so set it in your settings file or pass `--auto_tty=on` on the command line (see [Reference → Configuration settings](../reference/config-settings.md)).
 
 ## Step 4: Inspect the cluster
 

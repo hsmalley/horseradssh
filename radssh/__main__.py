@@ -25,6 +25,7 @@ can manage.
 
 import os
 import platform
+import re
 import sys
 import threading
 import time
@@ -34,8 +35,16 @@ import paramiko
 
 import radssh
 
-# Paramiko 2.0 switched dependency from PyCrypto to cryptography.io
-if paramiko.__version_info__ >= (2, 0):
+# Paramiko 2.0 switched dependency from PyCrypto to cryptography.io.
+# Paramiko 4+ removed __version_info__, so derive the release tuple from
+# __version__ (present in every Paramiko release) instead.
+_paramiko_release_match = re.match(r"(\d+)\.(\d+)", paramiko.__version__)
+_paramiko_release = (
+    tuple(int(group) for group in _paramiko_release_match.groups())
+    if _paramiko_release_match
+    else (0, 0)
+)
+if _paramiko_release >= (2, 0):
     import cryptography as crypto_module
 else:
     import Crypto as crypto_module

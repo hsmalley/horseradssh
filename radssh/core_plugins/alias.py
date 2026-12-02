@@ -14,6 +14,7 @@ Basic support for local shell aliases to be usable on remote clusters.
 Really crude support for shorthand !$ and !! expansion
 """
 
+import contextlib
 import os
 import readline
 import subprocess  # nosec B404
@@ -66,14 +67,17 @@ def command_listener(cmd):
     if "!!" in words:
         new_cmd = new_cmd.replace("!!", last_command)
     if "!$" in words:
-        new_cmd = new_cmd.replace("!$", last_command.split()[-1])
+        # !$ with an empty last command has no last word; leave it literal
+        with contextlib.suppress(IndexError):
+            new_cmd = new_cmd.replace("!$", last_command.split()[-1])
     if len(words) == 1 and words[0][0] == "!":
         # History substitution !nnn
         try:
             n = int(words[0][1:])
             hist = gather_history()
             new_cmd = hist[n - 1]
-        except ValueError:
+        except (ValueError, IndexError):
+            # !nnn with a non-numeric or out-of-range entry: leave as typed
             pass
 
     # Save last_command prior to alias substitution so that alias

@@ -14,3 +14,6 @@ __pycache__/
 .venv/
 venv/
 env/
+
+# RadSSH shell session logs (default logdir=session_%Y%m%d_%H%M%S)
+session_*/

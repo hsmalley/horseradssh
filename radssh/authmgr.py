@@ -50,7 +50,8 @@ class RSAES_OAEP_Text:
     internally for subsequent calls.
     """
 
-    decoder_ring = PKCS_OAEP()
+    _decoder_ring = None
+    _decoder_ring_lock = threading.Lock()
 
     def __init__(self, ciphertext):
         # Do base64 decode at load time - no sense deferring that potential error
@@ -59,6 +60,21 @@ class RSAES_OAEP_Text:
         # Use a lock to avoid multiple threads decrypting
         self.lock = threading.Lock()
 
+    @property
+    def decoder_ring(self):
+        """Shared PKCS_OAEP instance, built on first use.
+
+        Constructing this at class-definition time made the authmgr module
+        abort at import when the default key was missing or in an
+        unrecognized format (audit finding 17). Deferring moves key problems
+        to the use site.
+        """
+        cls = type(self)
+        with cls._decoder_ring_lock:
+            if cls._decoder_ring is None:
+                cls._decoder_ring = PKCS_OAEP()
+            return cls._decoder_ring
+
     def __str__(self):
         if self.decoder_ring.unsupported:
             return None
@@ -66,6 +82,19 @@ class RSAES_OAEP_Text:
             if not self.plaintext:
                 self.plaintext = self.decoder_ring.decrypt_binary(self.ciphertext)
         return self.plaintext
+
+
+# Paramiko 4+ dropped DSA private-key support (no DSSKey attribute). Route the
+# DSA fallback through the flow's native failure type so its except-clauses keep
+# working instead of hitting AttributeError (audit finding 3, Phase 0.3).
+_DSSKey = getattr(paramiko, "DSSKey", None)
+
+
+def _dsa_key(*args, **kwargs):
+    """Load a DSA key when this Paramiko still ships DSSKey, else fail as SSHException."""
+    if _DSSKey is None:
+        raise paramiko.SSHException("DSA key support is not available in this Paramiko")
+    return _DSSKey(*args, **kwargs)
 
 
 def _importKey(filename, allow_prompt=True, logger=None):
@@ -162,7 +191,7 @@ def _importKey(filename, allow_prompt=True, logger=None):
 
     # Format error - could be DSA key instead...
     try:
-        key = paramiko.DSSKey(filename=filename)
+        key = _dsa_key(filename=filename)
         if logger:
             logger.debug("Loaded unprotected DSA key from %s", filename)
         return key
@@ -174,7 +203,7 @@ def _importKey(filename, allow_prompt=True, logger=None):
         while retries:
             try:
                 passphrase = user_password(f"Enter passphrase for DSA key [{filename}]: ")
-                key = paramiko.DSSKey(filename=filename, password=passphrase)
+                key = _dsa_key(filename=filename, password=passphrase)
                 if logger:
                     logger.debug("Loaded passphrase protected DSA key from %s", filename)
                 return key
@@ -208,7 +237,7 @@ class AuthManager:
     # exactly the same behavior. Issue a FutureWarning for now if these parameters are used.
     def __init__(
         self,
-        default_user,
+        default_user=None,
         auth_file="./.radssh_authfile",
         include_agent=UNUSED_PARAMETER,
         include_userkeys=UNUSED_PARAMETER,

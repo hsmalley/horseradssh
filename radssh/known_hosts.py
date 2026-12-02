@@ -263,7 +263,7 @@ class KnownHosts:
                                 self._wildcards.append((h, offset + lineno))
                             else:
                                 self._index[h].append(offset + lineno)
-                except UnreadableKey, TypeError:
+                except (UnreadableKey, TypeError):
                     logging.getLogger("radssh.keys").error(
                         f"Skipping unloadable key line ({filename}:{int(lineno + 1):d}): {line}"
                     )
@@ -407,6 +407,13 @@ class HostKeyEntry:
             if keytype == "ssh-rsa":
                 key = paramiko.RSAKey(data=base64.b64decode(key))
             elif keytype == "ssh-dss":
+                if not hasattr(paramiko, "DSSKey"):
+                    raise UnreadableKey(
+                        "ssh-dss host keys require Paramiko with DSSKey support",
+                        line,
+                        lineno,
+                        filename,
+                    )
                 key = paramiko.DSSKey(data=base64.b64decode(key))
             elif keytype == "ecdsa-sha2-nistp256":
                 key = paramiko.ECDSAKey(data=base64.b64decode(key), validate_point=False)

@@ -129,7 +129,9 @@ class Dispatcher:
     def async_results(self, timeout=3):
         """Poll for results - can be used as iterator"""
         if not self.outQ or self.terminated.is_set():
-            raise StopIteration
+            # PEP 479: raise StopIteration inside a generator becomes RuntimeError.
+            # A plain return ends iteration with no results, same visible behavior.
+            return
         while self.inQ.unfinished_tasks:
             # Results still coming in
             try:

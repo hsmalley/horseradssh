@@ -34,6 +34,13 @@ try:
         load_ssh_public_key,
     )
 
+    try:
+        # ssh-keygen has written OPENSSH-format private keys (instead of PEM)
+        # since OpenSSH 7.8; loading them needs cryptography >= 40.
+        from cryptography.hazmat.primitives.serialization import load_ssh_private_key
+    except ImportError:
+        load_ssh_private_key = None
+
     # Replace PyCrypto OAEP functionality with crytpography
     # cryptography.io way - RSA private key object provides decrypt,
     # public key object provides encrypt, but each needs a padding
@@ -50,8 +57,16 @@ try:
                 self.private_key = None
                 self.public_key = load_ssh_public_key(setup.keydata, self.backend)
             else:
+                if b"BEGIN OPENSSH PRIVATE KEY" in setup.keydata:
+                    if load_ssh_private_key is None:
+                        raise PKCSError(
+                            f"OPENSSH key format requires cryptography >= 40 [{setup.keyfile}]"
+                        )
+                    load_key = load_ssh_private_key
+                else:
+                    load_key = load_pem_private_key
                 try:
-                    self.private_key = load_pem_private_key(
+                    self.private_key = load_key(
                         setup.keydata, password=setup.default_passphrase, backend=self.backend
                     )
                 except TypeError:
@@ -59,7 +74,7 @@ try:
                         # No need to interactively prompt - we failed
                         raise
                     passphrase = user_password(f"Enter passphrase for [{setup.keyfile}]: ")
-                    self.private_key = load_pem_private_key(
+                    self.private_key = load_key(
                         setup.keydata, password=passphrase, backend=self.backend
                     )
                 self.public_key = self.private_key.public_key()
@@ -139,9 +154,13 @@ class PKCS_OAEP:
             # Peek to see if it looks like a pubkey or private key
             if self.keydata.startswith(b"ssh-rsa "):
                 self.cipher_object = PKCS1_OAEP(self)
-            elif b"BEGIN RSA PRIVATE KEY" in self.keydata:
+            elif (
+                b"BEGIN RSA PRIVATE KEY" in self.keydata
+                or b"BEGIN OPENSSH PRIVATE KEY" in self.keydata
+            ):
                 # Defer loading the key, in case a passphrase is required
-                # Handle that when/if the key is needed to instantiate the cipher
+                # Handle that when/if the key is needed to instantiate the cipher.
+                # OPENSSH is the ssh-keygen default format since OpenSSH 7.8.
                 self.cipher_object = None
             else:
                 raise PKCSError("Key format not recognized", keyfile)

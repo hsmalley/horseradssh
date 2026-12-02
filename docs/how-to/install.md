@@ -11,15 +11,15 @@ Use this guide to install RadSSH in a fresh environment, in a virtual environmen
 
 ## Supported Python versions
 
-The code was last verified on Python 3.11. The table records what happens on newer interpreters.
+Phase 0 of the modernization was verified on Python 3.14.10 with Paramiko 5.1.0. Interpreter status:
 
-| Interpreter    | Result                                                                                                                                                                                                          |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 3.10, 3.11     | Works. Plugins load.                                                                                                                                                                                            |
-| 3.12 and later | Every plugin fails to load (`ModuleNotFoundError: No module named 'imp'` at `radssh/plugins/__init__.py:89`). The shell prints `Plugins directory not found - *commands disabled` in place of each `*` command. |
-| Paramiko 4, 5  | `python -m radssh` raises `AttributeError: module 'paramiko' has no attribute '__version_info__'`.                                                                                                              |
+| Interpreter    | Result                                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 3.11           | Compiles: all tracked files pass `py_compile`. Runtime not re-verified since the audit.                                               |
+| 3.12 and later | Works: Phase 0 replaced `imp` with `importlib`, so plugins load (`tests/test_phase0.py` covers the loader).                           |
+| Paramiko 4, 5  | Works: the release is read from `paramiko.__version__`, and DSA (`DSSKey`) paths degrade cleanly instead of raising `AttributeError`. |
 
-The package metadata declares no `python_requires` at all and no upper bound on Paramiko (`paramiko>=2.7.0`), so `pip` and `uv` install a combination that fails. Pin the interpreter and Paramiko as shown below until the limits are declared in `pyproject.toml`.
+The package metadata still declares no `python_requires` and no upper bound on Paramiko (`paramiko>=2.7.0`); declaring those limits belongs to Phase 1 ([modernization plan](../planning/01-modernization.md)). Until then, pin the interpreter as shown below.
 
 ## Install with uv
 
@@ -49,7 +49,7 @@ uv tool install --python 3.11 .
 RadSSH has no console script entry points. `uv tool install` gives you no runnable command, so use `uv run` with the module form:
 
 ```bash
-uv run --python 3.11 python -m radssh.shell <hosts...>
+uv run python -m radssh.shell <hosts...>
 ```
 
 ## Install for development
@@ -105,7 +105,7 @@ Confirm that the plugin loader imports. This is the check that detects an unsupp
 python -c "import radssh.plugins; print('plugins import OK')"
 ```
 
-On a supported interpreter you see `plugins import OK`. On Python 3.12 or later you see `ModuleNotFoundError: No module named 'imp'`.
+You see `plugins import OK`. The Phase 0 fixes removed the `imp` dependency, so this works on Python 3.12 and later too.
 
 Then run the diagnostic module:
 
@@ -120,7 +120,7 @@ You will see:
 - The Python version and platform
 - A capacity report for concurrent open files and threads
 
-`python -m radssh` raises `AttributeError` on Paramiko 4 and 5. Use the import check above as the primary verification on those versions.
+The report prints on Paramiko 4 and 5 as well: the release is read from `paramiko.__version__` instead of the removed `__version_info__`.
 
 If you see an error, it means dependencies are missing or mismatched. Resolve the missing package with `uv pip install paramiko netaddr` (or `pip install`) before using the shell.
 

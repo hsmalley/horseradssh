@@ -11,7 +11,9 @@
 
 """RadSSH setuptools interface"""
 
+import ast
 import os
+import re
 import shutil
 import sys
 from os import listdir
@@ -19,7 +21,26 @@ from os.path import isfile, join
 
 from setuptools import setup
 
-import radssh
+
+def _package_metadata():
+    """Read version/author from radssh/__init__.py without importing the package.
+
+    Build isolation (PEP 517, used by uv and pip) exec's setup.py with the
+    source tree off sys.path and without runtime dependencies installed, so
+    "import radssh" fails inside a fresh build environment.
+    """
+    init_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "radssh", "__init__.py")
+    values = {}
+    with open(init_path, encoding="utf-8") as init_file:
+        for line in init_file:
+            match = re.match(r"^(version_info|__author__|__author_email__)\s*=\s*(.+?)\s*$", line)
+            if match:
+                values[match.group(1)] = ast.literal_eval(match.group(2))
+    values["version"] = ".".join(str(part) for part in values["version_info"])
+    return values
+
+
+pkg_meta = _package_metadata()
 
 # Gather up all supplemental plugins from various directories
 # and copy them into the core plugins directory prior to install
@@ -52,10 +73,10 @@ if sys.platform.startswith("win"):
 
 setup(
     name="radssh",
-    version=radssh.version,
+    version=pkg_meta["version"],
     description="RadSSH Module",
-    author=radssh.__author__,
-    author_email=radssh.__author_email__,
+    author=pkg_meta["__author__"],
+    author_email=pkg_meta["__author_email__"],
     license="BSD",
     keywords="ssh parallel paramiko",
     url="https://github.com/radssh/radssh",

@@ -284,7 +284,7 @@ def connection_worker(host, conn, auth, sshconfig=None):
             else:
                 # Order per HostKeyAlgorithms, or bump Paramiko precedence of ECDSA
                 t._preferred_keys = sshconfig.get(
-                    "hostkeyalgorithms", "ecdsa-sha2-nistp256,ssh-rsa,ssh-dss"
+                    "hostkeyalgorithms", "ecdsa-sha2-nistp256,ssh-rsa"
                 ).split(",")
             if not t.is_active():
                 t.start_client()
@@ -335,7 +335,7 @@ def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8"):
                     prompt_lines = [x.strip() for x in data.split("\n") if x.strip()]
                     persist_prompt = prompt_lines[-1]
                     stdout.push(f"\n=== Start of Exec: Prompt is [{persist_prompt}] ===\n\n")
-                except TimeoutError, IndexError:
+                except (TimeoutError, IndexError):
                     persist_prompt = None
                     stdout.push(f"\n=== Start of Exec: Failed to read prompt [{data}] ===\n\n")
                 s.send(f"{cmd}\n")

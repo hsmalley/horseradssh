@@ -4,10 +4,9 @@ This release contains documentation changes only. No code changed.
 
 ## Known limitations
 
-- RadSSH runs on Python 3.10 and 3.11. The plugin loader imports `imp`, which the standard library removed in Python 3.12. On 3.12 and later, no plugin loads and the shell prints `Plugins directory not found - *commands disabled` in place of every `*` command.
-- Paramiko 2.7 through 3.x is supported. Paramiko 4 and 5 removed `paramiko.DSSKey` (used for DSA keys) and `paramiko.__version_info__` (used by `python -m radssh`).
-- Host-key verification reads `ssh-rsa`, `ssh-dss`, and `ecdsa-sha2-nistp256` from `known_hosts`. `ssh-ed25519` and other modern key types are unreadable, so a host pinned with such a key fails in `StrictHostKeyChecking=yes` mode and prompts on every session in `ask` mode. Ed25519 works for client authentication.
-- `auto_tty` is documented and read by the shell, and is missing from the built-in defaults, so the shell raises `KeyError: 'auto_tty'` on the single-host success path unless you set the key in a settings file.
+- Package metadata still declares no `python_requires` and no upper bound on Paramiko (`paramiko>=2.7.0`); declaring those limits in `pyproject.toml` is Phase 1 of the modernization plan ([docs/planning/01-modernization.md](docs/planning/01-modernization.md)).
+- Host-key verification reads `ssh-rsa` and `ecdsa-sha2-nistp256` from `known_hosts` (`ssh-dss` as well, but only on Paramiko builds that still ship `DSSKey` — Paramiko 4 and 5 skip those lines as unreadable). `ssh-ed25519` and other modern key types are unreadable, so a host pinned with such a key fails in `StrictHostKeyChecking=yes` mode and prompts on every session in `ask` mode. Ed25519 works for client authentication.
+- Phase 0 of the modernization (Python 3.12+ and Paramiko 4/5 compatibility) was verified on Python 3.14.10 with Paramiko 5.1.0; Python 3.11 is compile-checked only until the CI matrix (Phase 2) exists.
 
 ## Documentation changes
 
@@ -24,7 +23,7 @@ This release contains documentation changes only. No code changed.
 
 ## Features
 
-- Starting with the 1.3.0 release, RadSSH has dropped support for all versions of Python 2. Users who still require a Python 2 runtime should install version 1.1.2. Version 1.3.0 declared Python 3.5 and Paramiko 2.7.0 as its new minimum system requirements; the window the code actually runs on today is Python 3.10/3.11 with Paramiko 2.7 through 3.x (see Known limitations above).
+- Starting with the 1.3.0 release, RadSSH has dropped support for all versions of Python 2. Users who still require a Python 2 runtime should install version 1.1.2. Version 1.3.0 declared Python 3.5 and Paramiko 2.7.0 as its new minimum system requirements; the window the code actually runs on today is Python 3.11 through 3.14 (compile-checked on 3.11, verified on 3.14 with Paramiko 5.1.0; see Known limitations above).
 
 - Added support for ed25519 keys for user authentication (1.3.0)
 
