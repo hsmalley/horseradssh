@@ -1,0 +1,61 @@
+# Vision and decisions
+
+Planning record for the RadSSH modernization effort. Dated 2026-12-02. Claims are labeled **Verified** (reproduced or read in this checkout), **Inference** (reasoned from evidence), **Opinion** (a recommendation), **Unknown** (cannot be established here).
+
+The evidence base for current state is [the audit](../audit.md). This document does not repeat it.
+
+## Vision
+
+RadSSH stays a parallel shell — type a command, watch output arrive from many hosts — and grows three capabilities:
+
+1. Run at scale: dozens to thousands of hosts, on par with what Paramiko delivers today, pending measurement.
+2. Run remediation: push scripts, run commands, execute runbooks, against healthy and unhealthy hosts.
+3. Serve automation: expose the engine as a library and API that scripts can drive. An MCP server for agents is a wish-list item (D8), decided later.
+
+Kubernetes access (node SSH and pod exec, targets discovered via `kubectl`) is a wish-list item, planned last.
+
+## Decisions
+
+| # | Decision | Basis | Status |
+|---|----------|-------|--------|
+| D1 | Keep the parallel shell as the product's center. No pivot to configuration management. | Session answer 1 | Decided |
+| D2 | Python 2 removal is complete (1.3.0). The Python work is 3.12+ and Paramiko 4/5 compatibility, not a 2-to-3 port. | Verified: `docs/explanation/migration-and-roadmap.md`, audit findings 1-3 | Decided |
+| D3 | Fabric is out of scope. | Opinion: a Paramiko wrapper duplicating RadSSH's existing fan-out; no speed gain. Session did not object | Decided |
+| D4 | Replacing Paramiko is permitted, but only behind a transport interface, after a measured baseline. | Session answer 4, plus the blast-radius argument below | Decided with conditions |
+| D5 | Mitogen is a candidate execution backend, not a mandatory transport. Dumb SSH command execution remains the base layer; Paramiko is the fallback backend. | Verified: Mitogen needs Python on target; session answers 1 and 5; fallback confirmed in session | Decided |
+| D5a | Paramiko-as-fallback for the two-backend design is confirmed. | Session: "using paramiko as a fallback is a good idea" | Decided |
+| D6 | Kubernetes uses `kubectl` as the discovery and (where applicable) exec mechanism. Secondary priority. | Session answers 7-8 | Decided, deferred |
+| D8 | The MCP server is a wish-list item, not part of the initial delivery. Packaging and tool surface are decided later. | Session: "put mcp as a wish list item" | Decided, deferred |
+| D9 | Runbook format is a declarative YAML step list, schema version 1. | Session: "YAML step list looks good for a runbook"; schema in 05-runbook-format.md | Decided |
+| D7 | The engine is built as a library first; the shell is the front end over it, with MCP as a future front end (D8). | Inference: required for answer 3 (agent hook-in) to be clean rather than a terminal scrape | Proposed |
+
+## Paramiko replacement blast radius
+
+Verified by file reading. Every one of these is Paramiko-shaped and must be reworked or revalidated if the transport changes:
+
+- `radssh/authmgr.py` — key loading, agent, user keys
+- `radssh/known_hosts.py` — host-key policy (audit finding 5: key-type gap)
+- `radssh/core_plugins/jumpbox.py` — proxy connections
+- `radssh/core_plugins/sftp.py` — file transfer
+- `radssh/core_plugins/star_tty.py` — interactive pty sessions
+- `radssh/keepalive.py` — transport keepalive
+- `radssh/pkcs.py` — key crypto layer (audit finding 17)
+
+**Inference:** a direct swap rewrites most of the package. The transport interface in [02-transport-evaluation.md](02-transport-evaluation.md) exists to make the swap incremental.
+
+## Open questions
+
+| # | Question | Blocks |
+|---|----------|--------|
+| Q1 | What is the measured host-count and connection-time ceiling of the current Paramiko path? | D4, transport selection |
+| Q2 | ~~Runbook format~~ — decided: YAML step list (D9), schema in [05-runbook-format.md](05-runbook-format.md). | Closed |
+| Q3 | Does the MCP server ship in-tree or as a separate package? Deferred with D8. | Nothing |
+| Q4 | Target Python baseline for the Mitogen backend (for example, 3.6 on old cluster nodes)? | 02, spike scope |
+
+## Documents
+
+- [01-modernization.md](01-modernization.md) — make it run, prove it runs, publish the truth
+- [02-transport-evaluation.md](02-transport-evaluation.md) — Paramiko, Mitogen, asyncssh: measure, then choose
+- [03-features-remediation-and-agents.md](03-features-remediation-and-agents.md) — scripts, commands, runbooks (MCP deferred per D8)
+- [04-kubernetes.md](04-kubernetes.md) — wish list: `kubectl` discovery, node SSH, pod exec
+- [05-runbook-format.md](05-runbook-format.md) — runbook YAML schema and execution semantics (D9)

@@ -11,6 +11,7 @@ This documentation is organized with the [Diátaxis](https://diataxis.fr/) frame
 | [Reference](reference/) | Reference | You need facts: a command, a setting, a signature, the exact file format. |
 | [Explanation](explanation/) | Explanation | You want to understand why things are designed a certain way, or how the parts fit together. |
 | [Audit](audit.md) | Audit: defects with evidence, and the uv-first remediation plan | You want the repo health check: findings, backlog, and what's stale. |
+| [Planning](planning/00-vision-and-decisions.md) | Planning: vision, decisions, and the phased roadmap | You want to know what is planned, why, and what is decided versus open. |
 
 ## Quick orientation
 
