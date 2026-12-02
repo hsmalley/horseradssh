@@ -30,7 +30,7 @@ If the key is unknown, RadSSH prompts you to accept it by default (the `ask` mod
 python -m radssh.plugins list
 ```
 
-Shows which plugins failed and why. Most failures are missing Python dependencies; some are plugins that don't support the current runtime. Note that this command itself fails on Python 3.12 and later, because the plugin loader imports the removed `imp` module. If a plugin is unnecessary, disable it with `disable_plugins=`.
+Shows which plugins failed and why. Most failures are missing Python dependencies; some are plugins that don't support the current runtime. If a plugin is unnecessary, disable it with `disable_plugins=`.
 
 ## `*tty` hangs
 

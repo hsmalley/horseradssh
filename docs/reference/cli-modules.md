@@ -1,17 +1,8 @@
 # CLI modules reference
 
-RadSSH ships six command-line modules. Each is invoked as `python -m radssh.<module>`. RadSSH has no console script entry points, so the module form is the only supported spelling.
+RadSSH ships six command-line modules, each invoked as `python -m radssh.<module>`. The install also provides one console script, `horseradssh`, which starts the interactive shell (it maps to `radssh.shell:radssh_shell_main` in `pyproject.toml`).
 
-Run these on Python 3.14+ with Paramiko 4 or 5. The status column records what happens elsewhere; see [How-to → Install](../how-to/install.md#supported-python-versions).
-
-| Module           | Status on Python 3.12+                                                              | Status on Paramiko 4/5                                                  |
-| ---------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `radssh`         | Works                                                                               | `AttributeError: module 'paramiko' has no attribute '__version_info__'` |
-| `radssh.shell`   | Starts; every `*` command prints `Plugins directory not found - *commands disabled` | Works, with DSA key paths unavailable                                   |
-| `radssh.config`  | Works                                                                               | Works                                                                   |
-| `radssh.pkcs`    | Works                                                                               | Works                                                                   |
-| `radssh.authmgr` | Works                                                                               | DSA key import paths raise `AttributeError`                             |
-| `radssh.plugins` | `ModuleNotFoundError: No module named 'imp'`                                        | Works                                                                   |
+Run these on Python 3.14 or newer with Paramiko 4 or 5; see [How-to → Install](../how-to/install.md#supported-python-versions) for the version matrix. DSA (`ssh-dss`) key paths are unavailable on Paramiko 4 and 5, which removed the DSA key class; RadSSH skips those paths instead of failing.
 
 ## `python -m radssh`
 
@@ -19,7 +10,7 @@ Runtime diagnostic. Reports the RadSSH version, dependency versions and paths (P
 
 ## `python -m radssh.shell <hosts...>`
 
-The interactive shell. Arguments are hostnames or IP addresses (bash expansion works, for example `webfarm_{001..025}`). `--keyword=value` options override settings.
+The interactive shell. Arguments are hostnames or IP addresses (bash expansion works, for example `webfarm_{001..025}`). `--keyword=value` options override settings. The `horseradssh` console script runs the same entry point without the `python -m` spelling.
 
 ## `python -m radssh.config [> file]`
 

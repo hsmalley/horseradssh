@@ -4,13 +4,13 @@ Use this guide to add a custom `*command` (or a custom host lookup) to the RadSS
 
 ## Prerequisites
 
-Run the shell on Python 3.10 or 3.11. The plugin loader imports `imp`, which the standard library removed in Python 3.12, so no plugin loads on a newer interpreter. See [How-to → Install](install.md#supported-python-versions).
+Run the shell on Python 3.14 or newer with Paramiko 4 or 5. See [How-to → Install](install.md#supported-python-versions).
 
 ## How plugins load
 
 RadSSH imports every `.py` file in the system plugin directory and in any directory listed in the `plugins` setting. Each module is imported once; if it raises an exception, the load failure is logged as an error and the plugin is skipped. This means a broken plugin never blocks the rest of the shell.
 
-The system plugin directory is the `plugins` directory beside the file you run (`os.path.dirname(os.path.realpath(sys.argv[0]))/plugins`, at `radssh/shell.py:348-349`). When you launch the shell as `python -m radssh.shell` from an installed package, that resolves to `site-packages/radssh/plugins`. Directories that do not exist are skipped silently.
+The system plugin directory is the `plugins` directory inside the installed `radssh` package (`radssh/shell.py` derives it from its own file location, so discovery works from any working directory and from any launcher). When you launch the shell as `python -m radssh.shell` from an installed package, that resolves to `site-packages/radssh/plugins`. Directories that do not exist are skipped silently.
 
 Add user directories via config. Separate multiple directories with a semicolon:
 

@@ -13,9 +13,9 @@ You will build the following:
 
 ## Prerequisites
 
-- Python 3.10 or 3.11 (the plugin loader imports the `imp` module, which Python 3.12 removed, so RadSSH runs without any `*` commands on 3.12 and later)
+- Python 3.14 or newer, and Paramiko 4 or 5 (declared in `pyproject.toml` as `requires-python` and `paramiko>=4`; see the [version matrix](../how-to/install.md#supported-python-versions))
 - `ssh` access to three hosts you control (see the note below)
-- `pip`, plus Paramiko 2.7 through 3.x (Paramiko 4 and 5 removed APIs RadSSH calls)
+- `pip` or `uv` — either one resolves Paramiko automatically
 
 > **Note:** Pick hosts you can authenticate to with the standard OpenSSH config (`~/.ssh/config`) and known-hosts flow. If you do not have three hosts, you can use `localhost` three times — the connections will be the same destination, but the exercise will still teach the flow.
 
@@ -27,10 +27,10 @@ From the source tree, install with pip:
 pip install .
 ```
 
-Constrain Paramiko where your environment offers Paramiko 4 or newer:
+Or with uv:
 
 ```bash
-pip install 'paramiko<4'
+uv pip install .
 ```
 
 Verify the installation. Run `python -m radssh` (not `python -m radssh.shell`). You should see a summary of RadSSH and its dependencies (Paramiko, cryptography, Python version, environment), followed by capacity checks for concurrent files and threads:
@@ -38,7 +38,7 @@ Verify the installation. Run `python -m radssh` (not `python -m radssh.shell`). 
 ```text
 RadSSH Runtime Information Report
 Package RadSSH 1.3.0 from (.../radssh/__init__.py)
-  Using Paramiko  2.x from ...
+  Using Paramiko  5.1.0 from ...
   ...
 ```
 

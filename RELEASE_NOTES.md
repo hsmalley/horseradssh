@@ -23,7 +23,7 @@ This release contains documentation changes only. No code changed.
 
 ## Features
 
-- Starting with the 1.3.0 release, RadSSH has dropped support for all versions of Python 2. Users who still require a Python 2 runtime should install version 1.1.2. Version 1.3.0 declared Python 3.5 and Paramiko 2.7.0 as its new minimum system requirements; the window the code actually runs on today is Python 3.11 through 3.14 (compile-checked on 3.11, verified on 3.14 with Paramiko 5.1.0; see Known limitations above).
+- Starting with the 1.3.0 release, RadSSH has dropped support for all versions of Python 2. Users who still require a Python 2 runtime should install version 1.1.2. In the HorseradSSH tree the floor is Python 3.14 with Paramiko 4 or 5, declared in `pyproject.toml` (`requires-python`, `paramiko>=4`) and verified on Python 3.14.10 with Paramiko 5.1.0; see Known limitations above.
 
 - Added support for ed25519 keys for user authentication (1.3.0)
 

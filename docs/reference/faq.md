@@ -10,11 +10,11 @@ A Python package that builds on Paramiko to give you a parallel shell-like envir
 
 ### How do I install RadSSH?
 
-Use `uv venv --python 3.11 && uv pip install .` (from a checkout), or `pip install .` with a Python 3.10 or 3.11 interpreter. See [Install how-to](../how-to/install.md).
+From a checkout, run `uv venv && uv pip install .` (uv reads `.python-version`) or `pip install .` on a Python 3.14 or newer interpreter. The distribution is not published to PyPI. See [Install how-to](../how-to/install.md).
 
 ### What Python versions does RadSSH support?
 
-Python 3.10 and 3.11. The plugin loader imports `imp`, which the standard library removed in Python 3.12, so plugins do not load on 3.12 or later. Paramiko 2.7 through 3.x is supported; Paramiko 4 and 5 removed `paramiko.DSSKey` and `paramiko.__version_info__`. Python 2 is not supported; for Python 2, install version 1.1.2. The fixes that widen this window are Phase 0 of [Audit](../audit.md).
+Python 3.14 or newer, with Paramiko 4 or 5 — declared in `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4`) and refused at install time otherwise. The exact matrix, including what older interpreters do, is in [Install how-to](../how-to/install.md#supported-python-versions). Python 2 was dropped in 1.3.0; version 1.1.2 is the last release that runs on Python 2.
 
 ### Does RadSSH work on Windows?
 
@@ -48,7 +48,7 @@ By default RadSSH prompts before trusting a host whose key is not in `~/.ssh/kno
 
 ### Plugins failed to load
 
-Plugins are optional. A load failure is a warning, not an error. Use `python -m radssh.plugins list` to see which failed and why; this command itself fails on stock Python 3.12 or later (the loader imports `imp`, which the standard library removed — see [CLI modules](cli-modules.md)). Install the missing dependency, or add the plugin name to `disable_plugins`.
+Plugins are optional. A load failure is a warning, not an error. Use `python -m radssh.plugins list` to see which failed and why. Install the missing dependency, or add the plugin name to `disable_plugins`.
 
 ## Authentication
 
