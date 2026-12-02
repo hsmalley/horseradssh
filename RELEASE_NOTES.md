@@ -17,9 +17,10 @@ This release contains documentation changes only. No code changed.
 - `docs/reference/api.md`: corrected the `KnownHosts` signature (`filename=None`) and the `mux` argument description.
 - `docs/reference/star-commands.md`: corrected `*error` to the registered name `*err`, and added `*propagate`, `*genders`, `*chef`, and the `*?` alias.
 - `docs/reference/config-settings.md`: documented the `;` separator for `plugins` and the `auto_tty` implementation gap.
-- `docs/reference/cli-modules.md`: added a per-module status table for unsupported interpreters and Paramiko versions.
+- `docs/reference/cli-modules.md`: documented the six CLI modules, the `horseradssh` console script, and the supported-version statement (an earlier per-module status table described pre-modernization failures and was removed).
 - `docs/explanation/migration-and-roadmap.md`, `docs/reference/faq.md`, `FAQ.md`, `README.md`: replaced the "Python 3.5+" and "Paramiko 2.7+" claims with the verified compatibility window.
 - `docs/TODO.md`: reorganized the pending list by audit phase, and reclassified the `netaddr` migration — netaddr 1.3.0 provides every symbol RadSSH uses, so it is a dependency reduction, not a breakage fix.
+- Consolidated the two FAQs: the root `FAQ.md` is deleted, and its questions (remote host types, username override, the optional settings file, the `exit 1` return-code demo, standard-library-only bundled plugins) now live in `docs/reference/faq.md`, which is the single FAQ.
 
 ## Features
 
