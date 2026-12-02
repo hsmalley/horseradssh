@@ -305,6 +305,36 @@ def connection_worker(host, conn, auth, sshconfig=None):
     return t
 
 
+def prime_persistent_session(s, stdout):
+    """Drain accumulated output, poke the shell, and read its current prompt.
+
+    Returns the prompt string, or None when no prompt could be read (timeout
+    or blank response).
+    """
+    while s.recv_ready():
+        # clear out any accumulated data
+        s.recv(2048)
+        time.sleep(0.4)
+    # Send a bunch of newlines in hope to get a bunch of prompt lines
+    s.sendall("\n\n\n\n\n")
+    time.sleep(0.5)
+    # data must exist before recv() runs, so the failure path can report what
+    # (if anything) was actually read instead of raising NameError
+    data = b""
+    try:
+        s.settimeout(3.0)
+        # Read the queued data as the remote host prompt
+        # to check for command completion if we get the prompt again
+        data = s.recv(2048)
+        prompt_lines = [x.strip() for x in data.split("\n") if x.strip()]
+        prompt = prompt_lines[-1]
+        stdout.push(f"\n=== Start of Exec: Prompt is [{prompt}] ===\n\n")
+        return prompt
+    except TimeoutError, IndexError:
+        stdout.push(f"\n=== Start of Exec: Failed to read prompt [{data}] ===\n\n")
+        return None
+
+
 def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8"):
     """Run a command across a transport via exec_cmd. Capture stdout, stderr, and return code, streaming to an optional output queue"""
     return_code = None
@@ -320,24 +350,7 @@ def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8"):
         for s in t._channels.values():
             if s.get_name() == t.remote_version:
                 persistent_session = s
-                while s.recv_ready():
-                    # clear out any accumulated data
-                    s.recv(2048)
-                    time.sleep(0.4)
-                # Send a bunch of newlines in hope to get a bunch of prompt lines
-                s.sendall("\n\n\n\n\n")
-                time.sleep(0.5)
-                try:
-                    s.settimeout(3.0)
-                    # Read the queued data as the remote host prompt
-                    # to check for command completion if we get the prompt again
-                    data = s.recv(2048)
-                    prompt_lines = [x.strip() for x in data.split("\n") if x.strip()]
-                    persist_prompt = prompt_lines[-1]
-                    stdout.push(f"\n=== Start of Exec: Prompt is [{persist_prompt}] ===\n\n")
-                except TimeoutError, IndexError:
-                    persist_prompt = None
-                    stdout.push(f"\n=== Start of Exec: Failed to read prompt [{data}] ===\n\n")
+                persist_prompt = prime_persistent_session(s, stdout)
                 s.send(f"{cmd}\n")
                 break
         else:
@@ -615,7 +628,7 @@ class Cluster:
                     self.console.message(label, "FAILED CONNECTION")
                     self.connections[label] = Exception("Failed to connect/Ctrl-C")
                     logging.getLogger("radssh.connection").warning(
-                        f"Aborted connect to {host}: Ctrl-C"
+                        "Aborted connect to %s: Ctrl-C", label
                     )
                 self.pending.clear()
                 # Blocked threads can cause issues with internal recordkeeping of Dispatcher
