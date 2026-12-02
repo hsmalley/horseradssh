@@ -18,7 +18,8 @@ def star_grep(cluster, logdir, cmdline, *args):
     pattern = cmdline[6:].encode(cluster.defaults["character_encoding"])
     for host in cluster:
         job = cluster.last_result.get(host)
-        if job:
+        # A failed job's result is the exception, not a CommandResult
+        if job and job.completed:
             res = job.result
             for line_number, line in enumerate(res.stdout.split(b"\n"), 1):
                 if pattern in line:
@@ -50,7 +51,7 @@ def star_match(cluster, logdir, cmdline, *args):
     enable_list = []
     for host in cluster:
         job = cluster.last_result.get(host)
-        if job:
+        if job and job.completed:
             res = job.result
             if include_host(pattern, res.stdout + res.stderr):
                 enable_list.append(str(host))

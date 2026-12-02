@@ -12,6 +12,8 @@
 
 import getpass
 
+import paramiko
+
 import radssh.ssh as ssh
 import radssh.star_commands as star
 from radssh.authmgr import AuthManager
@@ -36,7 +38,10 @@ def do_jumpbox_connections(via, dest):
     if not k:
         print("Jumpbox", via, "not found")
         return
-    jump = jb.cluster.connections[k]
+    jump = jb.cluster.connections.get(k)
+    if not isinstance(jump, paramiko.Transport):
+        print("Jumpbox", via, "has no usable connection")
+        return
     if not jump.is_authenticated():
         print("Jumpbox", via, "does not have authenticated connection")
         print("Skipping connections through jumpbox to:", dest)
@@ -54,6 +59,11 @@ def add_jumpbox(host):
     if jb.cluster.locate(host):
         return
     print("Connecting to jumpbox:", host)
+    # t stays None when connection_worker raises; the finally block must not
+    # reference an unbound name (that masked the real error with an
+    # UnboundLocalError) and must not record a failure as a live connection,
+    # so the next jump: lookup can retry
+    t = None
     try:
         t = ssh.connection_worker(host, None, init_data["auth"])
         retries = 3
@@ -75,7 +85,8 @@ def add_jumpbox(host):
     except Exception as e:
         print(host, repr(e))
     finally:
-        jb.cluster.connections[host] = t
+        if t is not None:
+            jb.cluster.connections[host] = t
 
 
 def lookup(name):

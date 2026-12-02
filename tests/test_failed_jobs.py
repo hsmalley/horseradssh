@@ -1,0 +1,122 @@
+"""Failed jobs must not take down the readers that follow them.
+
+A failed job's JobSummary.result is the exception itself, not a
+CommandResult. Several readers assumed .stdout/.return_code and raised
+AttributeError, which abandoned the hosts queued behind the failure:
+ordered output stopped printing, and *grep/*lines/*match aborted.
+"""
+
+from types import SimpleNamespace
+
+import radssh.plugins.jumpbox as jumpbox
+import radssh.ssh as ssh
+from radssh.authmgr import AuthManager
+from radssh.console import RadSSHConsole, monochrome
+from radssh.plugins.grep import star_grep, star_match
+from radssh.plugins.lines import lines as star_lines
+
+
+class _FakeCluster:
+    """Only the surface star_grep/star_match/lines touch."""
+
+    def __init__(self):
+        self.defaults = {"character_encoding": "utf-8"}
+        self.last_result = {
+            "good": SimpleNamespace(
+                completed=True,
+                result=SimpleNamespace(stdout=b"match me\n", stderr=b""),
+            ),
+            "bad": SimpleNamespace(completed=False, result=ValueError("connection failed")),
+        }
+        self.connections = dict.fromkeys(self.last_result)
+        self.enabled = None
+
+    def __iter__(self):
+        return iter(self.last_result)
+
+    def enable(self, hosts):
+        self.enabled = hosts
+
+
+def test_star_grep_scans_good_hosts_and_skips_failed(capsys):
+    star_grep(_FakeCluster(), None, "*grep match")
+    assert "match me" in capsys.readouterr().out
+
+
+def test_star_lines_histogram_skips_failed(capsys):
+    star_lines(_FakeCluster(), None, "*lines")
+    out = capsys.readouterr().out
+    assert "match me" in out
+    assert "ValueError" not in out
+
+
+def test_star_match_enables_only_hosts_with_results():
+    cluster = _FakeCluster()
+    star_match(cluster, None, "*match match")
+    assert cluster.enabled == ["good"]
+
+
+def test_ordered_mode_drains_past_failed_jobs(monkeypatch, capsys):
+    # Pre-fix: the first failed result raised AttributeError inside the
+    # ordered-consumption loop, so every host queued behind it lost its output
+    def boom(*args, **kwargs):
+        raise RuntimeError("dispatch failed")
+
+    monkeypatch.setattr(ssh, "exec_command", boom)
+    console = RadSSHConsole(formatter=monochrome)
+    cluster = ssh.Cluster(
+        [],
+        console=console,
+        defaults={"output_mode": "ordered", "ordered_placeholder": "on", "ssh_config": ""},
+    )
+    try:
+        cluster.connections = {"alpha": object(), "beta": object()}
+        result = cluster.run_command("uptime")
+        assert len(result) == 2
+        out = capsys.readouterr().out
+        assert out.count("[No Output]") == 2, out
+    finally:
+        cluster.close_connections()
+
+
+def test_ordered_mode_skips_hosts_with_no_submitted_command(monkeypatch, capsys):
+    # Pre-fix: a host whose command line failed substitution stayed in
+    # ordered_list and blocked every host behind it forever
+    monkeypatch.setattr(
+        ssh.Cluster,
+        "prep_command",
+        lambda self, cmd, target: None if target == "alpha" else cmd,
+    )
+    submitted = []
+
+    def record(host, *args):
+        submitted.append(host)
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(ssh, "exec_command", record)
+    console = RadSSHConsole(formatter=monochrome)
+    cluster = ssh.Cluster(
+        [],
+        console=console,
+        defaults={"output_mode": "ordered", "ordered_placeholder": "on", "ssh_config": ""},
+    )
+    try:
+        cluster.connections = {"alpha": object(), "beta": object()}
+        cluster.run_command("uptime")
+        assert submitted == ["beta"]
+        assert "[No Output]" in capsys.readouterr().out
+    finally:
+        cluster.close_connections()
+
+
+def test_jumpbox_add_survives_connection_failure(monkeypatch):
+    # Pre-fix: the finally block assigned t when connection_worker had raised,
+    # so UnboundLocalError masked the real connection error
+    jumpbox.init(defaults={"ssh_config": ""}, auth=AuthManager(auth_file=None, try_auth_none=False))
+
+    def boom(*args, **kwargs):
+        raise OSError("no route to host")
+
+    monkeypatch.setattr(jumpbox.ssh, "connection_worker", boom)
+    jumpbox.add_jumpbox("badhop")
+    assert "badhop" not in jumpbox.jb.cluster.connections

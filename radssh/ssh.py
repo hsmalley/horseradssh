@@ -858,12 +858,14 @@ class Cluster:
             ordered_list = []
             for k in chunk:
                 t = self.connections[k]
-                ordered_list.append(k)
 
                 # Patch up command line with host/mux specific data prior to queueing
                 cmd = self.prep_command(template, k)
                 if not cmd:
+                    # Nothing queued for this host: keep it out of ordered_list,
+                    # or it would block every host queued behind it
                     continue
+                ordered_list.append(k)
                 # Now we have a legit command line to execute
                 if self.output_mode == "stream":
                     self.pending[
@@ -900,24 +902,26 @@ class Cluster:
                             while ordered_list and ordered_list[0] in result:
                                 host = ordered_list.pop(0)
                                 job = result[host]
-                                if job.result.stdout:
+                                # A failed job's result is the exception itself,
+                                # not a CommandResult. Read it defensively: one
+                                # failed host used to raise AttributeError here,
+                                # which abandoned every host queued behind it.
+                                stdout = job.result.stdout if job.completed else b""
+                                stderr = job.result.stderr if job.completed else b""
+                                if stdout:
                                     self.console.q.put(
                                         (
                                             (host, False),
-                                            job.result.stdout.decode(
-                                                self.defaults["character_encoding"]
-                                            ),
+                                            stdout.decode(self.defaults["character_encoding"]),
                                         )
                                     )
                                 elif self.ordered_placeholder == "on":
                                     self.console.q.put(((host, False), "[No Output]"))
-                                if job.result.stderr:
+                                if stderr:
                                     self.console.q.put(
                                         (
                                             (host, True),
-                                            job.result.stderr.decode(
-                                                self.defaults["character_encoding"]
-                                            ),
+                                            stderr.decode(self.defaults["character_encoding"]),
                                         )
                                     )
                         else:

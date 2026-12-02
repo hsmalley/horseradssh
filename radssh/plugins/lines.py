@@ -32,7 +32,8 @@ def lines(cluster, logdir, cmd, *args):
     h = Histogram()
     for host in cluster.connections:
         job = cluster.last_result.get(host)
-        if job:
+        # A failed job's result is the exception, not a CommandResult
+        if job and job.completed:
             res = job.result
             h.add(res.stdout.split(b"\n"))
     for count, line in h:
@@ -44,7 +45,7 @@ def words(cluster, logdir, cmd, *args):
     h = Histogram()
     for host in cluster.connections:
         job = cluster.last_result.get(host)
-        if job:
+        if job and job.completed:
             res = job.result
             for line in res.stdout.split(b"\n"):
                 h.add(line.split())
