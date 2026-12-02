@@ -69,7 +69,12 @@ for host, job in C.last_result.items():
         print(job.result.stdout)
     else:
         print(host, C.connections[host])
-        print(job, job.result.status, job.result.stderr)
+        # A failed job's result is the exception itself, not a CommandResult
+        if job.completed:
+            detail = f"{job.result.status} {job.result.stderr!r}"
+        else:
+            detail = f"failed: {job.result!r}"
+        print(job, detail)
 
-        syslog.syslog(syslog.LOG_ERR, f"{host} -{C.connections[host]}")
-        syslog.syslog(syslog.LOG_ERR, f"{job}, {job.result.status}, {job.result.stderr}")
+        syslog.syslog(syslog.LOG_ERR, f"{host} - {C.connections[host]}")
+        syslog.syslog(syslog.LOG_ERR, f"{job}, {detail}")
