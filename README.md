@@ -1,14 +1,16 @@
-# RadSSH
+# HorseradSSH
 
-RadSSH is a Python package that uses Paramiko to run commands across many remote hosts at once — a parallel shell, not a job scheduler. Connect to dozens or hundreds of hosts, type one command, and watch the output arrive.
+**A spicier & faster radssh** — a maintained fork of RadSSH, whose upstream is no longer updated.
+
+HorseradSSH is a Python package that uses Paramiko to run commands across many remote hosts at once — a parallel shell, not a job scheduler. Connect to dozens or hundreds of hosts, type one command, and watch the output arrive.
 
 ## Install
 
 ```bash
-uv venv --python 3.11 && uv pip install .     # from a source checkout
+uv venv && uv pip install .     # from a source checkout; uv reads .python-version
 ```
 
-Requires Python 3.10 or 3.11 and Paramiko 2.7 through 3.x. RadSSH imports the `imp` module, which Python removed in 3.12, and it calls `paramiko.DSSKey` and `paramiko.__version_info__`, which Paramiko 4 and 5 removed. On an unsupported interpreter the shell starts and then prints `Plugins directory not found - *commands disabled` for every `*` command. See [Install](docs/how-to/install.md) for the version matrix and for `pip` instructions. On Windows, RadSSH runs through `colorama`; on Linux and macOS it runs natively.
+Requires Python 3.14 or newer and Paramiko 4 or 5 (verified on Python 3.14.10 with Paramiko 5.1.0). See [Install](docs/how-to/install.md) for details and for `pip` instructions. On Windows, HorseradSSH runs through `colorama`; on Linux and macOS it runs natively.
 
 ## Quick start
 
@@ -56,8 +58,9 @@ The Sphinx documentation tree at [`docs/source/`](docs/source/index.rst) is **de
 
 ## Project links
 
-- Install: `pip install radssh` — note this currently serves version 1.1.2 from PyPI, while this checkout is 1.3.0; install from a source checkout (`uv pip install .`) for the current code. See the [install guide](docs/how-to/install.md).
-- Repository: <https://github.com/radssh/radssh>
+- Install: from a source checkout — `uv pip install .` (the `horseradssh` distribution name is not published to PyPI; PyPI's `radssh` package is the unmaintained upstream, frozen at 1.1.2). See the [install guide](docs/how-to/install.md).
+- Repository: <https://github.com/hsmalley/horseradssh>
+- Upstream: forked from [radssh/radssh](https://github.com/radssh/radssh), originally authored by Paul Kapp
 - Acknowledgements: built on [Paramiko](https://www.paramiko.org/)
 - License: Revised BSD (see [`LICENSE.txt`](LICENSE.txt))
 

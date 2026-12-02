@@ -72,9 +72,9 @@ if sys.platform.startswith("win"):
     required_packages.append("pyreadline")
 
 setup(
-    name="radssh",
+    name="horseradssh",
     version=pkg_meta["version"],
-    description="RadSSH Module",
+    description="HorseradSSH - a spicier & faster radssh",
     author=pkg_meta["__author__"],
     author_email=pkg_meta["__author_email__"],
     license="BSD",

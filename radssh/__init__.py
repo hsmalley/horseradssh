@@ -10,14 +10,14 @@
 #
 
 """
-RadSSH - SSH parallel pseudo-shell and toolkit
+HorseradSSH - SSH parallel pseudo-shell and toolkit (a spicier & faster radssh)
 """
 
 version_info = (1, 3, 0)
 version = ".".join([str(x) for x in version_info])
 
-__author__ = "Paul Kapp"
-__author_email__ = "paul.kapp@risk.lexisnexis.com"
+__author__ = "Hugh Smalley"
+__author_email__ = "hsmalley@protonmail.com"
 
 if __name__ == "__main__":
     print("API module can not be run")
