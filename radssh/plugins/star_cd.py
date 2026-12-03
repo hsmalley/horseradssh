@@ -55,7 +55,10 @@ def command_listener(cmd: str) -> str | None:
     if settings["paths"]:
         new_cmd = "PATH=$PATH:{}; {}".format(_shell_word(settings["paths"]), new_cmd)
     if settings["curr_dir"] != "~":
-        new_cmd = "cd {}; {}".format(_shell_word(settings["curr_dir"]), new_cmd)
+        # &&, not ;: when cd fails (missing directory, permission denied)
+        # the command must NOT run in $HOME - output from the wrong
+        # directory looks plausible and misleads
+        new_cmd = "cd {} && {}".format(_shell_word(settings["curr_dir"]), new_cmd)
     if new_cmd != cmd:
         return new_cmd
     return None

@@ -45,12 +45,12 @@ def test_command_listener_quotes_spaces_but_keeps_tilde_expansion():
     star_cd_plugin.settings["curr_dir"] = "~/my dir"
     # Quote removal runs after the remote shell's tilde expansion, so
     # ~/my'dir' still expands home and stays a single word
-    assert star_cd_plugin.command_listener("ls") == "cd ~/my' dir'; ls"
+    assert star_cd_plugin.command_listener("ls") == "cd ~/my' dir' && ls"
 
 
 def test_command_listener_leaves_plain_paths_untouched():
     star_cd_plugin.settings["curr_dir"] = "~/subdir"
-    assert star_cd_plugin.command_listener("ls -l") == "cd ~/subdir; ls -l"
+    assert star_cd_plugin.command_listener("ls -l") == "cd ~/subdir && ls -l"
 
 
 def test_command_listener_quotes_paths_setting():

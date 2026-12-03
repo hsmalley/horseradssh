@@ -237,7 +237,22 @@ def shell(
                         cluster = ret
                     continue
                 initial_input: str | None = None
-                if os.path.basename(args[0]) == "sudo":
+                # sudo runs without a remote tty: -S plus the password on
+                # stdin is what prepare_sudo arranges. Detect it on the line
+                # as TYPED - a listener prefix (*cd's "cd X && ", PATH's
+                # "PATH=...; ") leaves args[0] as "cd"/"PATH", so the old
+                # basename(args[0]) check silently skipped the prep and
+                # sudo hung at its password prompt with no tty to answer it.
+                # Listeners only prepend, so the typed line is a suffix of
+                # the rewritten one: splice the prepared tail back under the
+                # prefix. An alias that rewrote the content itself falls
+                # back to the old whole-line path (its args[0] is checked).
+                typed = raw_cmd.split()
+                if typed and os.path.basename(typed[0]) == "sudo" and cmd.endswith(raw_cmd):
+                    head = cmd.removesuffix(raw_cmd)
+                    prepared, initial_input = prepare_sudo(raw_cmd, typed)
+                    cmd = head + prepared
+                elif os.path.basename(args[0]) == "sudo":
                     cmd, initial_input = prepare_sudo(cmd, args)
                 r = cluster.run_command(cmd, initial_input=initial_input)
                 if logdir:

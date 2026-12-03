@@ -1,10 +1,11 @@
 """Safeguard ordering: forbidden/restricted match the line as typed.
 
 The checks used to run after the command_listeners loop, so *cd's rewrite
-(`reboot` -> `cd /var; reboot`) made initial_command "cd" and both lists
+(`reboot` -> `cd /var && reboot`) made initial_command "cd" and both lists
 slid past. These tests drive the real shell() loop with a scripted stdin
-and *cd's listener active, and pin both that the bypass is closed and that
-the rewrite itself still reaches dispatch.
+and *cd's listener active, and pin that the bypass is closed, that the
+rewrite still reaches dispatch, and that *cd's prefix does not hide sudo
+from prepare_sudo (-S + stdin password).
 """
 
 import radssh.plugins.star_cd as star_cd_plugin
@@ -39,7 +40,9 @@ def _run_shell(monkeypatch, lines, *, forbidden="", restricted="", playback=None
     )
     run_calls = []
     monkeypatch.setattr(
-        cluster, "run_command", lambda cmd, initial_input=None: run_calls.append(cmd) or {}
+        cluster,
+        "run_command",
+        lambda cmd, initial_input=None: run_calls.append((cmd, initial_input)) or {},
     )
     radssh.shell.shell(cluster, logdir=None, playbackfile=playback, defaults=defaults)
     return run_calls
@@ -73,7 +76,7 @@ def test_unrestricted_command_still_dispatches_with_the_rewrite(monkeypatch, cap
     # the rewritten line
     run_calls = _run_shell(monkeypatch, ["uptime"])
     capsys.readouterr()
-    assert run_calls == ["cd /var; uptime"]
+    assert run_calls == [("cd /var && uptime", None)]
 
 
 def test_playback_lines_are_still_enforced(monkeypatch, capsys):
@@ -103,10 +106,14 @@ def test_sudo_bare_flags_do_not_eat_the_command(monkeypatch, capsys):
 
 
 def test_sudo_with_a_safe_command_still_runs(monkeypatch, capsys):
-    # the scan resolves ls; nothing matches, so the line dispatches
+    # the scan resolves ls; nothing matches, so the line dispatches - and
+    # the *cd prefix must not hide sudo from prepare_sudo: args[0] used to
+    # be "cd", so -S was never inserted and the password never reached
+    # stdin (sudo hangs at its prompt with no remote tty)
+    monkeypatch.setattr(radssh.shell, "user_password", lambda prompt: "hunter2")
     run_calls = _run_shell(monkeypatch, ["sudo -u root ls"], restricted="reboot")
     capsys.readouterr()
-    assert run_calls == ["cd /var; sudo -u root ls"]
+    assert run_calls == [("cd /var && sudo -S -u root ls", "hunter2\n")]
 
 
 def test_shell_entry_resets_accept_all_keys(monkeypatch):
