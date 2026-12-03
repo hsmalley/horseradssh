@@ -10,9 +10,9 @@ Or at least "To Consider". Updated during the documentation audit.
 - [x] Diátaxis documentation set (tutorials, how-to, reference, explanation) in `docs/` — see [docs/README.md](README.md)
 - [x] Third-audit critical fixes: `import radssh.authmgr` survives a stock OpenSSH-format key, history expansion (`!$`, `!999`) no longer kills a session, `Cluster.__init__` constructs `AuthManager` without arguments, and the dispatcher's `raise StopIteration` became a clean return (PEP 479)
 
-## Pending
+## Completed audit remediation
 
-The audit ([audit.md](audit.md)) groups the remaining work into phases. The items below point at the phase that covers them.
+Nothing here is open: every item below shipped. The audit ([audit.md](audit.md)) groups the work into phases, and this section stays as the record of what was remediated and how. New work is sequenced in [Planning → 03](planning/03-features-remediation-and-agents.md).
 
 - [x] **Phase 0 — import on a current Python:** replaced `imp` with `importlib` in the plugin loader, `paramiko.__version_info__` with `paramiko.__version__`, gated `paramiko.DSSKey` behind a shim in `radssh/authmgr.py` and `radssh/known_hosts.py`, added the missing `auto_tty` default to `radssh/config.py`, and fixed the `StarCommand` help-attribute fallback in `radssh/plugins/__init__.py`.
 - [x] **Phase 1 — declare and install:** `pyproject.toml` with `requires-python` and the Paramiko floor, `.python-version`, `uv.lock`, a `dev` group, and package-location-based plugin discovery in `radssh/shell.py`, before any console script.

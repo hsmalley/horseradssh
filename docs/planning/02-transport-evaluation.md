@@ -1,5 +1,7 @@
 # Transport evaluation
 
+Status: decided in principle — the two-backend recommendation below stands, conditional on the one-week spike, which has **not** been run. Q1 (baseline) is answered; see [baseline.md](baseline.md).
+
 Decides D4 and D5: what carries commands to hosts, and whether Paramiko is replaced. Nothing here is approved until the Phase 2.4 baseline from [01-modernization.md](01-modernization.md) exists.
 
 ## The interface comes first

@@ -1,8 +1,12 @@
 # Modernization plan
 
+Status: delivered — every phase below shipped; [TODO](../TODO.md) records the completion evidence.
+
 Phase 0-1 of the roadmap: make RadSSH run on a current Python, prove it with tests, and declare what actually works. This adopts the remediation plan already in [the audit](../audit.md) rather than restating its evidence; exit tests are repeated here because they are the definition of done.
 
-Prerequisite for everything below: nothing new gets built until the package imports on Python 3.12+ with current Paramiko.
+> **Note:** file paths in the tables are as originally planned. `radssh/core_plugins/…` is `radssh/plugins/…` in the current tree, and `setup.py` and the `install` script no longer exist (Phase 1 replaced them with `pyproject.toml`).
+
+Prerequisite for everything below: nothing new gets built until the package imports on Python 3.14+ with current Paramiko.
 
 ## Phase 0 — Importable and runnable on a current Python
 
@@ -18,7 +22,7 @@ Prerequisite for everything below: nothing new gets built until the package impo
 | 0.8 | Default `AuthManager.default_user`; replace `raise StopIteration` with `return`                                                                           | `radssh/authmgr.py:203`, `radssh/ssh.py:433`, `radssh/dispatcher.py:128-129`      |
 | 0.9 | Replace `eval()` with `ast.literal_eval`                                                                                                                  | `radssh/core_plugins/vcr.py:120`                                                  |
 
-Exit test: on Python 3.12+, `python -m radssh` prints the diagnostic report instead of raising, and the shell loads the plugin list (`Loading plugin module:` lines) instead of `Plugins directory not found`.
+Exit test: on Python 3.14+, `python -m radssh` prints the diagnostic report instead of raising, and the shell loads the plugin list (`Loading plugin module:` lines) instead of `Plugins directory not found`.
 
 ## Phase 1 — Declare what works
 
