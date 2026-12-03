@@ -288,3 +288,27 @@ def test_record_saves_variables_with_secret_names_redacted(tmp_path, capsys):
     assert "<redacted>" in vars_text and "/bin" in vars_text
     assert cluster.user_vars["PASSWORD"] == "s3cret"  # live dict untouched
     vcr_plugin.vcr = None
+
+
+def test_vcr_save_terminates_lines_and_empties_the_buffer(tmp_path, capsys):
+    # save() joined buffered lines with "\n" and kept them: a later save to
+    # the same tape glued onto the unterminated last line ("a\nbc"), and a
+    # second save (record stop, then the atexit eject) duplicated entries.
+    import radssh.plugins.vcr as vcr_plugin
+
+    vcr_plugin.vcr = None
+    tape = tmp_path / "tape.vcr"
+    rec = vcr_plugin.Recorder(str(tape))
+    rec.feed("uptime")
+    rec.feed("df -h")
+
+    assert rec.save() == 2
+    assert rec.data == []  # drained: a repeat save writes nothing
+    assert rec.save() == 0
+    assert tape.read_text() == "uptime\ndf -h\n"
+
+    rec2 = vcr_plugin.Recorder(str(tape))
+    rec2.feed("whoami")
+    rec2.save()
+    assert tape.read_text() == "uptime\ndf -h\nwhoami\n"  # no glue
+    capsys.readouterr()

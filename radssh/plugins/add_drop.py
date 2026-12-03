@@ -38,6 +38,10 @@ def star_add(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
         for k, v in new_cluster.connections.items():
             cluster.connections[k] = v
             cluster.connect_timings[k] = new_cluster.connect_timings[k]
+            # *retry/*auth redial through host_specs: a merged host that
+            # kept only its label would fall back to dialing the bare name,
+            # losing the user@host:port addressing it was added with
+            cluster.host_specs[k] = new_cluster.host_specs[k]
         # The transports now belong to the caller's cluster; shut down the
         # throwaway thread pool that connected them
         new_cluster.dispatcher.terminate()
@@ -75,6 +79,13 @@ def star_drop(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
             except Exception as e:
                 print(repr(e))
             cluster.connections.pop(host_key)
+            # Leave nothing behind that still addresses the dropped host:
+            # *retry/*auth read host_specs, *info reads connect_timings,
+            # %port%/%tunnel% read reverse_port, %mux% reads mux
+            cluster.host_specs.pop(host_key, None)
+            cluster.connect_timings.pop(host_key, None)
+            cluster.reverse_port.pop(host_key, None)
+            cluster.mux.pop(host_key, None)
         else:
             print(f"Host {host} not connected")
 

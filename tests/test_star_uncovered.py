@@ -239,6 +239,7 @@ def test_add_merges_a_new_subcluster_and_skips_known_hosts(cluster, capsys, monk
     sub = SimpleNamespace(
         connections={"new1": _FakeTransport(host="10.9.9.1")},
         connect_timings={"new1": 0.01},
+        host_specs={"new1": "root@new1.example:2222"},
         status=lambda: [("new1", "Authenticated as root to 10.9.9.1")],
         dispatcher=SimpleNamespace(terminate=lambda: None),
     )
@@ -253,6 +254,9 @@ def test_add_merges_a_new_subcluster_and_skips_known_hosts(cluster, capsys, monk
     star_add(cluster, None, "*add", "new1")
     assert made == [[("new1", None)]]
     assert "new1" in cluster.connections
+    # the original addressing survives the merge: *retry/*auth dial
+    # user@host:port through host_specs, not the bare label
+    assert cluster.host_specs["new1"] == "root@new1.example:2222"
     assert "Added to cluster:" in capsys.readouterr().out
 
     capsys.readouterr()
@@ -264,6 +268,11 @@ def test_add_merges_a_new_subcluster_and_skips_known_hosts(cluster, capsys, monk
 def test_drop_without_args_takes_disabled_and_named_hosts_close(cluster, capsys):
     _add_hosts(cluster, "h1", "h2")
     cluster.disabled.add("h2")
+    # bookkeeping that must not outlive the connection it describes
+    cluster.host_specs["h1"] = "root@h1.example:22"
+    cluster.connect_timings["h1"] = 0.01
+    cluster.reverse_port["h1"] = 40000
+    cluster.mux["h1"] = b"brick"
 
     star_drop(cluster, None, "*drop")
     assert "h2" not in cluster.connections
@@ -273,6 +282,11 @@ def test_drop_without_args_takes_disabled_and_named_hosts_close(cluster, capsys)
     star_drop(cluster, None, "*drop", "h1")
     assert cluster.connections == {}
     assert cluster.connections.get("h1") is None  # popped, not left dangling
+    # stale state would let *retry/*auth/%port% address a gone connection
+    assert "h1" not in cluster.host_specs
+    assert "h1" not in cluster.connect_timings
+    assert "h1" not in cluster.reverse_port
+    assert "h1" not in cluster.mux
 
 
 def test_auth_delegates_to_reauth_with_the_supplied_user(cluster, monkeypatch):

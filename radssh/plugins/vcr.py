@@ -47,9 +47,19 @@ class Recorder:
         if self.active:
             self.data.append(x)
 
-    def save(self) -> None:
-        with open(self.filename, "a") as f:
-            f.write("\n".join(self.data))
+    def save(self) -> int:
+        """Append buffered lines to the tape; returns the lines written.
+
+        Each line gets a trailing newline (the old join glued a later
+        recording onto the unterminated last line of an earlier one), and
+        the buffer empties on success so a second save - record() followed
+        by the atexit eject - cannot duplicate entries.
+        """
+        written = len(self.data)
+        if self.data:
+            with open(self.filename, "a") as f:
+                f.write("".join(f"{entry}\n" for entry in self.data))
+            self.data.clear()
         if self.vars:
             # user_vars fills from input() at % prompts - a %PASSWORD%
             # landed here verbatim (R24). Redact secret-looking NAMES in
@@ -60,6 +70,7 @@ class Recorder:
             }
             with open(self.filename + ".vars", "w") as f:
                 f.write(pprint.pformat(saved))
+        return written
 
 
 def command_listener(cmd: str) -> None:
@@ -87,8 +98,8 @@ def record(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     if not args:
         if vcr:
             print("Stop Recording")
-            vcr.save()
-            print(f"Finished recording saved to {vcr.filename} ({len(vcr.data):d} lines)")
+            written = vcr.save()
+            print(f"Finished recording saved to {vcr.filename} ({written:d} lines)")
             vcr = None
         else:
             print('Use "*record <filename>" to begin recording')
@@ -105,8 +116,8 @@ def record(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
         return
     if vcr:
         # Save off old recording session
-        vcr.save()
-        print(f"Saved existing recording to {vcr.filename} ({len(vcr.data):d} lines)")
+        written = vcr.save()
+        print(f"Saved existing recording to {vcr.filename} ({written:d} lines)")
     vcr = Recorder(filename, cluster.user_vars)
     print(f"Started new recording to {filename}")
     print(
