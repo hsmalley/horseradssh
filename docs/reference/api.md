@@ -23,9 +23,9 @@ Cluster(hostlist, auth=None, console=None, mux=None, defaults=None, commandline_
 | `defaults`            | Optional settings dict. Any key you omit is filled from the built-in defaults, so a partial dict works; keys you supply win.                    |
 | `commandline_options` | Optional `--keyword=value` dict.                                                                                                                |
 
-### `run_command(template)`
+### `run_command(template, initial_input=None)`
 
-Issues a command on all enabled, live hosts. Returns `{host: JobSummary}`.
+Issues a command on all enabled, live hosts. Returns `{host: JobSummary}`. `initial_input`, when given, is written to each command's stdin as the session opens — it feeds prompts such as `sudo -S` on hosts without a tty. It is not sent to hosts on a persistent `force_tty` session (their line discipline would echo it back); those get a console message instead.
 
 ### `settings(**overrides)`
 

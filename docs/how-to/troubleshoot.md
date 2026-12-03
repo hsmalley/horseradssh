@@ -51,7 +51,10 @@ If `quota.bytes` or `quota.lines` is set, RadSSH aborts the command after the li
 
 ## "sudo requires a tty"
 
-RadSSH does not provide a tty on by default. Run commands that need interactive input via the `*tty` plugin:
+RadSSH does not provide a tty on by default. Two ways to run commands that need interactive input:
+
+- Command lines starting with `sudo` are handled automatically: the shell prompts once for the sudo password and feeds it to every host on stdin (see [FAQ](../reference/faq.md#can-i-run-sudo)).
+- For any other prompt, use the `*tty` plugin, which gives each host an interactive pty session:
 
 ```text
 *tty <command>

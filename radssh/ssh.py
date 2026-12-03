@@ -320,8 +320,22 @@ def prime_persistent_session(s, stdout):
         return None
 
 
-def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8"):
-    """Run a command across a transport via exec_cmd. Capture stdout, stderr, and return code, streaming to an optional output queue"""
+def _uses_persistent_session(t):
+    """True when exec_command will talk to a force_tty persistent session instead of a fresh exec channel"""
+    return isinstance(t, paramiko.Transport) and any(
+        s.get_name() == t.remote_version for s in t._channels.values()
+    )
+
+
+def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=None):
+    """Run a command across a transport via exec_cmd. Capture stdout, stderr, and return code, streaming to an optional output queue.
+
+    initial_input, when given, is written to the command's stdin right after
+    the session is opened — the channel buffers it until the remote process
+    reads, so this feeds prompts (such as sudo -S) without a tty. It is only
+    sent on a fresh exec channel: a persistent force_tty session echoes its
+    line discipline back into the captured output.
+    """
     return_code = None
     if isinstance(t, paramiko.Transport) and t.is_authenticated():
         stdout = StreamBuffer(streamQ, (str(host), False), blocksize=2048, encoding=encoding)
@@ -343,6 +357,8 @@ def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8"):
             s.set_name(t.name)
             xcmd = cmd
             s.exec_command(xcmd)  # nosec B601
+        if initial_input and not persistent_session:
+            s.sendall(initial_input.encode(encoding, "replace"))
         stdout_eof = stderr_eof = False
         quiet_increment = 0.4
         quiet_time = 0
@@ -873,8 +889,13 @@ class Cluster:
 
         return cmd
 
-    def run_command(self, template):
-        """Execute a command line (template) string across all enabled host connections"""
+    def run_command(self, template, initial_input=None):
+        """Execute a command line (template) string across all enabled host connections.
+
+        initial_input is written to each command's stdin as it starts (see
+        exec_command); hosts on a persistent force_tty session get a console
+        message instead, since their line discipline would echo it back.
+        """
         result = {}
         last_interrupt = 0
         chunker = Chunker(self.chunk_size, self.chunk_delay)
@@ -888,6 +909,12 @@ class Cluster:
             ordered_list = []
             for k in chunk:
                 t = self.connections[k]
+                host_input = initial_input
+                if host_input and _uses_persistent_session(t):
+                    self.console.message(
+                        f"{k}: input not sent - persistent tty session would echo it back"
+                    )
+                    host_input = None
 
                 # Patch up command line with host/mux specific data prior to queueing
                 cmd = self.prep_command(template, k)
@@ -907,6 +934,7 @@ class Cluster:
                             self.quota,
                             self.console.q,
                             self.defaults["character_encoding"],
+                            host_input,
                         )
                     ] = k
                 else:
@@ -919,6 +947,7 @@ class Cluster:
                             self.quota,
                             None,
                             self.defaults["character_encoding"],
+                            host_input,
                         )
                     ] = k
             # Wait for background jobs to complete

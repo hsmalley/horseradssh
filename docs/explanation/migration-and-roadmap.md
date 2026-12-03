@@ -32,7 +32,7 @@ What has changed in 1.3.x, what is deprecated, and where HorseradSSH is headed.
 - ~~CI pipeline~~ Delivered: GitHub Actions runs ruff, mypy, the pytest suite, a Python 3.14/3.15 x Paramiko 4/5 matrix, a packaging check, and the full pre-commit hook suite on every pull request.
 - ~~Mark `hostkey.py` deprecated~~ Deprecated in 1.1, removed in the fork.
 - ~~Phase 2 remainder~~ Delivered: `*sh` runs `subprocess.run` on an explicit argument list (`$SHELL`, falling back to `bash`), `KnownHosts.save()` writes 0600, and `AuthManager.read_auth_file` refuses a group- or world-accessible authfile on POSIX (warning, then the non-fatal skip a missing file gets).
-- Still open: the non-phase items in [TODO](../TODO.md) — GSSAPI, interactive input (`SUDO_ASKPASS`), API executors, and promoting the Unreleased notes to a `CHANGELOG.md`.
+- Still open: the non-phase items in [TODO](../TODO.md) — GSSAPI, API executors, and promoting the Unreleased notes to a `CHANGELOG.md`.
 
 ## Compatibility notes
 

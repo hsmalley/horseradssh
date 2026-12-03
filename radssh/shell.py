@@ -36,7 +36,7 @@ from typing import Any
 import paramiko
 
 from . import config, ssh
-from .console import RadSSHConsole, ansi_supported, monochrome
+from .console import RadSSHConsole, ansi_supported, monochrome, user_password
 
 # star is the star_commands module, or a NullStarCommands fallback instance
 star: Any
@@ -81,6 +81,24 @@ with contextlib.suppress(OSError):
 ################################################################################
 
 command_listeners: list = []
+
+
+def prepare_sudo(cmdline, args):
+    """Make a sudo command line usable without a remote tty.
+
+    sudo then reads its password from stdin (-S is inserted when the line
+    does not already ask for it), fed from one local prompt answered for all
+    hosts. Returns (command line, text to send as stdin); an empty answer
+    sends nothing, for NOPASSWD setups. The password travels over each
+    host's encrypted channel stdin — never in argv (where remote `ps` would
+    show it), a file, or the session log. One password per command line:
+    a compound line with several sudo prompts only gets the first answered.
+    """
+    password = user_password("sudo password (Enter for none): ")
+    initial_input = f"{password}\n" if password else None
+    if "-S" not in args[1:]:
+        cmdline = cmdline.replace(args[0], args[0] + " -S", 1)
+    return cmdline, initial_input
 
 
 def shell(cluster, logdir=None, playbackfile=None, defaults=None):
@@ -142,7 +160,10 @@ def shell(cluster, logdir=None, playbackfile=None, defaults=None):
                         cluster.console.message(f"Switched cluster from {cluster!r} to {ret!r}")
                         cluster = ret
                     continue
-                r = cluster.run_command(cmd)
+                initial_input = None
+                if os.path.basename(args[0]) == "sudo":
+                    cmd, initial_input = prepare_sudo(cmd, args)
+                r = cluster.run_command(cmd, initial_input=initial_input)
                 if logdir:
                     cluster.log_result(logdir, encoding=defaults["character_encoding"])
                 # Quick summary report, if jobs failed

@@ -40,7 +40,9 @@ Yes. Switches needing a tty are detected by the `force_tty` setting (default: `C
 
 ### Can I run `sudo`?
 
-No, if you need to enter a password interactively. Use a `NOPASSWD` sudo configuration and a `!requiretty` environment.
+Yes. When a command line starts with `sudo`, the shell prompts once, locally, for the sudo password and feeds it to every host's stdin — `sudo -S` is inserted automatically when the line does not already use it. Press Enter instead of typing a password to feed nothing, for `NOPASSWD` setups. The password travels over each host's encrypted channel stdin: it never appears in the remote process list, in a file, or in the session log.
+
+Two limits: a compound line with several `sudo` prompts gets only the first password answered (one prompt per command line), and hosts connected through a persistent `force_tty` session are skipped with a console message — their line discipline would echo the password back into the captured output; use `*tty` there. A `requiretty` rule in sudoers is sudo policy and still applies.
 
 ### How do I change my configuration settings?
 
