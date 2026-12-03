@@ -5,6 +5,9 @@ on:
   # pull request builds twice (once for the branch push, once for the PR)
   push:
     branches: [main]
+    # A v* tag builds too: bump radssh.version_info, push a matching tag, and
+    # the package job below refuses a tag that does not name the built version
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -62,6 +65,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv build
+      # A tag build must match the version it names: bumping the tag without
+      # radssh.version_info (or the reverse) fails before anything ships
+      - name: Tag must match the built version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          base=$(basename dist/*.whl)
+          ver=${base#horseradssh-}
+          ver=${ver%%-py*}
+          if [ "v$ver" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match package version $ver (radssh.version_info)"
+            exit 1
+          fi
       - name: Assert sdist and wheel ship the plugin tree
         run: |
           set -euo pipefail
