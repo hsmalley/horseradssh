@@ -347,7 +347,9 @@ def radssh_shell_main():
     logdir = os.path.expanduser(time.strftime(defaults.get("logdir", "")))
     if logdir:
         if not os.path.exists(logdir):
-            os.mkdir(logdir)
+            # makedirs, not mkdir: a configured logdir like tmp/%Y/... has
+            # parents that do not exist yet
+            os.makedirs(logdir)
         logging.basicConfig(filename=os.path.join(logdir, "radssh.log"), format=logformat)
     else:
         logging.basicConfig(format=logformat)

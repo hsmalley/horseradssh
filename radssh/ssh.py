@@ -1187,7 +1187,8 @@ class Cluster:
                             )
                         )
             else:
-                bad.append((k, f"({connect_time:8.3f}s) {str(t)}"))
+                # Same width as the connected rows above, so *info columns line up
+                bad.append((k, f"({connect_time:7.3f}s) {str(t)}"))
         return good + bad
 
     def connection_summary(self):
