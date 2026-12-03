@@ -287,7 +287,12 @@ def connection_worker(
     # to, or an already established socket-like object. If conn is not
     # filled in, use the label as the hostname.
     if not conn:
-        conn = host
+        # str() the label: an API caller handing over an ipaddress object
+        # (the shape ip.lookup produces) fell through to the sock-like
+        # branch below, where paramiko dies with "AttributeError: ... has
+        # no attribute 'settimeout'" - upstream radssh issue #53 / PR #54
+        conn = str(host)
+        host = conn
     if isinstance(conn, str):
         hostname = sshconfig.get("hostname", conn)
         port = sshconfig.get("port", "22")

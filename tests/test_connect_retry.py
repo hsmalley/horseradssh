@@ -325,3 +325,27 @@ def test_mux_sessions_own_their_connections_and_mux_data(monkeypatch):
         assert cluster.unhealthy_connections() == []
     finally:
         cluster.close_connections()
+
+
+def test_connection_worker_stringifies_an_api_supplied_label(monkeypatch):
+    # connection_worker(host=ipaddress object, conn=None) left conn as the
+    # object: the sock-like branch handed it to paramiko.Transport, which
+    # died with "AttributeError: ... no attribute 'settimeout'" - upstream
+    # radssh issue #53 / PR #54's one-line fix.
+    import ipaddress
+
+    from radssh.authmgr import AuthManager
+
+    seen = {}
+
+    def refuse(address, timeout=None):
+        seen["addr"] = address
+        raise OSError("stop before the handshake")
+
+    monkeypatch.setattr(ssh.socket, "create_connection", refuse)
+    with pytest.raises(OSError, match="stop before the handshake"):
+        ssh.connection_worker(
+            ipaddress.ip_address("10.0.0.1"), None, AuthManager(auth_file=None, try_auth_none=False)
+        )
+    # the str branch ran: a plain (host, port) tuple, both members str/int
+    assert seen["addr"] == ("10.0.0.1", 22)
