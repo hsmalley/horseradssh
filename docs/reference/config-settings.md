@@ -44,13 +44,42 @@ Columns: setting key, default value, description.
 
 ## Host key / SSH config
 
-| Setting             | Default                 | Description                                                                      |
-| ------------------- | ----------------------- | -------------------------------------------------------------------------------- |
-| `ssh_config`        | `~/.ssh/config`         | OpenSSH config file to use for host verification (not `hostkey.verify`—obsolete) |
-| `force_tty`         | `Cisco,force10networks` | Comma-separated SSH server identifiers needing a forced tty                      |
-| `force_tty.signon`  | `term length 0`         | Command issued at signon for forced tty                                          |
-| `force_tty.signoff` | `term length 20`        | Command issued at signoff for forced tty                                         |
-| `try_auth_none`     | `off`                   | `on` / `off`—initial auth-none probe (needed by OpenSSH 4.3 banner)              |
+| Setting             | Default                 | Description                                                                                                                                                              |
+| ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ssh_config`        | `~/.ssh/config`         | OpenSSH config file read for connection and host-key verification (not `hostkey.verify`—obsolete). See [Supported `ssh_config` keywords](#supported-ssh_config-keywords) |
+| `force_tty`         | `Cisco,force10networks` | Comma-separated SSH server identifiers needing a forced tty                                                                                                              |
+| `force_tty.signon`  | `term length 0`         | Command issued at signon for forced tty                                                                                                                                  |
+| `force_tty.signoff` | `term length 20`        | Command issued at signoff for forced tty                                                                                                                                 |
+| `try_auth_none`     | `off`                   | `on` / `off`—initial auth-none probe (needed by OpenSSH 4.3 banner)                                                                                                      |
+
+### Supported `ssh_config` keywords
+
+`ssh_config` feeds the connection as well as host-key verification. RadSSH reads these keywords:
+
+| Keyword                                      | How RadSSH uses it                                                                                                                                                      |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hostname`, `port`, `user`                   | Target host, port, and login name for the connection                                                                                                                    |
+| `proxycommand`                               | Proxy command Paramiko runs as the transport's tunnel                                                                                                                   |
+| `connecttimeout`                             | Seconds to wait for the connection                                                                                                                                      |
+| `loglevel`                                   | Mapped to Paramiko's logging levels (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`)                                                                                   |
+| `ciphers`, `kexalgorithms`, `macs`           | Limit the transport's algorithm lists to what the file allows                                                                                                           |
+| `identityfile`                               | Keys to try, ahead of the agent (defaults: `id_rsa`, `id_ed25519`, `id_dsa`, `id_ecdsa`)                                                                                |
+| `identitiesonly`                             | `yes` uses only the configured keys and skips the agent                                                                                                                 |
+| `pubkeyauthentication`                       | `no` skips the `publickey` method                                                                                                                                       |
+| `passwordauthentication`                     | `no` skips the password method                                                                                                                                          |
+| `kbdinteractiveauthentication`               | `no` skips the keyboard-interactive method                                                                                                                              |
+| `preferredauthentications`                   | Order the auth methods are tried in (default: `publickey`, password)                                                                                                    |
+| `numberofpasswordprompts`                    | Password attempts before giving up (default: 3)                                                                                                                         |
+| `batchmode`                                  | `yes` disables interactive prompts; pair it with credentials supplied ahead of time ([Run without a terminal](../how-to/script-with-the-api.md#run-without-a-terminal)) |
+| `hostkeyalias`                               | Name used for the known_hosts lookup instead of `hostname`                                                                                                              |
+| `hostkeyalgorithms`                          | Key types to accept from the server; when known_hosts already holds keys for the host, only the recorded types are requested                                            |
+| `stricthostkeychecking`                      | `ask` (default) prompts for new keys, `yes` refuses unknown keys, `no` accepts new keys without asking                                                                  |
+| `checkhostip`                                | `yes` also records and verifies the IP-address entry                                                                                                                    |
+| `hashknownhosts`                             | `yes` stores hashed host entries                                                                                                                                        |
+| `userknownhostsfile`, `globalknownhostsfile` | The known_hosts files to read and update                                                                                                                                |
+| `permitlocalcommand`, `localcommand`         | `permitlocalcommand yes` runs `localcommand` locally at connect time, expanding `%d`, `%h`, `%l`, `%n`, `%p`, `%r`, `%u`, and `%C` (executed directly, without a shell) |
+
+Anything else in the file is ignored. `ProxyJump` is one of the ignored keywords: RadSSH reads `proxycommand` only, so a `ProxyJump` stanza connects directly to the target with no warning. Until RadSSH translates it, write the equivalent `ProxyCommand ssh -W %h:%p bastion`.
 
 ## Quotas
 

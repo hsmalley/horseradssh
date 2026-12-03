@@ -50,6 +50,10 @@ def documented_setting_keys() -> set[str]:
     for line in DOC.read_text().splitlines():
         if line.startswith("## "):
             section = line[3:]
+        elif line.startswith("### "):
+            # Subsections are deep dives (the ssh_config keyword table),
+            # not RadSSH settings tables
+            section = ""
         elif line.startswith("| `") and section in SETTING_SECTIONS:
             keys.add(line.split("`")[1])
     return keys
