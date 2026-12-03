@@ -81,3 +81,24 @@ def test_authenticate_walks_every_method_while_auth_is_failing(monkeypatch):
     assert not result
     # Both configured methods were tried (the point of ordering them)
     assert transport.auth_password_calls >= 2
+
+
+def test_auth_none_uses_the_ssh_config_user():
+    # F4: auth_none resolved auth_user from ssh_config ("User bob") and
+    # then passed the shell's default user instead - on a server that
+    # accepts the none method, the session logged in as the wrong
+    # identity and reported success for it.
+    class _NoneAcceptingTransport(_StubTransport):
+        def __init__(self):
+            super().__init__()
+            self.auth_none_calls = []
+
+        def auth_none(self, username):
+            self.auth_none_calls.append(username)
+            return []  # no raise: the server accepted "none"
+
+    auth = AuthManager("tester", auth_file=None, try_auth_none=True)
+    transport = _NoneAcceptingTransport()
+    sshconfig = dict(_SSH_CONFIG, user="bob")
+    assert auth.authenticate(transport, sshconfig)
+    assert transport.auth_none_calls == ["bob"]

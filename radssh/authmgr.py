@@ -393,7 +393,7 @@ class AuthManager:
             T.save_banner = None
             server_authtypes_supported = preferred_auth_types
             if self.try_auth_none:
-                T.auth_none(self.default_user)
+                T.auth_none(auth_user)
                 # If by some miracle or misconfiguration, auth_none succeeds...
                 return True
         except paramiko.BadAuthenticationType as e:
