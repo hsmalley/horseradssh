@@ -14,7 +14,11 @@ The interactive shell. Arguments are hostnames or IP addresses (bash expansion w
 
 ## `python -m radssh.config [> file]`
 
-Prints the default settings template (comment-only). Save to `~/.radssh_config` to create a user settings file.
+Prints the default settings template (comment-only). Save to `~/.radssh_config` to create a user settings file:
+
+```bash
+python -m radssh.config > ~/.radssh_config
+```
 
 ## `python -m radssh.pkcs [--encrypt|--decrypt] [--key=<path>] [--sha1|--sha256] <plaintext>`
 

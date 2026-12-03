@@ -4,6 +4,13 @@ RadSSH handles any command line starting with `*` itself and doesn't send it to 
 
 > A StarCommand is an `*`-prefixed meta-command handled within RadSSH, not on the remote hosts.
 
+Two of them at the prompt:
+
+```text
+*help    list the registered commands with their synopses
+*info    show connection details for the cluster
+```
+
 ## Built-in commands
 
 | Command         | Usage                                | Description                                                                                                                                                                                                                                     |

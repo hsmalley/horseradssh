@@ -1,6 +1,6 @@
-# Secure credentials
+# How to secure credentials
 
-Use this guide to keep passwords out of plain-text files and out of your config.
+This guide shows you how to keep passwords out of plain-text files and out of your config.
 
 ## Recommended approach: SSH keys + PKCS-OAEP-encrypted passwords
 
@@ -8,6 +8,13 @@ RadSSH supports two authentication styles: SSH public key (preferred) and passwo
 
 - SSH keys: RadSSH reads `~/.ssh/config` `IdentityFile`, `IdentitiesOnly`, and `~/.ssh/known_hosts`—standard OpenSSH trust.
 - Password: stored in `~/.radssh_auth` (plaintext) or, better, encrypted via the `radssh.pkcs` utility.
+
+Work through the rest of this guide in that order:
+
+1. Generate a key pair and install the public key on your hosts.
+2. Encrypt each password with `python -m radssh.pkcs`.
+3. Write the entries into `~/.radssh_auth` and make it owner-only.
+4. Audit the file so a forgotten plaintext entry doesn't linger.
 
 ## Generate a key (if you don't have one)
 

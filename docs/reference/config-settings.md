@@ -129,3 +129,9 @@ Passing an obsolete setting prints a warning and the setting is ignored.
 ## File format
 
 Settings files use `keyword=value` lines, with `#` as a comment prefix. Blank lines are ignored. The `user.settings` file format is identical to the system file format.
+
+```text
+# comment line
+loglevel=INFO
+shell.prompt=RadSSH $
+```

@@ -8,7 +8,13 @@ A Python package that builds on Paramiko to give you a parallel shell-like envir
 
 ### How do I install RadSSH?
 
-From a checkout, run `uv venv && uv pip install .` (uv reads `.python-version`) or `pip install .` on a Python 3.14 or newer interpreter. The distribution isn't published to PyPI. See [Install how-to](../how-to/install.md).
+From a checkout, with a Python 3.14 or newer interpreter:
+
+```bash
+uv venv && uv pip install .
+```
+
+`uv` reads `.python-version`; plain `pip install .` works too. The distribution isn't published to PyPI. See [Install how-to](../how-to/install.md).
 
 ### What Python versions does RadSSH support?
 

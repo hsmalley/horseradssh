@@ -1,6 +1,6 @@
-# Script with the API
+# How to script with the API
 
-Use this guide to drive RadSSH from Python.
+This guide shows you how to drive RadSSH from Python.
 
 ## Minimal example
 

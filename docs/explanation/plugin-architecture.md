@@ -1,6 +1,6 @@
 # Plugin architecture
 
-RadSSH is extensible through a small, well-documented plugin system. Plugins are Python modules that the shell imports at startup.
+RadSSH is extensible through a small, well-documented plugin system because everything outside the minimal core belongs in a plugin. Plugins are Python modules that the shell imports at startup.
 
 ## Why plugins
 

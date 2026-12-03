@@ -1,6 +1,6 @@
 # Architecture
 
-RadSSH is a layered Python package built on Paramiko. The layers move from SSH transport up to the interactive shell.
+RadSSH is a layered Python package built on Paramiko, because the protocol work—transport, authentication, and channels—is Paramiko's job. The layers move from SSH transport up to the interactive shell.
 
 ## Layer diagram
 

@@ -1,6 +1,6 @@
 # Design principles
 
-RadSSH is built on five principles. They explain why the shell behaves the way it does, even when the behavior feels odd.
+RadSSH is built on five principles, which is why the shell behaves the way it does, even when the behavior feels odd.
 
 ## Simple
 

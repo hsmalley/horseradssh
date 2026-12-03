@@ -1,13 +1,13 @@
 # Get started with RadSSH
 
-This tutorial takes you from a clean install to a live parallel session and a completed command. It assumes you have basic command-line familiarity and have never used RadSSH.
+In this tutorial you'll take a clean install to a live parallel session and a completed command. It assumes you have basic command-line familiarity and have never used RadSSH.
 
 You'll build the following:
 
-- A verified-installed RadSSH environment
-- A real SSH session against three hosts
-- A parallel command run across those hosts
-- One in-session meta-command (`*info`)
+1. A verified-installed RadSSH environment
+2. A real SSH session against three hosts
+3. A parallel command run across those hosts
+4. One in-session meta-command (`*info`)
 
 **Time:** about 15 minutes.
 

@@ -1,6 +1,6 @@
-# Write a plugin
+# How to write a plugin
 
-Use this guide to add a custom `*command` (or a custom host lookup) to the RadSSH shell.
+This guide shows you how to add a custom `*command` (or a custom host lookup) to the RadSSH shell.
 
 ## Prerequisites
 
@@ -64,9 +64,13 @@ def star_greet(cluster, logdir, cmdline, *args):
 star_commands = {"*greet": StarCommand(star_greet, synopsis="Show cluster size")}
 ```
 
-Save it as `~/radssh_plugins/greet.py`, restart the shell, and run `*greet`.
-
 Give the handler a docstring, or pass `help_text=` to `StarCommand`. The class reads `help_text` first and the handler docstring second; a command with neither gets the placeholder text "Help not provided and no docstring available" when you ask for `*help`.
+
+In sequence:
+
+1. Create the plugin directory you listed in `plugins=` (for example `~/radssh_plugins`).
+2. Save the module into it as `greet.py`.
+3. Restart the shell and run `*greet`.
 
 ## Passive variables
 

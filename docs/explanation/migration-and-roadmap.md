@@ -1,6 +1,6 @@
 # Migration and roadmap
 
-What has changed in 1.3.x, what's deprecated, and where HorseradSSH is headed.
+HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this page records what changed in 1.3.x, what's deprecated, and where HorseradSSH is headed.
 
 ## 1.3.0 (current)
 

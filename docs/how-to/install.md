@@ -1,6 +1,6 @@
-# Install HorseradSSH
+# How to install HorseradSSH
 
-Use this guide to install HorseradSSH in a fresh environment, in a virtual environment, or from source.
+This guide shows you how to install HorseradSSH in a fresh environment, in a virtual environment, or from source.
 
 ## Prerequisites
 
@@ -80,21 +80,21 @@ The distribution is named `horseradssh` (not yet published to PyPI); `pip` resol
 
 ## Verify the install
 
-Confirm that the plugin framework imports:
+1. Confirm that the plugin framework imports:
 
-```bash
-python -c "import radssh.plugins; print('plugins import OK')"
-```
+   ```bash
+   python -c "import radssh.plugins; print('plugins import OK')"
+   ```
 
-You see `plugins import OK`.
+   You see `plugins import OK`.
 
-Then run the diagnostic module:
+2. Run the diagnostic module:
 
-```bash
-python -m radssh
-```
+   ```bash
+   python -m radssh
+   ```
 
-The output looks like this:
+   The output looks like this:
 
 - The RadSSH version and the `radssh` module path
 - The Paramiko and cryptography versions and paths

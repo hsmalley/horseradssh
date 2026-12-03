@@ -1,6 +1,6 @@
 # Configuration precedence
 
-RadSSH merges settings from four sources, in increasing order of precedence (later overrides earlier):
+RadSSH merges settings from four sources in increasing order of precedence, so that a keyword set in more than one place always resolves the same way (later overrides earlier):
 
 1. **Embedded defaults**—the `default_config` string inside `radssh/config.py`. Always present. Always wins if no other source sets the same keyword.
 2. **System config**—`/etc/radssh_config` (if present). Overrides embedded defaults.

@@ -1,6 +1,13 @@
-# Troubleshoot RadSSH
+# How to troubleshoot RadSSH
 
-Use this guide to diagnose common failure modes.
+This guide shows you how to diagnose common failure modes.
+
+Narrow any failure down in this order, then jump to the matching section below:
+
+1. Reproduce it and note which hosts are affected—`*info` lists failed hosts with the specific error.
+2. Read the session log (`session_*/out.log` and `err.log`) for the per-host error.
+3. Match the symptom to a section below and apply its checks.
+4. If the logs say too little, restart with `--loglevel=DEBUG` (see Debug logging).
 
 ## Connection failed
 

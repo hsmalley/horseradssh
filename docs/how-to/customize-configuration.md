@@ -1,6 +1,6 @@
-# Customize configuration
+# How to customize configuration
 
-Use this guide to set RadSSH behavior without editing code.
+This guide shows you how to set RadSSH behavior without editing code.
 
 ## Where settings live
 
