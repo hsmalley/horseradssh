@@ -258,9 +258,14 @@ class AuthManager:
             with open(auth_file) as f:
                 for line_no, line in enumerate(f, 1):
                     line = line.rstrip("\n\r")
-                    fields = line.split("|", 2)
-                    if not line.strip() or fields[0].startswith("#"):
+                    # Strip BEFORE the comment test: fields[0] only starts
+                    # with "#" when the line itself does, so "  # note" fell
+                    # through to len(fields) == 1 and loaded as the default
+                    # password for every host
+                    stripped = line.strip()
+                    if not stripped or stripped.startswith("#"):
                         continue
+                    fields = line.split("|", 2)
                     filter = fields.pop(1) if len(fields) == 3 else None
                     data = fields[-1]
                     if fields[0] == "password" or len(fields) == 1:
@@ -510,19 +515,33 @@ class AuthManager:
             if filter and filter != "*":
                 # peer_address, not getpeername: on a tunneled transport
                 # the socket is the jump host, and the filter scopes a
-                # password to the TARGET's network
-                remote_ip = parse_address(peer_address(T)[0])
+                # password to the TARGET's network. The peer is not always
+                # an IP: a hostname target (radssh_peer) or a ProxyCommand
+                # socket ("unknown", "") makes parse_address raise - which
+                # used to abort authentication outright whenever any filter
+                # existed. A name falls through to fnmatch instead.
+                peer = str(peer_address(T)[0])
                 try:
-                    if not glob_contains(filter, remote_ip):
-                        continue
+                    remote_ip: Any = parse_address(peer)
                 except ValueError:
+                    remote_ip = None
+                if remote_ip is None:
+                    # Network filters cannot match a name that never parsed:
+                    # fail closed on them, match target name or peer string
+                    if not (fnmatch.fnmatch(T.name, filter) or fnmatch.fnmatch(peer, filter)):
+                        continue
+                else:
                     try:
-                        if remote_ip not in parse_network(filter):
+                        if not glob_contains(filter, remote_ip):
                             continue
                     except ValueError:
-                        # Not a glob or network - try name based matching (fnmatch style, not regex)
-                        if not fnmatch.fnmatch(T.name, filter):
-                            continue
+                        try:
+                            if remote_ip not in parse_network(filter):
+                                continue
+                        except ValueError:
+                            # Not a glob or network - try name based matching (fnmatch style, not regex)
+                            if not fnmatch.fnmatch(T.name, filter):
+                                continue
             try:
                 if as_password:
                     try:

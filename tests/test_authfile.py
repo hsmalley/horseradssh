@@ -129,3 +129,15 @@ def test_read_auth_file_loads_owner_only_file(tmp_path, monkeypatch):
         warnings.simplefilter("error")
         manager = AuthManager(default_user="u", auth_file="~/.radssh_auth", try_auth_none=False)
     assert len(manager.passwords) == 1
+
+
+def test_read_auth_file_ignores_indented_comments(tmp_path):
+    # fields[0].startswith("#") only matched comments flush with column 1:
+    # "  # note" had len(fields) == 1 and was loaded as the default
+    # password for every host in the file.
+    authfile = tmp_path / "auth"
+    authfile.write_text("  # indented note\nreal-default\npassword|neptune|real-secret\n")
+    authfile.chmod(0o600)
+    manager = AuthManager(default_user="u", auth_file=str(authfile), try_auth_none=False)
+    assert str(manager.default_passwords[None]) == "real-default"
+    assert [(scope, str(pw)) for scope, pw in manager.passwords] == [("neptune", "real-secret")]

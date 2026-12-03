@@ -128,3 +128,27 @@ def test_try_auth_filters_match_the_tunneled_target_not_the_jump_host():
     auth.try_auth(transport, candidates, as_password=True, auth_user="bob")
     # The target's filter matched; the jump-scoped password never went out
     assert transport.passwords == [("bob", "target-secret")]
+
+
+def test_try_auth_hostname_peer_falls_through_to_name_matching():
+    # parse_address ran OUTSIDE the ValueError handler: a hostname peer
+    # (tunneled radssh_peer, or a ProxyCommand socket reporting "unknown")
+    # raised straight out of try_auth and aborted authentication whenever
+    # any authfile entry had a host filter.
+    class _HostnamePeerTransport(_StubTransport):
+        def __init__(self):
+            super().__init__()
+            self.passwords = []
+            self.radssh_peer = ("bastion.example.org", 22)
+
+        def auth_password(self, username, password):
+            self.passwords.append((username, password))
+            return []
+
+    transport = _HostnamePeerTransport()
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    # Network filter first: it cannot match a peer that never parsed as an
+    # IP, so it must skip (fail closed) rather than crash or offer.
+    candidates = [("10.0.0.*", "net-only"), ("stub*", "name-match")]
+    auth.try_auth(transport, candidates, as_password=True, auth_user="bob")
+    assert transport.passwords == [("bob", "name-match")]
