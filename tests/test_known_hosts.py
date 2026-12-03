@@ -475,3 +475,46 @@ def test_checkhostip_checks_the_configured_target_not_the_jump_host(tmp_path):
     }
     # Pre-fix this raised "Missing known_hosts entry for IP: 10.9.9.9"
     kh.verify_transport_key(t, "web1.example.org", 22, sshconfig)
+
+
+def test_repeated_misses_do_not_grow_the_index(tmp_path):
+    # R5: _index is a defaultdict - READING it for a missing host created
+    # the key, so every distinct miss grew the table for the session's life
+    key = paramiko.RSAKey.generate(2048)
+    path = tmp_path / "known_hosts"
+    path.write_text(_line(key) + "\n")
+    hosts = KnownHosts(str(path))
+    before = len(hosts._index)
+    for name in ("a.example", "b.example", "c.example"):
+        assert list(hosts.matching_keys(name)) == []
+    assert len(hosts._index) == before  # pre-fix: +3
+
+
+def test_parsed_entries_reuse_until_the_table_changes(tmp_path, monkeypatch):
+    # R5: every call re-parsed key lines from base64 - four times per
+    # connect. A repeat lookup must be free; add() must drop the memo so
+    # a newly accepted key is still found.
+    import radssh.known_hosts as kh
+
+    key1 = paramiko.RSAKey.generate(2048)
+    key2 = paramiko.RSAKey.generate(2048)
+    path = tmp_path / "known_hosts"
+    path.write_text(_line(key1, "one.example") + "\n")
+    hosts = KnownHosts(str(path))
+    assert list(hosts.matching_keys("one.example"))
+
+    real = kh.HostKeyEntry.from_line
+    calls = []
+
+    def counting(line, lineno=None, filename=None):
+        calls.append(line)
+        return real(line, lineno, filename)
+
+    monkeypatch.setattr(kh.HostKeyEntry, "from_line", staticmethod(counting))
+    assert list(hosts.matching_keys("one.example"))
+    assert list(hosts.matching_keys("one.example"))
+    assert calls == []  # memo hit: zero re-parses
+
+    hosts.add("two.example", key2)
+    found = list(hosts.matching_keys("two.example"))
+    assert found and calls  # invalidation: the new entry parses and matches

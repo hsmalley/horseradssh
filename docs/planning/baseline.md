@@ -44,3 +44,15 @@ Measured with `benchmarks/scale_baseline.py` against `benchmarks/sshd_fleet.sh` 
 uv run python benchmarks/scale_baseline.py --counts 10 100 500 1000
 ./benchmarks/sshd_fleet.sh down
 ```
+
+## Known-host lookup micro-bench (round 4, R5)
+
+Recorded 2026-12-03 on the same host, local-only (no fleet): generated known_hosts files driven through `radssh.known_hosts.KnownHosts.matching_keys`, timed with `time.perf_counter` over 1000 lookups. The hit loop uses 500 plain entries (one key line re-parsed per call before R5); the miss loop uses 250 entries hashed with per-line salts (the HMAC scan, which one connect repeats four times per host).
+
+| Loop (1000 lookups)                         | Before R5           | After R5 |
+| ------------------------------------------- | ------------------- | -------- |
+| Hit on a plain entry (parse per call)       | 15.4 ms             | 0.26 ms  |
+| Miss against 250 hashed entries (HMAC/line) | 720.3 ms            | 0.25 ms  |
+| Index keys created by the miss loop         | 1 per distinct miss | 0        |
+
+**Verified:** both loops run once per `(hostname, port)` afterward - the memo absorbs the repeats, and `add()`/`load()`/`clear()` drop it so a newly accepted key is still found (pinned by test). The hashed scan still runs on a _cold_ lookup: OpenSSH salts every line independently, so a dict probe can't replace the scan - only the memo removes the repeat cost, which is the shape the review's per-connect 4x figure described.

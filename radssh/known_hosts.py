@@ -246,6 +246,7 @@ class KnownHosts:
         self._index = defaultdict(list)
         self._hashed_hosts = []
         self._wildcards = []
+        self._match_memo: dict = {}  # (hostname, port) -> matching entries
         self._filename = filename
         if filename is not None:
             self.load(filename)
@@ -283,6 +284,7 @@ class KnownHosts:
                 self._hashed_hosts.append((hostname, lineno))
             else:
                 self._index[hostname].append(lineno)
+            self._match_memo.clear()
             if self._filename:
                 self.save()
         logging.getLogger("radssh.keys").info(
@@ -303,6 +305,7 @@ class KnownHosts:
         not cleared.  So multiple calls to `load` will produce a concatenation
         of the loaded files, in order.
         """
+        self._match_memo.clear()  # lines and indexes are about to change
         offset = len(self._lines)
         with open(filename) as f:
             for lineno, line in enumerate(f):
@@ -396,23 +399,39 @@ class KnownHosts:
         Generator for identifying all the matching HostKey entries for
         a given hostname or IP. Finds matches on exact lookup, hashed
         lookup, and wildcard matching, and pays heed to negation entries.
+
+        Results memoize per (hostname, port): one connect runs this four
+        times per host (connection_worker and check_record each read both
+        files), and every call used to re-parse the matched key lines from
+        base64 and re-run the hashed scan. add(), load(), and clear() drop
+        the memo when the table changes; a reload from disk builds a fresh
+        object. The hashed scan stays linear on a cold lookup - OpenSSH
+        salts every line independently, so only the memo (not a dict probe)
+        can remove the repeat cost.
         """
         if hostname and port != 22:
             hostname = f"[{hostname}]:{int(port):d}"
-        for lineno in self._index[hostname]:
+        memo_key = (hostname, port)
+        if memo_key in self._match_memo:
+            yield from self._match_memo[memo_key]
+            return
+        results = []
+        for lineno in self._index.get(hostname, ()):
             e = HostKeyEntry.from_line(self._lines[lineno], lineno, self._filename)
             if e and not e.negated(hostname):
-                yield e
+                results.append(e)
         for h, lineno in self._hashed_hosts:
             if h.startswith("|1|") and paramiko.HostKeys.hash_host(hostname, h) == h:
                 e = HostKeyEntry.from_line(self._lines[lineno], lineno, self._filename)
                 if e:
-                    yield e
+                    results.append(e)
         for pattern, lineno in self._wildcards:
             if HostKeyEntry.wildcard_match(hostname, pattern):
                 e = HostKeyEntry.from_line(self._lines[lineno], lineno, self._filename)
                 if e and not e.negated(hostname):
-                    yield e
+                    results.append(e)
+        self._match_memo[memo_key] = results
+        yield from results
 
     def check(self, hostname, key):
         """
@@ -439,6 +458,7 @@ class KnownHosts:
         self._index = defaultdict(list)
         self._hashed_hosts = []
         self._wildcards = []
+        self._match_memo.clear()
 
     def conditional_add(self, host, key, hash_hostname=False):
         """
