@@ -237,3 +237,167 @@ def test_prep_command_names_the_missing_version_for_a_transport_that_never_ident
         assert cluster.prep_command("echo %ssh_version%", "node1") == "echo No Connection"
     finally:
         cluster.close_connections()
+
+
+class _FakeChannel:
+    """Scripted channel: recv() drains the script, then reports EOF."""
+
+    def __init__(self, recv_script=(), stderr_script=(), exit_code=0, name="session"):
+        self.recv_script = list(recv_script)
+        self.stderr_script = list(stderr_script)
+        self.exit_code = exit_code
+        self.name = name
+        self.status_event = threading.Event()
+        self.sent = []
+        self.sent_all = []
+        self.executed = None
+        self.closed = False
+
+    def set_name(self, name):
+        self.name = name
+
+    def get_name(self):
+        return self.name
+
+    def exec_command(self, cmd):
+        self.executed = cmd
+
+    def settimeout(self, timeout):
+        self.timeout = timeout
+
+    def recv(self, nbytes):
+        if self.recv_script:
+            item = self.recv_script.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            return item
+        return b""
+
+    def recv_stderr(self, nbytes):
+        if self.stderr_script:
+            return self.stderr_script.pop(0)
+        return b""
+
+    def recv_ready(self):
+        # prime_persistent_session drains "accumulated" output first; none here
+        return False
+
+    def exit_status_ready(self):
+        return not self.recv_script
+
+    def recv_exit_status(self):
+        return self.exit_code
+
+    def send(self, data):
+        self.sent.append(data)
+
+    def sendall(self, data):
+        self.sent_all.append(data)
+
+    def close(self):
+        self.closed = True
+
+
+class _FakeTransport(paramiko.Transport):
+    """Transport subclass (exec_command type-checks isinstance) with no socket."""
+
+    def __init__(self, session=None, authenticated=True, channels=None):
+        # Transport is a Thread subclass: its name property asserts
+        # Thread.__init__ ran. No thread is started.
+        threading.Thread.__init__(self)
+        self._session = session
+        self._auth = authenticated
+        self._channels = channels if channels is not None else {}
+        self.remote_version = "SSH-2.0-OpenSSH_9.6"
+        self.name = "node1"
+
+    def is_authenticated(self):
+        return self._auth
+
+    def open_session(self):
+        return self._session
+
+
+def test_exec_command_streams_output_and_reads_the_return_code():
+    # exec_command is the core execution loop and was previously only ever
+    # exercised through mocks: completion status, exit code, both streams,
+    # and the console queue tagging all come from here
+    import queue as queue_mod
+
+    ssh.user_abort.clear()
+    channel = _FakeChannel(recv_script=[b"hello\n"], stderr_script=[b"warn\n"], exit_code=42)
+    out_q = queue_mod.Queue()
+
+    result = ssh.exec_command("node1", _FakeTransport(channel), "uptime", ssh.Quota(), out_q)
+
+    assert result.status == "*** Complete ***"
+    assert result.return_code == 42
+    # StreamBuffer.close() strips the trailing newline from the buffer
+    assert result.stdout == b"hello"
+    assert result.stderr == b"warn"
+    assert channel.executed == "uptime"
+    assert channel.closed
+    drained = []
+    while not out_q.empty():
+        drained.append(out_q.get())
+    assert drained == [(("node1", False), "hello"), (("node1", True), "warn")]
+
+
+def test_exec_command_enforces_the_byte_quota():
+    ssh.user_abort.clear()
+    channel = _FakeChannel(recv_script=[b"x" * 100])
+    quota = ssh.Quota({"quota.bytes": 10})
+
+    result = ssh.exec_command("node1", _FakeTransport(channel), "yes", quota, None)
+
+    assert result.status == "*** Byte Limit (10) Reached ***"
+    assert result.return_code is None  # killed by quota, not by the command
+    assert result.stdout == b"x" * 100
+    assert channel.closed
+
+
+def test_exec_command_skips_unauthenticated_connections():
+    ssh.user_abort.clear()
+    # Failed connections live in cluster.connections as plain objects
+    for dead in (object(), _FakeTransport(authenticated=False)):
+        result = ssh.exec_command("node1", dead, "uptime", ssh.Quota(), None)
+        assert result.status == "*** Skipped ***"
+        assert result.return_code is None
+        assert result.stdout == b""
+
+
+def test_exec_command_feeds_initial_input_on_a_fresh_session():
+    ssh.user_abort.clear()
+    channel = _FakeChannel(recv_script=[b"ok\n"])
+
+    ssh.exec_command(
+        "node1",
+        _FakeTransport(channel),
+        "sudo -S id",
+        ssh.Quota(),
+        None,
+        initial_input="hunter2\n",
+    )
+
+    # Encoded bytes on the command's stdin, right after exec_command opens it
+    assert channel.sent_all == [b"hunter2\n"]
+
+
+def test_exec_command_drives_a_persistent_force_tty_session_to_its_prompt():
+    ssh.user_abort.clear()
+    channel = _FakeChannel(
+        recv_script=[b"router1#", b"uptime output\r\nrouter1#"],
+        name="SSH-2.0-OpenSSH_9.6",  # discovery key: name == transport.remote_version
+    )
+    transport = _FakeTransport(channels={0: channel})
+
+    result = ssh.exec_command("node1", transport, "uptime", ssh.Quota(), None)
+
+    # Prompt primed (newlines), command line sent, return when the prompt came back
+    assert "\n\n\n\n\n" in channel.sent_all
+    assert channel.sent == ["uptime\n"]
+    assert result.status == "*** Returned To Prompt ***"
+    assert result.return_code == 0  # persistent sessions have no real exit status
+    # The session must survive for the next command
+    assert not channel.closed
+    assert b"Start of Exec" in result.stdout
