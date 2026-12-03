@@ -60,13 +60,12 @@ Columns: setting key, default value, description.
 
 ## Plugins and auth
 
-| Setting           | Default            | Description                                                                                                                                                                                                                                                                              |
-| ----------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plugins`         | (none)             | Plugin directories, separated by `;`. The shell appends its own system plugin directory                                                                                                                                                                                                  |
-| `disable_plugins` | (none)             | Comma-separated plugin names to skip                                                                                                                                                                                                                                                     |
-| `authfile`        | `~/.radssh_auth`   | AuthFile path                                                                                                                                                                                                                                                                            |
-| `gssapi`          | `off`              | `on` / `off` — try `gssapi-with-mic` (Kerberos) first where the server offers it. Needs Paramiko 4.x (paramiko 5.0.0 removed GSSAPI) and a GSSAPI provider (the python `gssapi` module); when either is missing, RadSSH logs why and continues with the remaining authentication methods |
-| `user.settings`   | `~/.radssh_config` | Override for the user settings file; blank disables user settings                                                                                                                                                                                                                        |
+| Setting           | Default            | Description                                                                             |
+| ----------------- | ------------------ | --------------------------------------------------------------------------------------- |
+| `plugins`         | (none)             | Plugin directories, separated by `;`. The shell appends its own system plugin directory |
+| `disable_plugins` | (none)             | Comma-separated plugin names to skip                                                    |
+| `authfile`        | `~/.radssh_auth`   | AuthFile path                                                                           |
+| `user.settings`   | `~/.radssh_config` | Override for the user settings file; blank disables user settings                       |
 
 ## Plugin-specific settings
 

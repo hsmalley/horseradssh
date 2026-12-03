@@ -82,12 +82,6 @@ quota.bytes=0
 # Connection & Authentication Options
 # Username defaults to $SSH_USER (or $USER) if not set here
 # username=root
-# GSSAPI (Kerberos) authentication: off/on. When on, gssapi-with-mic is
-# tried first where the server offers it. This needs a Paramiko with GSSAPI
-# support (paramiko 5.0.0 removed it) plus a GSSAPI provider (the python
-# 'gssapi' module); when unavailable, RadSSH logs why and continues with
-# the remaining authentication methods.
-gssapi=off
 # Supplemental authentication file for more keys and/or passwords
 authfile=~/.radssh_auth
 

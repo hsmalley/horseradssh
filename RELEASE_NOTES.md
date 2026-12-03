@@ -18,7 +18,6 @@ Code and documentation work on top of the 1.3.0 baseline. The documentation pass
 - **`KnownHosts.save()` writes 0600:** known_hosts decides which host keys are trusted, so an existing file is tightened to 0600 instead of keeping the mode it was created with.
 - **`*sh` drops `os.system`:** the subshell is `$SHELL` (falling back to `bash`) spawned by `subprocess.run` on an explicit argument list, and `RADSSH_CONNECTIONS` is scoped to that child instead of leaking into RadSSH's own environment through `os.putenv`.
 - **Interactive input:** `run_command(template, initial_input=...)` writes to each command's stdin as the session opens. The shell uses it for `sudo`: one local password prompt per command line, `sudo -S` inserted automatically (an empty answer feeds nothing, for `NOPASSWD` setups), so the password crosses the encrypted channel stdin — never argv, a file, or the log. `force_tty` hosts are skipped with a console message; their line discipline would echo the input back.
-- **GSSAPI (Kerberos) authentication, opt-in:** `gssapi=on` (or `AuthManager(gssapi=True)`) tries `gssapi-with-mic` first where the server offers it, using ssh_config's `HostName` as the GSS target. Availability is feature-detected: Paramiko 5.0.0 removed GSSAPI entirely, so on Paramiko 5 — or without the python `gssapi` provider — RadSSH logs why and continues with the other methods. Every attempt failure also falls through.
 - **Diagnostic:** `python -m radssh` survives a `distro` release that drops `linux_distribution()`.
 - **CI:** the full pre-commit suite (markdownlint, prettier, bandit, shellcheck, editorconfig-checker) runs in CI, and pull requests no longer build twice.
 
@@ -27,7 +26,7 @@ Code and documentation work on top of the 1.3.0 baseline. The documentation pass
 - Not published to PyPI: install from a source checkout (`uv pip install .`). PyPI's `radssh` package is the unmaintained upstream, frozen at 1.1.2.
 - Host-key verification reads `ssh-ed25519`, `ecdsa-sha2-nistp256/384/521`, `ssh-rsa`, and OpenSSH certificate lines (`*-cert-v01@openssh.com`: the embedded key loads, so a cert-pinned host compares on the same name and fingerprint as its plain key) from `known_hosts` (`ssh-dss` only on Paramiko builds that still ship `DSSKey`). `@cert-authority` entries load but are not consulted — paramiko exposes no CA-signature API, so CA-chain trust is upstream-blocked. Ed25519 works for client authentication.
 - Supported range: Python 3.14+ with Paramiko 4 or 5, declared in `pyproject.toml` (`requires-python`, `paramiko>=4`) and verified on Python 3.14.10 with Paramiko 5.1.0. CI runs the test suite across Python 3.14 and 3.15 with Paramiko 4 and 5.
-- GSSAPI authentication is **not verified end-to-end**: there is no KDC test fixture (the audit's own note). Tests cover feature detection against both Paramiko lines, the `gssapi=on` gate, the attempt against a fake transport, and fall-through on failure. On Paramiko 5 GSSAPI is impossible (removed upstream in 5.0.0); `gssapi=on` there logs why and uses the remaining methods.
+- GSSAPI (Kerberos) authentication is not supported: Paramiko 5.0.0 removed it upstream (its implementation was SHA-1 based), and there is no KDC fixture to verify a Kerberos exchange against. Use keys or passwords.
 
 ## Documentation changes
 

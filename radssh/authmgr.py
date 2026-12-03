@@ -185,29 +185,6 @@ def _importKey(filename, allow_prompt=True, logger=None):
 UNUSED_PARAMETER = object()
 
 
-def gssapi_unavailable():
-    """Return why GSSAPI authentication cannot run here, or None when it can.
-
-    Paramiko 5.0.0 removed its GSSAPI support outright (the implementation
-    was SHA-1 based), so the installed Paramiko decides first; on Paramiko
-    4.x a GSSAPI provider is also needed — the python `gssapi` module on
-    POSIX, SSPI on Windows — which paramiko.ssh_gss reports as
-    GSS_AUTH_AVAILABLE.
-    """
-    if not hasattr(paramiko.Transport, "auth_gssapi_with_mic"):
-        return (
-            f"Paramiko {paramiko.__version__} has no GSSAPI support "
-            "(removed in paramiko 5.0.0; GSSAPI needs paramiko 4.x)"
-        )
-    try:
-        from paramiko import ssh_gss
-    except ImportError as e:
-        return f"paramiko GSSAPI module cannot load: {e}"
-    if not getattr(ssh_gss, "GSS_AUTH_AVAILABLE", True):
-        return "no GSSAPI provider: install the python 'gssapi' module (pip install gssapi)"
-    return None
-
-
 class AuthManager:
     """Manage keys and passwords used for paramiko authentication"""
 
@@ -222,7 +199,6 @@ class AuthManager:
         include_userkeys=UNUSED_PARAMETER,
         default_password=None,
         try_auth_none=True,
-        gssapi=False,
     ):
         if include_agent != UNUSED_PARAMETER:
             warnings.warn(
@@ -242,7 +218,6 @@ class AuthManager:
         self.passwords = []
         self.default_passwords = {}
         self.try_auth_none = try_auth_none
-        self.gssapi = gssapi
         self.logger = logging.getLogger("radssh.auth")
         self.import_lock = threading.Lock()
         if default_password:
@@ -376,9 +351,6 @@ class AuthManager:
         - Keys available via SSH Agent (if enabled)
         - Passwords loaded from authfile
         - Default password (if set)
-        - gssapi-with-mic (Kerberos), first in the order when enabled via
-          AuthManager(gssapi=True)/the gssapi setting, and only where the
-          installed Paramiko still supports it (see gssapi_unavailable)
         """
         if sshconfig is None:
             sshconfig = {}
@@ -392,8 +364,6 @@ class AuthManager:
         for auth_type in sshconfig.get("preferredauthentications", ["publickey", "password"]):
             if auth_type not in preferred_auth_types:
                 preferred_auth_types.append(auth_type)
-        if self.gssapi and "gssapi-with-mic" not in preferred_auth_types:
-            preferred_auth_types.insert(0, "gssapi-with-mic")
         # Do an auth_none() call for 3 reasons:
         #    1) Get server response for available auth mechanisms
         #    2) OpenSSH 4.3 (CentOS5) fails to send banner unless this is done
@@ -416,15 +386,6 @@ class AuthManager:
         # Go by ordering specified in ssh_config, only trying the ones accepted by the remote host
         for auth_type in preferred_auth_types:
             if auth_type not in server_authtypes_supported:
-                continue
-            if auth_type == "gssapi-with-mic":
-                # Opt-in only (gssapi=on / AuthManager(gssapi=True)); an
-                # unavailable or failed attempt logs why and falls through
-                # to the remaining methods
-                if self.gssapi:
-                    auth_success = self.try_gssapi(T, auth_user, sshconfig)
-                    if auth_success:
-                        break
                 continue
             if auth_type == "publickey" and sshconfig.get("pubkeyauthentication", "yes") == "yes":
                 # Try explicit keys first
@@ -513,29 +474,6 @@ class AuthManager:
 
     def __str__(self):
         return f"<{self.__class__.__name__} for {self.default_user} : [{len(self.keys):d} Keys, Agent {'Enabled' if self.agent_connection else 'Disabled'}, {len(self.passwords):d} Passwords]>"
-
-    def try_gssapi(self, T, auth_user, sshconfig):
-        """Attempt gssapi-with-mic (Kerberos) authentication.
-
-        Returns True on success. Every failure — no GSSAPI support in the
-        installed Paramiko, no provider, or a rejected credential — is
-        logged and returns False so the remaining auth methods still run.
-        The GSS target name comes from ssh_config's HostName (paramiko
-        expands it), falling back to the connection label.
-        """
-        reason = gssapi_unavailable()
-        if reason:
-            self.logger.warning("GSSAPI authentication skipped: %s", reason)
-            return False
-        gss_host = sshconfig.get("hostname") or T.name
-        try:
-            T.set_gss_host(gss_host, trust_dns=True, gssapi_requested=True)
-            # Delegation off, matching OpenSSH's GSSAPIDelegateCredentials default
-            T.auth_gssapi_with_mic(auth_user, gss_host, gss_deleg_creds=False)
-            return True
-        except Exception as e:
-            self.logger.warning("GSSAPI authentication failed for %s: %r", auth_user, e)
-            return False
 
     def try_auth(self, T, candidates, as_password=False, auth_user=None, allow_prompt=True):
         if not auth_user:

@@ -384,7 +384,6 @@ def radssh_shell_main():
         defaults["username"],
         auth_file=os.path.expanduser(defaults["authfile"]),
         try_auth_none=(defaults["try_auth_none"] == "on"),
-        gssapi=(defaults.get("gssapi", "off") == "on"),
     )
 
     # Load Plugins to aid in host lookups and add *commands dynamically
