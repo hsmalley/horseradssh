@@ -2,6 +2,10 @@
 
 A concise index of what changed, in [Keep a Changelog](https://keepachangelog.com) shape. The detailed record—every entry with file references, evidence, and rationale—lives in [RELEASE_NOTES.md](RELEASE_NOTES.md); each section here links into it rather than duplicating it.
 
+## Unreleased
+
+- **Shell `--help` that answers:** `-h`/`--help` prints command line help and exits before any config is read, `--version` prints the version, and a mistyped `--setting=value` warns with the closest real setting named instead of being read by nothing. Before this, `--help` fell through as an invalid option into the interactive host prompt and `-h` was dialed as a hostname.
+
 ## 2.0.0 - 2026-12-03
 
 First fork release, built on the 1.3.0 baseline and tagged `v2.0.0`. Distribution is artifacts and the GitHub Release only: nothing has been published to PyPI, which stays an open decision. The Windows drop, the ProxyJump refusal, and the API removals in this section are the breaking changes behind the major bump.

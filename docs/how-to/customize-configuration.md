@@ -45,6 +45,8 @@ python -m radssh.shell --output_mode=ordered --socket.timeout=60 huey dewey loui
 
 Command-line options override user and system settings—provided `user.settings` is configured (which is the default).
 
+A `--setting` that matches no key prints a warning rather than being read by nothing, and names the closest real setting when there is one: `--logglevel=DEBUG` suggests `--loglevel=DEBUG`. For the command line help itself, run `python -m radssh.shell --help` (or `horseradssh --help`).
+
 ## Disable user settings (system-admin mode)
 
 Set `user.settings=` to a blank value in `/etc/radssh_config`. RadSSH then ignores the user config file entirely and ignores command-line settings.

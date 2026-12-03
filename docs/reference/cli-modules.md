@@ -10,7 +10,7 @@ Runtime diagnostic. Reports the RadSSH version, dependency versions and paths (P
 
 ## `python -m radssh.shell <hosts...>`
 
-The interactive shell. Arguments are hostnames or IP addresses (bash expansion works, for example `webfarm_{001..025}`). `--keyword=value` options override settings. The `horseradssh` console script runs the same entry point without the `python -m` spelling.
+The interactive shell. Arguments are hostnames or IP addresses (bash expansion works, for example `webfarm_{001..025}`). `--keyword=value` options override settings; a `--setting` with no matching key prints a warning instead of doing nothing quietly, naming the closest real setting when there is one. `-h` or `--help` prints command line help and exits without reading any config, loading plugins, or connecting; `--version` prints the version. The `horseradssh` console script runs the same entry point without the `python -m` spelling.
 
 ## `python -m radssh.config [> file]`
 
