@@ -21,8 +21,6 @@ This documentation is organized with the [Diátaxis](https://diataxis.fr/) frame
 
 ## Ground rules used by this documentation
 
-The Microsoft style guide is applied throughout, and the checkable parts of it run as a linter on every commit: `.vale.ini` wires [Vale](https://vale.sh) to the Microsoft package, `make lint` runs it (only error-level alerts block; warnings and suggestions are advisory), and `vale docs/ README.md CHANGELOG.md` prints the full report. Domain terms the spell checker must accept live in `styles/config/vocabularies/RadSSH/accept.txt`. Deviations from the guide need a stated reason in `.vale.ini`.
-
 The Microsoft style guide is applied throughout:
 
 - Use the active voice and the second person ("you," "run," "set"). Avoid passive constructions.
@@ -39,6 +37,8 @@ The Microsoft style guide is applied throughout:
 - Use normative keywords only with their normative meaning: _must_ (requirement), _may_ (permission), _should_ (recommendation), _can_ (capability).
 - Spell out one through nine in prose; use numerals for versions, counts, and measurements.
 - Label uncertainty where a reader would otherwise guess: **Verified**, **Inference**, **Opinion**, **Unknown**. Never present an inference as a verified fact.
+
+The checkable parts of that guide run as a linter on every commit: `.vale.ini` wires [Vale](https://vale.sh) to the Microsoft package, `make lint` runs it (only error-level alerts block; warnings and suggestions are advisory), and `vale docs/ README.md CHANGELOG.md` prints the full report. Domain terms the spell checker must accept live in `styles/config/vocabularies/RadSSH/accept.txt`. Deviations from the guide need a stated reason in `.vale.ini`.
 
 ## Legacy material: The Sphinx tree (removed)
 
