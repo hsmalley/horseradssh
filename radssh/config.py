@@ -16,6 +16,7 @@ import os
 import sys
 import warnings
 from io import StringIO
+from typing import TextIO
 
 system_settings_file = "/etc/radssh_config"
 obsoleted = {
@@ -146,7 +147,7 @@ plugin.star_tty.prompt_delay=5
 """
 
 
-def load_settings_file(f):
+def load_settings_file(f: TextIO) -> dict[str, str]:
     """Load settings from a file-like object, returning a dict"""
     settings = {}
     for line_number, line in enumerate(f, 1):
@@ -171,7 +172,7 @@ def load_settings_file(f):
     return settings
 
 
-def obsoleted_check(d, filename=None):
+def obsoleted_check(d: dict[str, str], filename: str | None = None) -> None:
     """Check settings dict against the obsoleted options"""
     for k in obsoleted:
         if k in d:
@@ -181,7 +182,7 @@ def obsoleted_check(d, filename=None):
             d.pop(k)
 
 
-def default_username():
+def default_username() -> str:
     """Resolve the default login name for the shell and AuthManager alike.
 
     Documented precedence — $SSH_USER, $USER, $USERNAME — then the OS
@@ -200,7 +201,7 @@ def default_username():
         return "default"
 
 
-def load_default_settings():
+def load_default_settings() -> dict[str, str]:
     """Load just the default settings, ignoring system and user settings files"""
     # Start with the default_config settings from the module
     defaults = StringIO(default_config)
@@ -217,7 +218,9 @@ def load_default_settings():
     return settings
 
 
-def command_line_settings(cmdline_args=None, permitted=True):
+def command_line_settings(
+    cmdline_args: list[str] | None = None, permitted: bool = True
+) -> dict[str, str]:
     '''Load settings from command line args of the form "--keyword=value"'''
     if cmdline_args is None:
         cmdline_args = []
@@ -246,7 +249,7 @@ def command_line_settings(cmdline_args=None, permitted=True):
     return settings
 
 
-def load_settings(cmdline_args=None):
+def load_settings(cmdline_args: list[str] | dict[str, str] | None = None) -> dict[str, str]:
     """Load a full settings dict from defaults, system, user, and command line settings"""
     settings = load_default_settings()
     # Also load the system-wide settings
@@ -257,7 +260,7 @@ def load_settings(cmdline_args=None):
             settings.update(system_settings)
     # If admin has not disabled user settings, load them and finally the command line settings
     if settings.get("user.settings"):
-        user_settings_file = os.path.expanduser(settings.get("user.settings"))
+        user_settings_file = os.path.expanduser(settings.get("user.settings", ""))
         if os.path.exists(user_settings_file):
             with open(user_settings_file) as f:
                 user_settings = load_settings_file(f)
@@ -272,7 +275,7 @@ def load_settings(cmdline_args=None):
     return settings
 
 
-def main():
+def main() -> None:
     """Print the RadSSH default settings as reference"""
     for x in default_config.split("\n"):
         if x.startswith("#"):

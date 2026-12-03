@@ -108,6 +108,25 @@ ignore = [
 ]
 
 [tool.mypy]
+# The CI typecheck runs plain `mypy radssh/`: it proves the annotated
+# surface type-checks — it does not prove everything is annotated
+# (`--strict` still reports hundreds of errors across the package).
+# Annotation coverage ratchets through the per-module overrides below:
+# these modules require every def annotated, and the list grows as
+# modules reach full annotation. The remaining gap is ssh.py, shell.py,
+# and the plugin tree.
+
+# Ratchet: every def in these modules is annotated, and it stays that way.
+[[tool.mypy.overrides]]
+module = [
+    "radssh.results",
+    "radssh.config",
+    "radssh.dispatcher",
+    "radssh.ipmatch",
+    "radssh.star_commands",
+]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
 
 # Third-party libraries without usable type stubs are treated as Any.
 [[tool.mypy.overrides]]

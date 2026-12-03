@@ -128,6 +128,14 @@ class Quota:
 class CommandResult:
     """Generic object to save a bunch of fields"""
 
+    # Declared so type checkers see the fields exec_command, sftp_thread,
+    # and the consumers read back; construction stays kwargs-driven.
+    command: str
+    return_code: int | None
+    status: str
+    stdout: bytes
+    stderr: bytes
+
     def __init__(self, **kwargs):
         for k, v in kwargs.items():
             self.__setattr__(k, v)

@@ -21,6 +21,24 @@ def _work(seconds, tag, token=None):
     return f"{tag}:{seconds}:{token}"
 
 
+def test_dynamic_expansion_submit_does_not_crash():
+    # Pre-fix: submit() called self.inQ.size() — queue.Queue has qsize()
+    # only — so a dynamic dispatcher raised AttributeError on its first
+    # submit: the backlog check runs whenever dynamic is on
+    # threadpool_size=10 exactly: start_threads(10) must be able to start
+    # all ten, or it turns dynamic off (pool at cap) and skips the check
+    dispatcher = Dispatcher(queue.Queue(), threadpool_size=10, dynamic_expansion=True)
+    try:
+        assert dispatcher.dynamic
+        job_id = dispatcher.submit(_work, 0, "dynamic")
+        dispatcher.wait()
+        results = dict(dispatcher.async_results(0))
+        assert results[job_id].completed is True
+        assert results[job_id].result == "dynamic:0:None"
+    finally:
+        dispatcher.terminate()
+
+
 def test_all_jobs_collected_with_matching_ids():
     dispatcher = Dispatcher(queue.Queue(), threadpool_size=3)
     try:

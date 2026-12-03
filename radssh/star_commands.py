@@ -31,6 +31,7 @@ import subprocess  # nosec B404
 import sys
 import threading
 import traceback
+from typing import Any
 
 from .plugins import StarCommand
 from .ssh import CommandResult
@@ -44,7 +45,7 @@ forwarding_dest = ("127.0.0.1", 80)
 #    Arguments (the command line split() result)
 
 
-def star_help(cluster=None, logdir=None, cmdline=None, *args):
+def star_help(cluster: Any = None, logdir: Any = None, cmdline: Any = None, *args: Any) -> None:
     """Help on *commands"""
     if args:
         for cmd in args:
@@ -67,7 +68,7 @@ def star_help(cluster=None, logdir=None, cmdline=None, *args):
             print(f"{cmd} - {func.synopsis}")
 
 
-def star_enable(cluster, logdir, cmdline, *args):
+def star_enable(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """Enable specific nodes by name, wildcard, network, or IP glob"""
     if args and args[0] != "*":
         cluster.enable(args)
@@ -75,7 +76,7 @@ def star_enable(cluster, logdir, cmdline, *args):
         cluster.enable()
 
 
-def star_info(cluster, logdir, cmdline, *args):
+def star_info(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """Display detailed info for current cluster (connections, etc)"""
     print("*** Cluster Status ***")
     for host, status in cluster.status():
@@ -95,7 +96,7 @@ def star_info(cluster, logdir, cmdline, *args):
         print(f"Cluster output mode: {cluster.output_mode}")
 
 
-def star_status(cluster, logdir, cmdline, *args):
+def star_status(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """Print result itemization"""
     if not args:
         args = cluster
@@ -123,7 +124,7 @@ def star_status(cluster, logdir, cmdline, *args):
             print(f"Missing results from {len(missing_results):d} hosts")
 
 
-def star_result(cluster, logdir, cmdline, *args):
+def star_result(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """Re-print stdout/stderr for last run job(s)"""
     if not cluster.last_result:
         print("No results: no command has been run yet")
@@ -190,7 +191,7 @@ def star_result(cluster, logdir, cmdline, *args):
         cluster.console.q.put((("*result", False), f'Output saved to file "{outfile.strip()}"'))
 
 
-def star_get(cluster, logdir, cmdline, *args):
+def star_get(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """Get a file or files from all enabled hosts"""
     save_res = cluster.last_result
     dest = os.path.join(logdir, "files")
@@ -213,7 +214,7 @@ def star_get(cluster, logdir, cmdline, *args):
     cluster.last_result = save_res
 
 
-def star_shell(cluster, logdir, cmdline, *args):
+def star_shell(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """Drop into a local shell - exit subshell to return with session intact"""
     connections = " ".join(str(k) for k in cluster if k not in cluster.disabled)
 
@@ -228,7 +229,7 @@ def star_shell(cluster, logdir, cmdline, *args):
     )
 
 
-def forwarding(channel, origin, server):
+def forwarding(channel: Any, origin: Any, server: Any) -> None:
     # Handler is called from the Transport thread itself
     # That means in order to have data from the remote end, we
     # have to return so that the transport thread can manage its
@@ -245,7 +246,7 @@ def forwarding(channel, origin, server):
         print("Remote forward failed:", repr(e))
 
 
-def flow(s1, s2):
+def flow(s1: Any, s2: Any) -> None:
     while True:
         r, w, x = select.select([s1, s2], [], [], 5.0)
         if s1 in r:
@@ -264,7 +265,7 @@ def flow(s1, s2):
     s2.close()
 
 
-def star_forward(cluster, logdir, cmdline, *args):
+def star_forward(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """Try to setup reverse tunnel back to here"""
     global forwarding_dest
 
@@ -288,7 +289,7 @@ def star_forward(cluster, logdir, cmdline, *args):
             print(e)
 
 
-def star_output_mode(cluster, logdir, cmdline, *args):
+def star_output_mode(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """Select output mode: [stream|ordered|off]"""
     modes = ("stream", "ordered", "off")
     if args[0] not in modes:
@@ -297,7 +298,7 @@ def star_output_mode(cluster, logdir, cmdline, *args):
     print(f"Output mode set to {cluster.output_mode}")
 
 
-def star_quota(cluster, logdir, cmdline, *args):
+def star_quota(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """Print or set Quota values"""
     if args:
         # Convert every supplied value before applying any of them, so a bad
@@ -329,7 +330,7 @@ def star_quota(cluster, logdir, cmdline, *args):
         print("\tOutput Line Limit: Unlimited")
 
 
-def star_vars(cluster, logdir, cmdline, *args):
+def star_vars(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """View or set user-defined session variables"""
     if not args:
         pprint.pprint(cluster.user_vars)
@@ -345,7 +346,7 @@ def star_vars(cluster, logdir, cmdline, *args):
         cluster.user_vars[args[0]] = input(f'Enter new setting for "{args[0]}" : ')
 
 
-def star_chunk(cluster, logdir, cmdline, *args):
+def star_chunk(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """View or set chunkiness of the cluster"""
     if args:
         cluster.chunk_size = int(args[0])
@@ -356,7 +357,7 @@ def star_chunk(cluster, logdir, cmdline, *args):
     )
 
 
-def star_retry(cluster, logdir, cmdline, *args):
+def star_retry(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """Reconnect hosts that are down for reasons another attempt can fix"""
     report = cluster.retry()
     if report["attempted"]:
@@ -375,7 +376,7 @@ def star_retry(cluster, logdir, cmdline, *args):
         )
 
 
-def star_exit(cluster, logdir, cmdline, *args):
+def star_exit(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """Exit from shell"""
     cluster.close_connections()
     sys.exit(0)
@@ -400,7 +401,7 @@ commands = {
 }
 
 
-def call(cluster, logdir, cmd):
+def call(cluster: Any, logdir: Any, cmd: Any) -> Any:
     """*command caller"""
     try:
         args = cmd.split()

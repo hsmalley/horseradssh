@@ -18,13 +18,15 @@ import queue
 import threading
 import time
 import traceback
+from collections.abc import Callable, Iterator
 from itertools import count
+from typing import Any
 
 
 class UnfinishedJobs(Exception):
     """Exception raised by async_results() iterator when queue is stalled"""
 
-    def __init__(self, remaining, total):
+    def __init__(self, remaining: int, total: int) -> None:
         Exception.__init__(self, remaining, total)
         self.message = f"Waiting on {int(remaining):d} of {int(total):d} results"
 
@@ -32,7 +34,14 @@ class UnfinishedJobs(Exception):
 class JobSummary:
     """Dispatcher info returned from a submitted Job"""
 
-    def __init__(self, completed, job_id, result, start_time=None, **kwargs):
+    def __init__(
+        self,
+        completed: bool,
+        job_id: int,
+        result: Any,
+        start_time: float | None = None,
+        **kwargs: Any,
+    ) -> None:
         self.job_id = job_id
         self.result = result
         self.completed = completed
@@ -43,17 +52,17 @@ class JobSummary:
         # Catch any other named aruments passed in
         self.__dict__.update(kwargs)
 
-    def __str__(self):
+    def __str__(self) -> str:
         if self.completed:
             return f"Completed [{self.result}] (Run by {self.thread_name} in {self.end_time - self.start_time:g} seconds)"
         else:
             return f"Failed [{self.result!r}] (Run by {self.thread_name} in {self.end_time - self.start_time:g} seconds)"
 
 
-def generic_dispatch(inQ, outQ):
+def generic_dispatch(inQ: queue.Queue, outQ: queue.Queue | None) -> None:
     """General purpose dispatch thread"""
     while True:
-        start_time = 0
+        start_time = 0.0
         try:
             request = inQ.get()
             start_time = time.time()
@@ -76,11 +85,16 @@ def generic_dispatch(inQ, outQ):
 class Dispatcher:
     """Generic threaded queue job dispatcher"""
 
-    def __init__(self, outQ=None, threadpool_size=100, dynamic_expansion=False):
-        self.inQ = queue.Queue()
+    def __init__(
+        self,
+        outQ: queue.Queue | None = None,
+        threadpool_size: int = 100,
+        dynamic_expansion: bool = False,
+    ) -> None:
+        self.inQ: queue.Queue = queue.Queue()
         self.outQ = outQ
         self.threadpool_size = threadpool_size
-        self.workers = []
+        self.workers: list[threading.Thread] = []
         self.requests = 0
         self.thread_sequence = count()
         self.job_sequence = count()
@@ -93,7 +107,7 @@ class Dispatcher:
             self.dynamic = False
             self.start_threads(threadpool_size)
 
-    def start_threads(self, num=1):
+    def start_threads(self, num: int = 1) -> None:
         """Grow the threadpool by the requested size, up to limit threadpool_size, set in __init__()"""
         if self.terminated.is_set():
             return
@@ -111,12 +125,12 @@ class Dispatcher:
         if num:
             self.dynamic = False
 
-    def submit(self, handler, *args, **kwargs):
+    def submit(self, handler: Callable[..., Any], *args: Any, **kwargs: Any) -> int:
         if not callable(handler):
             raise TypeError(f"Cannot use {handler!r} as dispatch handler")
         if self.terminated.is_set():
             raise RuntimeError("Dispatcher has been terminated: Unable to submit calls")
-        if self.dynamic and self.inQ.size() > 1:
+        if self.dynamic and self.inQ.qsize() > 1:  # qsize: stdlib queue has no size()
             # Start a few more worker threads if we are backlogged
             self.start_threads(3)
         job_id = next(self.job_sequence)
@@ -124,12 +138,12 @@ class Dispatcher:
         self.requests += 1
         return job_id
 
-    def wait(self):
+    def wait(self) -> None:
         if not self.terminated.is_set():
             self.inQ.join()
             self.requests = 0
 
-    def async_results(self, timeout=3):
+    def async_results(self, timeout: float = 3) -> Iterator[Any]:
         """Poll for results - can be used as iterator"""
         if not self.outQ or self.terminated.is_set():
             # PEP 479: raise StopIteration inside a generator becomes RuntimeError.
@@ -164,7 +178,7 @@ class Dispatcher:
                 self.wait()
                 break
 
-    def terminate(self):
+    def terminate(self) -> None:
         """Clenup a Dispatcher as best as we can"""
         # Should only be called when a dispatched thread call goes so wrong that
         # it is unable to self-poll and return/timeout on its own, as in flaky connection
