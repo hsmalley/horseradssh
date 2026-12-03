@@ -1,10 +1,13 @@
 name: CI
 
 on:
-  # push only on the default branch: with push enabled for every branch, each
-  # pull request builds twice (once for the branch push, once for the PR)
+  # Push builds main and the dev branch horseradssh, so every dev push is
+  # verified before it merges. Deliberately not every branch: that makes each
+  # pull request build twice (branch push + PR event) - with exactly these
+  # two branches that duplication only occurs while a PR from horseradssh is
+  # open, which is accepted.
   push:
-    branches: [main]
+    branches: [main, horseradssh]
     # A v* tag builds too: bump radssh.version_info, push a matching tag, and
     # the package job below refuses a tag that does not name the built version
     tags: ["v*"]
