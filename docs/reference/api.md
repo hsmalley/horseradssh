@@ -27,6 +27,15 @@ Cluster(hostlist, auth=None, console=None, mux=None, defaults=None, commandline_
 
 Issues a command on all enabled, live hosts. Returns `{host: JobSummary}`.
 
+### `settings(**overrides)`
+
+Context manager that applies temporary overrides and restores the previous values on exit — also when the block raises. Names are cluster attributes (`output_mode`, `ordered_placeholder`, `chunk_size`, `chunk_delay`, ...) or dotted paths into them (`quota.time_limit`, passed as `**{"quota.time_limit": 5}` since it is not a valid keyword). An unknown name raises before anything is applied, so a block never runs against a half-applied override.
+
+```python
+with cluster.settings(output_mode="off"):
+    cluster.run_command("noisy command")
+```
+
 ### `update_connections()`
 
 Pull completed transport creations into the connections dict.

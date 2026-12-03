@@ -190,23 +190,23 @@ def star_result(cluster, logdir, cmdline, *args):
 def star_get(cluster, logdir, cmdline, *args):
     """Get a file or files from all enabled hosts"""
     save_res = cluster.last_result
-    save_mode = cluster.output_mode
-    cluster.output_mode = "off"
     dest = os.path.join(logdir, "files")
     print(f"Collecting files into {os.path.abspath(dest)}")
 
-    for filename in args:
-        print(f"Getting {filename}...")
-        namepart = os.path.split(filename)[1]
-        res = cluster.run_command(f"cat {filename}")
-        for host, job in res.items():
-            result = job.result
-            if job.completed and result.return_code == 0:
-                if not os.path.isdir(os.path.join(dest, str(host))):
-                    os.makedirs(os.path.join(dest, str(host)))
-                with open(os.path.join(dest, str(host), namepart), "wb") as f:
-                    f.write(result.stdout)
-    cluster.output_mode = save_mode
+    # Per-file collection should not stream to the screen; the settings
+    # context manager puts output_mode back even if a transfer fails
+    with cluster.settings(output_mode="off"):
+        for filename in args:
+            print(f"Getting {filename}...")
+            namepart = os.path.split(filename)[1]
+            res = cluster.run_command(f"cat {filename}")
+            for host, job in res.items():
+                result = job.result
+                if job.completed and result.return_code == 0:
+                    if not os.path.isdir(os.path.join(dest, str(host))):
+                        os.makedirs(os.path.join(dest, str(host)))
+                    with open(os.path.join(dest, str(host), namepart), "wb") as f:
+                        f.write(result.stdout)
     cluster.last_result = save_res
 
 

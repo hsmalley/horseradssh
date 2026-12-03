@@ -560,6 +560,36 @@ class Cluster:
         # Start remainder of dispatcher threads
         self.dispatcher.start_threads(len(self.connections))
 
+    @contextlib.contextmanager
+    def settings(self, **overrides):
+        """Temporarily change cluster settings; previous values are restored on exit.
+
+        Names are cluster attributes (output_mode, ordered_placeholder,
+        chunk_size, ...) or dotted paths into one of them
+        (quota.time_limit, passed as ``**{"quota.time_limit": 5}`` since
+        it is not a valid keyword). An unknown name raises before anything is
+        applied, so a block never runs against a half-applied override,
+        and saved values are restored even when the block raises::
+
+            with cluster.settings(output_mode="off"):
+                cluster.run_command("noisy command")
+        """
+        saved = []
+        try:
+            # Resolve and capture every name first: validate before applying
+            for name, value in overrides.items():
+                owner = self
+                *path, attr = name.split(".")
+                for part in path:
+                    owner = getattr(owner, part)
+                saved.append((owner, attr, getattr(owner, attr), value))
+            for owner, attr, _old, value in saved:
+                setattr(owner, attr, value)
+            yield self
+        finally:
+            for owner, attr, old, _value in saved:
+                setattr(owner, attr, old)
+
     def update_connections(self):
         """Pull completed transport creations and save in connections dict"""
         while True:
