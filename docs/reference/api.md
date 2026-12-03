@@ -78,7 +78,7 @@ Transfer a file to all enabled hosts.
 
 ### `close_connections()`
 
-Cleanly disconnect and shut down all sessions.
+Cleanly disconnect all sessions, then stop the dispatcher's worker threads. The cluster is finished afterwards: `submit()` refuses new work. Call this when you are done.
 
 ## `radssh.authmgr.AuthManager`
 

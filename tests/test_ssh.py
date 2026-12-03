@@ -98,6 +98,26 @@ def test_partial_defaults_are_completed_not_fatal():
         cluster.close_connections()
 
 
+def test_close_connections_stops_the_dispatcher_threads():
+    # Pre-fix: workers parked in inQ.get() forever after close, so every
+    # Cluster leaked its pool (up to max_threads daemons) and each derived
+    # cluster added another pool per call
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    workers = cluster.dispatcher.workers
+    assert workers and all(t.is_alive() for t in workers)
+
+    cluster.close_connections()
+
+    # The terminate is one-way and intentional: close_connections is the
+    # documented end of a cluster, so submit() must refuse work afterwards
+    assert cluster.dispatcher.terminated.is_set()
+    with pytest.raises(RuntimeError):
+        cluster.dispatcher.submit(lambda: None)
+    for worker in workers:
+        worker.join(timeout=5)
+    assert not any(worker.is_alive() for worker in workers)
+
+
 def test_cluster_without_auth_builds_when_the_environment_has_no_user(monkeypatch):
     # Pre-fix: Cluster(auth=None) constructs AuthManager(), which read
     # os.environ["USER"] directly and raised KeyError on cron/systemd/

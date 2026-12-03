@@ -1419,10 +1419,17 @@ class Cluster:
         return iter(result)
 
     def close_connections(self):
-        """Disconnect from all remote hosts"""
+        """Disconnect from all remote hosts and stop the dispatcher threads"""
         for k in list(self.connections):
             t = self.connections.pop(k)
             self.dispatcher.submit(
                 close_connection, t, k, self.defaults.get("force_tty.signoff", "")
             )
         self.dispatcher.wait()
+        # Without this, every worker parks in inQ.get() forever: each
+        # Cluster starts up to max_threads daemon threads that a plain
+        # close never reclaimed, and every derived cluster (tunnel, mux,
+        # *add) added its own pool per call. One-way — submit() refuses
+        # work after this, matching the documented "call when you are
+        # done" contract of close_connections().
+        self.dispatcher.terminate()
