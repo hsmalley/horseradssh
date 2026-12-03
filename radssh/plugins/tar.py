@@ -31,6 +31,9 @@ tar_sequence = itertools.count(1)
 
 def tar_command(cluster, logdir, cmd, *args):
     """Gather remote files in bulk as tar/tbz/tgz archive"""
+    if not logdir:
+        print("*tar needs a session logdir to save into; set logdir in the config")
+        return
     opts = tar_options.get(cmd.split()[0], "-cv")
     # Quote the operator's arguments (paths with metacharacters become one
     # token); shlex's safe set keeps option flags like --exclude untouched

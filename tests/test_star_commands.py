@@ -234,3 +234,36 @@ def test_tar_quotes_arguments_and_passes_option_flags_through(tmp_path, capsys):
         "tar -cvz --exclude=logs 'dir with space'",
     ]
     capsys.readouterr()
+
+
+def test_tar_without_a_logdir_prints_a_message_and_runs_nothing(capsys):
+    # R7: with the empty (stdout-only) logdir the archive path resolved to
+    # the cwd; with None os.path.join raised TypeError mid-command
+    import radssh.plugins.tar as tar_plugin
+
+    captured = []
+    console = _QuietConsole()
+    cluster = SimpleNamespace(console=console, run_command=lambda cmd: captured.append(cmd) or {})
+    tar_plugin.tar_command(cluster, "", "*tar", "f.tgz")
+    out = capsys.readouterr().out
+    assert "*tar needs a session logdir" in out
+    assert captured == []
+    assert console.mode is False  # guard runs before the quiet() toggle
+
+
+def test_record_without_a_logdir_refuses_instead_of_raising(capsys):
+    # R7: the relative-tape fallback joined logdir unconditionally
+    import radssh.plugins.vcr as vcr_plugin
+
+    vcr_plugin.vcr = None
+    cluster = SimpleNamespace(user_vars={})
+    vcr_plugin.record(cluster, None, "*record", "tape1")
+    out = capsys.readouterr().out
+    assert "*record needs a session logdir" in out
+    assert vcr_plugin.vcr is None  # nothing started, no TypeError
+    # an explicit path with a directory still works without a logdir
+    vcr_plugin.record(cluster, None, "*record", "/tmp/definitely-not-reached.tape")
+    started = vcr_plugin.vcr
+    assert started is not None and started.filename == "/tmp/definitely-not-reached.tape"
+    vcr_plugin.vcr = None
+    started.filename += ".stop"  # keep eject() from writing the tape at exit

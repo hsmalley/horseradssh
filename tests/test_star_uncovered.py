@@ -560,3 +560,20 @@ def test_get_quotes_metacharacters_in_paths(cluster, tmp_path, capsys, monkeypat
     _call(builtin_commands, "*get", cluster, str(tmp_path), "/var/log/a.log; reboot")
     assert runs == ["cat '/var/log/a.log; reboot'"]
     capsys.readouterr()
+
+
+def test_get_without_a_logdir_prints_a_message_and_runs_nothing(cluster, capsys, monkeypatch):
+    # R7: os.path.join(logdir, "files") - with None it raised TypeError, and
+    # with the supported empty (stdout-only) logdir it silently collected
+    # into ./files under the operator's cwd. Empty logdir is documented
+    # support, so the command refuses instead of guessing.
+    _add_hosts(cluster, "h1")
+    runs = []
+    monkeypatch.setattr(
+        cluster, "run_command", lambda template, initial_input=None: runs.append(template) or {}
+    )
+    _call(builtin_commands, "*get", cluster, None, "/etc/hosts")
+    _call(builtin_commands, "*get", cluster, "", "/etc/hosts")
+    out = capsys.readouterr().out
+    assert out.count("*get needs a session logdir") == 2
+    assert runs == []

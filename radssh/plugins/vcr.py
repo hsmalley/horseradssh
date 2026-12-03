@@ -84,7 +84,16 @@ def record(cluster, logdir, cmd, *args):
         else:
             print('Use "*record <filename>" to begin recording')
         return
-    filename = args[0] if os.path.sep in args[0] else os.path.join(logdir, args[0])
+    if os.path.sep in args[0]:
+        filename = args[0]
+    elif logdir:
+        filename = os.path.join(logdir, args[0])
+    else:
+        print(
+            "*record needs a session logdir; set logdir in the config "
+            "or use a path with a directory separator"
+        )
+        return
     if vcr:
         # Save off old recording session
         vcr.save()

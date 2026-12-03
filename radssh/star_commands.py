@@ -194,6 +194,9 @@ def star_result(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
 
 def star_get(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """Get a file or files from all enabled hosts"""
+    if not logdir:
+        print("*get needs a session logdir to save into; set logdir in the config")
+        return
     save_res = cluster.last_result
     dest = os.path.join(logdir, "files")
     print(f"Collecting files into {os.path.abspath(dest)}")
