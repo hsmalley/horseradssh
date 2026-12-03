@@ -592,3 +592,112 @@ def test_star_grep_scans_an_sftp_shaped_result(capsys):
 
     star_grep(_Cluster(), None, "*grep Transferred")
     assert "Transferred 4096 bytes" in capsys.readouterr().out
+
+
+# --- F3: tunneled connections and the address consumers report ---
+
+
+class _JumpChan:
+    """Stub channel whose socket is the jump host: getpeername reports it."""
+
+    def getpeername(self):
+        return ("10.9.9.9", 2222)
+
+    def settimeout(self, timeout):
+        pass
+
+    def send(self, data):
+        return len(data)
+
+    def recv(self, size):
+        raise EOFError
+
+    def close(self):
+        pass
+
+    def set_shutdown(self, how):
+        pass
+
+
+def test_tunneled_connection_stamps_the_configured_target(monkeypatch, tmp_path):
+    # F3: connection_worker stamps the configured target on a transport
+    # built over a tunnel channel, whose socket address is the jump host's
+
+    class _RecordingTransport:
+        def __init__(self, sock):
+            self.sock = sock
+            self._log = "radssh"
+            self.remote_version = None
+
+        def set_log_channel(self, name):
+            self._log = name
+
+        def get_log_channel(self):
+            return self._log
+
+        def is_active(self):
+            return True  # no handshake: skip start_client
+
+        def close(self):
+            pass
+
+        def getpeername(self):
+            return self.sock.getpeername()
+
+    monkeypatch.setattr(ssh.paramiko, "Transport", _RecordingTransport)
+    monkeypatch.setattr(ssh.known_hosts, "verify_transport_key", lambda *a, **k: None)
+    global_kh = tmp_path / "ssh_known_hosts"
+    global_kh.write_text("")
+    user_kh = tmp_path / "known_hosts"
+    user_kh.write_text("")
+    sshconfig = {
+        "hostname": "web1.example.org",
+        "port": "2222",
+        "globalknownhostsfile": str(global_kh),
+        "userknownhostsfile": str(user_kh),
+    }
+    auth = SimpleNamespace(default_user="u", authenticate=lambda t, cfg: None)
+    t = ssh.connection_worker("web1", _JumpChan(), auth, sshconfig=sshconfig)
+    assert ssh.peer_address(t) == ("web1.example.org", 2222)
+    # the jump socket is untouched underneath: getpeername still says jump
+    assert t.getpeername() == ("10.9.9.9", 2222)
+
+
+def test_percent_ip_and_enable_report_the_target_not_the_jump_host():
+    # F3 consumers: %ip% substitution and *enable's IP globbing read the
+    # stamped target through a real Transport over a stub jump channel
+    import queue as queue_mod
+
+    t = paramiko.Transport(_JumpChan())
+    t.radssh_peer = ("198.51.100.4", 22)
+    t.remote_version = None
+    try:
+        cluster = ssh.Cluster.__new__(ssh.Cluster)
+        cluster.connections = {"web1": t}
+        cluster.mux = None
+        cluster.reverse_port = {}
+        cluster.uuid = "test-uuid"
+        cluster.user_vars = {}
+        cluster.console = SimpleNamespace(q=queue_mod.Queue())
+        cluster.disabled = set()
+        assert cluster.prep_command("echo %ip%", "web1") == "echo 198.51.100.4"
+        cluster.enable(["198.51.100.*"])
+        assert "web1" not in cluster.disabled  # the jump host's IP wouldn't match
+    finally:
+        t.close()
+
+
+# --- F6: a dropped transport mid-command ---
+
+
+def test_dropped_transport_mid_command_keeps_partial_output():
+    # F6: an exception escaping the read loop used to skip s.close(),
+    # stdout.close(), stderr.close() and turn the job into the exception -
+    # the captured output never reached *result or log_result
+    ssh.user_abort.clear()
+    channel = _FakeChannel(recv_script=[b"partial line\n", paramiko.SSHException("stream died")])
+    result = ssh.exec_command("node1", _FakeTransport(channel), "long-cmd", ssh.Quota(), None)
+    assert result.return_code is None
+    assert result.status.startswith("*** Failed:") and "stream died" in result.status
+    assert result.stdout == b"partial line"  # captured before the drop survives
+    assert channel.closed  # finally released the channel

@@ -251,6 +251,19 @@ def limit_transport_algorithms(sshconfig, transport, setting, attribute, label, 
     log.debug("Setting Paramiko %s to %s", attribute, getattr(transport, attribute))
 
 
+def peer_address(t):
+    """(host, port) of the connection's far end.
+
+    A tunneled Transport wraps a Channel whose getpeername() reports the
+    jump host's socket - the wrong answer for %ip%, *enable, *info, and the
+    CheckHostIP pass. connection_worker stamps the configured target on
+    such transports as radssh_peer; direct sockets fall back to
+    getpeername().
+    """
+    peer = getattr(t, "radssh_peer", None)
+    return peer if peer is not None else t.getpeername()
+
+
 def connection_worker(host, conn, auth, sshconfig=None):
     if sshconfig is None:
         sshconfig = {}
@@ -308,11 +321,14 @@ def connection_worker(host, conn, auth, sshconfig=None):
     else:
         # Socket (or sock-like) which is a probably a tunneled connection
         t = paramiko.Transport(conn)
-        port = t.getpeername()[1]
         t.name = host
         # Prefer the ssh_config hostname for host key verification: for a label
         # like "user@host:port" the raw label is not a known_hosts name.
         hostname = sshconfig.get("hostname", host)
+        port = sshconfig.get("port", "22")
+        # The channel's peer is the jump host's socket: stamp the configured
+        # target so peer_address() consumers report this host, not the jump box
+        t.radssh_peer = (hostname, int(port))
     t.set_log_channel(f"radssh.paramiko.transport.{host}")
     # Assign the ssh_config LogLevel to the paramiko.transport logger
     loglevel = sshconfig.get("loglevel", "INFO")
@@ -448,76 +464,91 @@ def exec_command(
         stdout_eof = stderr_eof = False
         quiet_increment = 0.4
         quiet_time = 0
-        while not (stdout_eof and stderr_eof and s.exit_status_ready()):
-            # Read from stdout socket
-            s.settimeout(quiet_increment)
-            try:
-                data = s.recv(16384)
-                quiet_time = 0
-                if data:
-                    stdout.push(data)
-                    if persistent_session:
-                        if persist_prompt and persist_prompt in data:
-                            stdout_eof = True
-                            process_completion = "*** Returned To Prompt ***"
-                            break
-                        if data.strip().endswith(b"--More--"):  # recv() yields bytes
-                            s.sendall(" ")
-                else:
-                    stdout_eof = True
-                    # Avoid wild CPU-bound thrashing under Python3 GIL
-                    s.status_event.wait(0.01)
-            except TimeoutError:
-                # Push out a (nothing) in case the queue needs to do a time-based dump
-                stdout.push("")
-                quiet_time += quiet_increment
+        failure = None
+        try:
+            while not (stdout_eof and stderr_eof and s.exit_status_ready()):
+                # Read from stdout socket
+                s.settimeout(quiet_increment)
                 try:
-                    if quiet_time > 5.0:
-                        keepalive.ping()
-                except ServerNotResponding:
-                    t.close()
-                    process_completion = "*** Server Not Responding ***"
+                    data = s.recv(16384)
+                    quiet_time = 0
+                    if data:
+                        stdout.push(data)
+                        if persistent_session:
+                            if persist_prompt and persist_prompt in data:
+                                stdout_eof = True
+                                process_completion = "*** Returned To Prompt ***"
+                                break
+                            if data.strip().endswith(b"--More--"):  # recv() yields bytes
+                                s.sendall(" ")
+                    else:
+                        stdout_eof = True
+                        # Avoid wild CPU-bound thrashing under Python3 GIL
+                        s.status_event.wait(0.01)
+                except TimeoutError:
+                    # Push out a (nothing) in case the queue needs to do a time-based dump
+                    stdout.push("")
+                    quiet_time += quiet_increment
+                    try:
+                        if quiet_time > 5.0:
+                            keepalive.ping()
+                    except ServerNotResponding:
+                        t.close()
+                        process_completion = "*** Server Not Responding ***"
+                        break
+                # Read from stderr socket, non-blocking: paramiko raises
+                # PipeTimeout -> socket.timeout when the buffer is empty, and
+                # returns b"" only when the pipe is genuinely closed — so a
+                # positive timeout here would tax every 16KB of stdout with a
+                # 0.1s sleep (~160 KB/s cap per host) while stderr stays silent
+                try:
+                    s.settimeout(0.0)
+                    data = s.recv_stderr(4096)
+                    if data:
+                        stderr.push(data)
+                    else:
+                        stderr_eof = True
+                except TimeoutError:
+                    pass
+                # Check quota limits
+                if quota.time_exceeded(quiet_time):
+                    process_completion = f"*** Time Limit ({int(quota.time_limit):d}) Reached ***"
                     break
-            # Read from stderr socket, non-blocking: paramiko raises
-            # PipeTimeout -> socket.timeout when the buffer is empty, and
-            # returns b"" only when the pipe is genuinely closed — so a
-            # positive timeout here would tax every 16KB of stdout with a
-            # 0.1s sleep (~160 KB/s cap per host) while stderr stays silent
-            try:
-                s.settimeout(0.0)
-                data = s.recv_stderr(4096)
-                if data:
-                    stderr.push(data)
-                else:
-                    stderr_eof = True
-            except TimeoutError:
-                pass
-            # Check quota limits
-            if quota.time_exceeded(quiet_time):
-                process_completion = f"*** Time Limit ({int(quota.time_limit):d}) Reached ***"
-                break
-            if quota.bytes_exceeded(len(stdout)):
-                process_completion = f"*** Byte Limit ({int(quota.byte_limit):d}) Reached ***"
-                break
-            if quota.lines_exceeded(stdout.line_count):
-                process_completion = f"*** Line Limit ({int(quota.line_limit):d}) Reached ***"
-                break
-            if abort.is_set():
-                process_completion = "*** <Ctrl-C> Abort ***"
-                break
-            # Make a guess if the command completed, since persistent sessions
-            # via invoke_shell don't do EOF or exit_status at all...
-            if persistent_session and quiet_time > 30:
-                process_completion = "*** Presumed Complete ***"
-                break
-        else:
-            process_completion = "*** Complete ***"
-            return_code = s.recv_exit_status()
+                if quota.bytes_exceeded(len(stdout)):
+                    process_completion = f"*** Byte Limit ({int(quota.byte_limit):d}) Reached ***"
+                    break
+                if quota.lines_exceeded(stdout.line_count):
+                    process_completion = f"*** Line Limit ({int(quota.line_limit):d}) Reached ***"
+                    break
+                if abort.is_set():
+                    process_completion = "*** <Ctrl-C> Abort ***"
+                    break
+                # Make a guess if the command completed, since persistent sessions
+                # via invoke_shell don't do EOF or exit_status at all...
+                if persistent_session and quiet_time > 30:
+                    process_completion = "*** Presumed Complete ***"
+                    break
+            else:
+                process_completion = "*** Complete ***"
+                return_code = s.recv_exit_status()
+        except Exception as e:
+            # Dropped transport mid-command (EOFError/SSHException from
+            # recv, an OS error on send): release the channel and keep what
+            # was captured instead of turning the job into the exception -
+            # the result still carries the partial output under a
+            # non-normal status that names what died.
+            return_code = None
+            failure = f"{type(e).__name__}: {e}"
+            logging.getLogger("radssh").warning("exec_command aborted for %s: %s", host, failure)
+        finally:
+            if not persistent_session:
+                s.close()
+            stdout.close()
+            stderr.close()
         if persistent_session:
             return_code = 0
-        else:
-            s.close()
-        stdout.close()
+        if failure is not None:
+            process_completion = f"*** Failed: {failure} ***"
         if stdout.discards:
             dropped = int(stdout.discards)
             logging.getLogger("radssh").warning("StreamBuffer encountered %d discards", dropped)
@@ -532,7 +563,6 @@ def exec_command(
                         f"*** {dropped:d} lines of output dropped (console queue full) ***",
                     )
                 )
-        stderr.close()
         return CommandResult(
             command=cmd,
             return_code=return_code,
@@ -1044,7 +1074,7 @@ class Cluster:
             for host, t in self.connections.items():
                 if ip_match is not None:
                     try:
-                        if parse_address(t.getpeername()[0]) in ip_match:
+                        if parse_address(peer_address(t)[0]) in ip_match:
                             pattern_match.add(host)
                     except Exception:
                         pass
@@ -1077,7 +1107,7 @@ class Cluster:
             "%host%": str(target),
             # Bandit B104: "0.0.0.0" is the %ip% display fallback for a
             # transport that never connected, not a socket bind
-            "%ip%": t.getpeername()[0] if isinstance(t, paramiko.Transport) else "0.0.0.0",  # nosec B104
+            "%ip%": peer_address(t)[0] if isinstance(t, paramiko.Transport) else "0.0.0.0",  # nosec B104
             "%ssh_version%": t.remote_version
             if isinstance(t, paramiko.Transport) and t.remote_version
             else "No Connection",
@@ -1397,7 +1427,7 @@ class Cluster:
                     bad.append(
                         (
                             k,
-                            f"({connect_time:7.3f}s) Connected to {t.getpeername()[0]} / not authenticated",
+                            f"({connect_time:7.3f}s) Connected to {peer_address(t)[0]} / not authenticated",
                         )
                     )
                 else:
@@ -1405,14 +1435,14 @@ class Cluster:
                         good.append(
                             (
                                 k,
-                                f"({connect_time:7.3f}s) Authenticated as {t.get_username()} to {t.getpeername()[0]} (Disabled)",
+                                f"({connect_time:7.3f}s) Authenticated as {t.get_username()} to {peer_address(t)[0]} (Disabled)",
                             )
                         )
                     else:
                         good.append(
                             (
                                 k,
-                                f"({connect_time:7.3f}s) Authenticated as {t.get_username()} to {t.getpeername()[0]}",
+                                f"({connect_time:7.3f}s) Authenticated as {t.get_username()} to {peer_address(t)[0]}",
                             )
                         )
             else:

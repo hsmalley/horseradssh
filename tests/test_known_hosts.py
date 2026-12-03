@@ -446,3 +446,32 @@ def test_line_parser_accepts_tabs_and_double_spaces():
     line = _line(key)
     assert HostKeyEntry.from_line(line.replace(" ", "\t")) is not None
     assert HostKeyEntry.from_line(line.replace(" ", "  ")) is not None
+
+
+def test_checkhostip_checks_the_configured_target_not_the_jump_host(tmp_path):
+    # F3: for a tunneled connection getpeername() reports the jump host, so
+    # CheckHostIP compared the target's key against the JUMP host's line and
+    # (strict=yes) raised HostKeyError for a perfectly pinned target
+    from types import SimpleNamespace
+
+    from radssh import known_hosts as kh
+
+    key = paramiko.ECDSAKey.generate(curve=ec.SECP384R1())
+    target, jump = "198.51.100.4", "10.9.9.9"
+    user_kh = tmp_path / "known_hosts"
+    user_kh.write_text(_line(key, "web1.example.org") + "\n" + _line(key, target) + "\n")
+    empty = tmp_path / "empty_known_hosts"
+    empty.write_text("")
+    t = SimpleNamespace(
+        get_remote_server_key=lambda: key,
+        getpeername=lambda: (jump, 2222),
+        radssh_peer=(target, 22),
+    )
+    sshconfig = {
+        "userknownhostsfile": str(user_kh),
+        "globalknownhostsfile": str(empty),
+        "stricthostkeychecking": "yes",
+        "checkhostip": "yes",
+    }
+    # Pre-fix this raised "Missing known_hosts entry for IP: 10.9.9.9"
+    kh.verify_transport_key(t, "web1.example.org", 22, sshconfig)
