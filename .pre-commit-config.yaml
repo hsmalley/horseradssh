@@ -69,6 +69,14 @@ repos:
         # Tests assert by design (B101); bandit audits the package, not the suite.
         exclude: ^tests/
 
+  # Lints .github/workflows/ (shell snippets inside run: blocks included,
+  # via shellcheck when it is on PATH). Builds from source with Go - CI
+  # runners and this repo's make lint prerequisite both provide it.
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
   - repo: https://github.com/editorconfig-checker/editorconfig-checker
     rev: v4.0.2
     hooks:
