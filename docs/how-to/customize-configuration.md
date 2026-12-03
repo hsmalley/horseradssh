@@ -50,7 +50,7 @@ Set `user.settings=` to a blank value in `/etc/radssh_config`. RadSSH then ignor
 
 ## Validate
 
-`python -m radssh.config` prints the built-in default template — useful when creating a settings file, but it does not show what a session actually loaded. To see the merged result of all four layers, start a session with a raised loglevel:
+`python -m radssh.config` prints the built-in default template — useful when creating a settings file, but it does not show what a session loaded. To see the merged result of all four layers, start a session with a raised loglevel:
 
 ```bash
 python -m radssh.shell --loglevel=INFO huey dewey louie

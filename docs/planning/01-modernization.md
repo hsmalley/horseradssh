@@ -2,7 +2,7 @@
 
 Status: delivered — every phase below shipped; `RELEASE_NOTES.md` carries the detailed record.
 
-Phase 0-1 of the roadmap: make RadSSH run on a current Python, prove it with tests, and declare what actually works. This adopts the remediation plan from the repository audit rather than restating its evidence; exit tests are repeated here because they are the definition of done.
+Phase 0-1 of the roadmap: make RadSSH run on a current Python, prove it with tests, and declare what works. This adopts the remediation plan from the repository audit rather than restating its evidence; exit tests are repeated here because they are the definition of done.
 
 > **Note:** file paths in the tables are as originally planned. `radssh/core_plugins/…` is `radssh/plugins/…` in the current tree, and `setup.py` and the `install` script no longer exist (Phase 1 replaced them with `pyproject.toml`).
 

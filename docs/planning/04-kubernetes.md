@@ -49,4 +49,4 @@ Work on this document starts when:
 
 1. Phases 0-2 of [01-modernization.md](01-modernization.md) are done (package runs, tests exist).
 2. The transport interface in [02-transport-evaluation.md](02-transport-evaluation.md) exists and has at least one backend behind it.
-3. There is a concrete use case in session scope: pod exec actually needed, not just wished for.
+3. There is a concrete use case in session scope: pod exec is needed for a real workload, not a hypothetical one.

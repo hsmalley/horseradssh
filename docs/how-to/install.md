@@ -94,7 +94,7 @@ Then run the diagnostic module:
 python -m radssh
 ```
 
-You will see:
+The output looks like this:
 
 - The RadSSH version and the `radssh` module path
 - The Paramiko and cryptography versions and paths

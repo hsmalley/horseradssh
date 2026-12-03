@@ -71,4 +71,4 @@ Check `historyfile` (default `~/.radssh_history`). It must be writable.
 
 ## Debug logging
 
-Set `loglevel=DEBUG` in `~/.radssh_config`. Logs are written inside the session log directory (`logdir`, a `session_*` directory under it), not the current directory.
+Set `loglevel=DEBUG` in `~/.radssh_config`. RadSSH writes the logs inside the session log directory (`logdir`, a `session_*` directory under it), not the current directory.

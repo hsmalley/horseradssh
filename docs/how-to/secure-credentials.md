@@ -4,7 +4,7 @@ Use this guide to keep passwords out of plain-text files and out of your config.
 
 ## Recommended approach: SSH keys + PKCS-OAEP-encrypted passwords
 
-RadSSH supports two authentication styles: SSH public key (preferred) and password. The shell will use keys first when available, then fall back to passwords.
+RadSSH supports two authentication styles: SSH public key (preferred) and password. The shell uses keys first when available, then falls back to passwords.
 
 - SSH keys: RadSSH reads `~/.ssh/config` `IdentityFile`, `IdentitiesOnly`, and `~/.ssh/known_hosts` — standard OpenSSH trust.
 - Password: stored in `~/.radssh_auth` (plaintext) or, better, encrypted via the `radssh.pkcs` utility.

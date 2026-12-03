@@ -95,7 +95,7 @@ Design points:
 - **Approach:** pytest-testinfra suites run against the current cluster targets, via a `*verify` plugin. Testinfra assertions run locally on the control node; only commands run on the target, so the degraded-host requirement (shell, not Python) still holds.
 - **Timing:** evaluate only after the runbook executor ships, and adopt only if YAML `expect_*` checks prove too limiting in practice.
 - **Optional extra, never core.** **Verified:** the testinfra README states the project is "currently not actively maintained." If it disappears, the check suites remain plain pytest and portable.
-- **Connection duplication:** testinfra builds its own connections from hostspecs; it will not reuse the engine's existing connections. **Unknown:** whether its backend accepts a pre-existing transport — the public API is hostspec-only, so assume no. Paying a second handshake per verify run is acceptable but must be measured at N hosts (methodology: Phase 2.4 baseline, [01](01-modernization.md)).
+- **Connection duplication:** testinfra builds its own connections from hostspecs; it does not reuse the engine's existing connections. **Unknown:** whether its backend accepts a pre-existing transport — the public API is hostspec-only, so assume no. Paying a second handshake per verify run is acceptable but must be measured at N hosts (methodology: Phase 2.4 baseline, [01](01-modernization.md)).
 - **Scale path:** pytest-xdist (`pytest -n`), not the engine dispatcher — a second concurrency model to tune.
 - **Rejected placement:** testinfra step types inside the runbook schema. That would couple the format to a maintenance-mode dependency and break the every-step-is-a-shell-command property.
 

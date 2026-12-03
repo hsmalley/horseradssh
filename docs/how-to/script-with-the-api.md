@@ -70,7 +70,7 @@ cluster = Cluster(hosts, auth=auth)
 
 ## Error handling
 
-`run_command` does not raise on connection failures; it returns `{host: JobSummary}`. Read outcomes through `cluster.results()`: each `HostResult` carries `status` (`ok` / `failed` / `unreachable`), `return_code`, `detail` (exec_command's completion marker), output as bytes, timings, and `error` text when the job itself raised. The status fails closed — a `force_tty` host always reports return code 0, so `detail` is what tells you how the run actually ended. The raw `JobSummary.completed` and `job.result.return_code` fields are there when you need the wire types, but `return_code == 0` alone is not a success test. See [Reference → API](../reference/api.md) for the derivation rules.
+`run_command` does not raise on connection failures; it returns `{host: JobSummary}`. Read outcomes through `cluster.results()`: each `HostResult` carries `status` (`ok` / `failed` / `unreachable`), `return_code`, `detail` (exec_command's completion marker), output as bytes, timings, and `error` text when the job itself raised. The status fails closed — a `force_tty` host always reports return code 0, so `detail` is what tells you how the run ended. The raw `JobSummary.completed` and `job.result.return_code` fields are there when you need the wire types, but `return_code == 0` alone is not a success test. See [Reference → API](../reference/api.md) for the derivation rules.
 
 ## Session logs
 

@@ -109,7 +109,7 @@ Prompts for a password (fallback when key/agent auth fails).
 RadSSHConsole(q=None, formatter=None, retain_recent=0)
 ```
 
-With the default `formatter=None`, the console picks `colorizer` when ANSI escapes will render on stdout (a terminal, `TERM` not `dumb`, `NO_COLOR` unset; Windows additionally requires colorama to have been initialized — `radssh.shell` does this at startup) and `monochrome` otherwise. An explicit formatter function is used as given.
+With the default `formatter=None`, the console picks `colorizer` when ANSI escapes render on stdout (a terminal, `TERM` not `dumb`, `NO_COLOR` unset; Windows additionally requires colorama to have been initialized — `radssh.shell` does this at startup) and `monochrome` otherwise. An explicit formatter function is used as given.
 
 ### `message(message, label='CONSOLE')` / `progress(s)` / `replay_recent(label)` / `status(message)`
 
@@ -162,7 +162,7 @@ Derivation rules (`from_job`):
 - Job completed → `ok` only when `detail` starts with one of `exec_command`'s normal completion markers (`*** Complete ***`, `*** Returned To Prompt ***`, `*** Presumed Complete ***`) **and** `return_code == 0`; otherwise `failed`. The check fails closed: a completion marker added to `exec_command` later maps to `failed` until it is added to `radssh.results.NORMAL_COMPLETIONS`.
 - `HostResult.unreachable(host, command="")` builds the record for a target that never ran.
 
-**`force_tty` caveat:** persistent sessions have no exit status; `exec_command` assumes `return_code = 0`. `ok` on such a host means "went quiet with an assumed 0" — `detail` says how the session actually ended.
+**`force_tty` caveat:** persistent sessions have no exit status; `exec_command` assumes `return_code = 0`. `ok` on such a host means "went quiet with an assumed 0" — `detail` says how the session ended.
 
 ## `radssh.streambuffer.StreamBuffer`
 

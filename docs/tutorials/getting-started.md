@@ -2,7 +2,7 @@
 
 This tutorial takes you from a clean install to a live parallel session and a completed command. It assumes you have basic command-line familiarity and have never used RadSSH.
 
-You will build the following:
+You'll build the following:
 
 - A verified-installed RadSSH environment
 - A real SSH session against three hosts
@@ -17,7 +17,7 @@ You will build the following:
 - `ssh` access to three hosts you control (see the note below)
 - `pip` or `uv` — either one resolves Paramiko automatically
 
-> **Note:** Pick hosts you can authenticate to with the standard OpenSSH config (`~/.ssh/config`) and known-hosts flow. If you do not have three hosts, you can use `localhost` three times — the connections will be the same destination, but the exercise will still teach the flow.
+> **Note:** Pick hosts you can authenticate to with the standard OpenSSH config (`~/.ssh/config`) and known-hosts flow. If you don't have three hosts, you can use `localhost` three times — the connections go to the same destination, but the exercise still teaches the flow.
 
 ## Step 1: Install RadSSH
 
@@ -33,7 +33,7 @@ Or with uv:
 uv pip install .
 ```
 
-Verify the installation. Run `python -m radssh` (not `python -m radssh.shell`). You should see a summary of RadSSH and its dependencies (Paramiko, cryptography, Python version, environment), followed by capacity checks for concurrent files and threads:
+Verify the installation. Run `python -m radssh` (not `python -m radssh.shell`). You'll see a summary of RadSSH and its dependencies (Paramiko, cryptography, Python version, environment), followed by capacity checks for concurrent files and threads:
 
 ```text
 RadSSH Runtime Information Report
@@ -61,17 +61,17 @@ Run the shell against three hosts:
 python -m radssh.shell huey dewey louie
 ```
 
-You will be prompted for a password if you do not have keys or a running `ssh-agent`. Once the connections complete, the **RadSSH $** prompt appears. The connection line of `.`, `O`, and `X` characters reports progress:
+You're prompted for a password if you don't have keys or a running `ssh-agent`. Once the connections complete, the **RadSSH $** prompt appears. The connection line of `.`, `O`, and `X` characters reports progress:
 
 - **`.`** — connected and authenticated
 - **`O`** — connected, but authentication failed
 - **`X`** — network connection failed
 
-> **Tip:** If you have a single host (or your cluster is configured to start in `*tty` mode), `auto_tty=on` in the config will launch you straight into the `*tty` plugin instead of the prompt. The shipped defaults define `auto_tty=off`, so set it in your settings file or pass `--auto_tty=on` on the command line (see [Reference → Configuration settings](../reference/config-settings.md)).
+> **Tip:** If you have a single host (or your cluster is configured to start in `*tty` mode), `auto_tty=on` in the config launches you straight into the `*tty` plugin instead of the prompt. The shipped defaults define `auto_tty=off`, so set it in your settings file or pass `--auto_tty=on` on the command line (see [Reference → Configuration settings](../reference/config-settings.md)).
 
 ## Step 4: Inspect the cluster
 
-At the prompt, run `*info`. You will see the list of hosts with elapsed connect/auth time, the authenticated username, and the remote IP. Problem hosts appear at the bottom with the specific reason they failed (unknown host, auth failure, timeout).
+At the prompt, run `*info`. You see the list of hosts with elapsed connect/auth time, the authenticated username, and the remote IP. Problem hosts appear at the bottom with the specific reason they failed (unknown host, auth failure, timeout).
 
 ```text
 RadSSH $ *info

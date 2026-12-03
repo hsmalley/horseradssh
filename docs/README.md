@@ -29,6 +29,7 @@ The Microsoft style guide is applied throughout:
 - Use plain English. Avoid unexplained jargon.
 - Keep steps in numbered order; state one action per step.
 - Name the product **HorseradSSH** in titles and first mentions; **RadSSH** is the accepted short form in body text (kept for continuity with the upstream project this forked from); `radssh` is the import package, the module namespace (`python -m radssh.shell`), and the settings-file family (`~/.radssh_config`). Never rename those code identifiers.
+- Prefer contractions (_don't_, _you'll_) and the present tense: describe what the product does, not what it will do. Skip _above_/_below_ cross-references — name the thing or use _the following_.
 - Keep consistent terminology: **host** = remote machine, **cluster** = the set of hosts in one session, **session** = one `radssh.shell` invocation, **StarCommand** (`*`) = an in-session meta-command. Also keep **plugin**, **known_hosts**, **key type**, and **virtual environment** — no synonyms.
 - Avoid filler and Latin: no _simply_, _easily_, _just_, _obviously_, _of course_, _in order to_, _leverage_, or _utilize_ (use _use_). Write _for example_, _that is_, _versus_, _etc._, not _e.g._, _i.e._, _vs._ Use the serial comma.
 - Use instruction verbs: _Run_ not _Execute_; _Enter_ not _Type_; _Install_ not _Get_.

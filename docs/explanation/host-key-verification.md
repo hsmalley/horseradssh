@@ -41,7 +41,7 @@ Lines that remain unreadable:
 
 - `ssh-dss` on Paramiko 4 and 5, where the DSA key class no longer exists
 - Security-key variants `sk-ecdsa-*` / `sk-ssh-ed25519@openssh.com` (paramiko has no key classes for them)
-- `@cert-authority` entries load, but CA-chain validation cannot be performed (paramiko exposes no CA-signature API), so a connection for which such an entry matches is refused outright — fail-closed, with an error naming the marker — rather than validated on a fingerprint comparison that never consulted the CA
+- `@cert-authority` entries load, but certificate authority (CA) chain validation cannot be performed (paramiko exposes no CA-signature API), so a connection for which such an entry matches is refused outright — fail-closed, with an error naming the marker — rather than validated on a fingerprint comparison that never consulted the CA
 
 `@revoked` entries are honored: the key they name is refused under any `StrictHostKeyChecking`, matching OpenSSH.
 

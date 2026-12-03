@@ -32,7 +32,7 @@ Requirements derived from the existing code, so no feature loses its back end:
 | `keepalive.py`             | liveness, or transport-owned keepalive             |
 | `known_hosts.py` policy    | host-key verify hook at `connect` time             |
 
-**Inference:** every row above is currently Paramiko-shaped; the interface is what makes "we can replace Paramiko" (session answer 4) an incremental project instead of a rewrite of `authmgr`, `known_hosts`, `jumpbox`, `sftp`, `star_tty`, `keepalive`, and `pkcs`.
+**Inference:** every row in this table is currently Paramiko-shaped; the interface is what makes "we can replace Paramiko" (session answer 4) an incremental project instead of a rewrite of `authmgr`, `known_hosts`, `jumpbox`, `sftp`, `star_tty`, `keepalive`, and `pkcs`.
 
 ## Options
 
