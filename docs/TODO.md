@@ -2,6 +2,34 @@
 
 Or at least "To Consider". Updated during the documentation audit.
 
+## Second review follow-through (December 2026) — all 16 closed
+
+An external review listed 16 findings (F1–F16); each was verified against the tree before acting and landed as its own commit. The review's Verified / Inference / Opinion labels were kept. Three of its proposed fixes were corrected during implementation (F8, F9, F10), one finding it stated wrongly was re-tested against the code (F7's marker), and its F12 test request exposed a defect the review had not listed at all.
+
+- [x] **F1** — the force_tty pager check compared bytes against a str: `TypeError` on every hit, reported as a failed host. Now `b"--More--"`, regression test in `tests/test_ssh.py`.
+- [x] **F3** — the stderr read took a 0.1 s timeout per loop iteration (~160 KB/s stdout cap per host; measured). Non-blocking now; EOF ordering verified against Paramiko's `buffered_pipe.read` source.
+- [x] **F2** — `AuthManager()` raised `KeyError: 'USER'`. `config.default_username()` is the single source: `$SSH_USER` > `$USER` > `$USERNAME` > `getpass` (adds LOGNAME/pwd — better than config's old literal `"default"` fallback) > `"default"`.
+- [x] **F14** — `Cluster(defaults=...)` fills a copy; the caller's dict is never mutated.
+- [x] **F13** — dead `start_threads()` call (the pool is full at construction) and the `open_file` wrapper removed.
+- [x] **F10** — **corrected.** Bandit's "nosec encountered ... but no failed test" warning fires when a test runs at a marked line and finds nothing — a second node on that line — not when a marker suppresses nothing (`bandit/core/tester.py`). Deleting the markers surfaced 6 real findings and failed the gate; all five sites keep ID-qualified markers, each with a one-line reason. Reason comments must avoid the word "nosec": bandit parses any comment containing it as an annotation.
+- [x] **F6** — jumpbox reauth drops the deprecated `include_agent`/`include_userkeys` kwargs (warned and ignored); `ssh_config` (`IdentitiesOnly`) owns that policy. Test treats `FutureWarning` as an error.
+- [x] **F5** — `close_connections()` terminates its dispatcher after the close jobs drain; one-way (`submit()` refuses afterwards), now stated in the API reference.
+- [x] **F8** — **corrected.** `shlex.join` inside `sh -c "%s"` fixes only argument splitting — the template's own double quotes still expand `$(...)`. Default template is now `sh -c %s` with the whole line quoted as one token; end-to-end proof through a real `sh`. Reference row documents keeping `%s` unquoted.
+- [x] **F4** — `paramiko>=4,<6`, lock regenerated. Checklist for the eventual 6.x evaluation (each private/semi-private surface must be re-verified):
+  - [ ] `ssh.py` — `Transport._preferred_keys`, `_preferred_ciphers`, `_preferred_kex`, `_preferred_macs` (`limit_transport_algorithms`)
+  - [ ] `ssh.py` — `Transport._channels` and the `channel.get_name() == transport.remote_version` force_tty session identity
+  - [ ] `ssh.py` — `Channel.status_event`
+  - [ ] `keepalive.py` — `Transport.completion_event` (shared with rekey), `Transport._send_user_message`
+  - [ ] `authmgr.py` — `Transport.save_banner`, `transport.auth_handler.banner`
+- [x] **F12** — `PKCSOAEP256` (SHA-256 OAEP) is the writing type; `PKCSOAEP` (SHA-1) stays decode-only and is marked legacy in the how-to, reference, and FAQ; `python -m radssh.pkcs` defaults to SHA-256 with `--sha1`. **New defect found by its own test:** `RSAES_OAEP_Text.__str__` returned bytes, `str()` raised, `try_auth`'s "Unusable password value" catch skipped the entry — PKCS-OAEP passwords never authenticated under Python 3 (separate commit, separate test).
+- [x] **F7** — marker policy centralized in `results.normal_completion()`; the shell summary, `*lines`/`*words`, and `*tar` consult it. `*** Presumed Complete ***` remains a _normal_ ending by design — the review's suggested test marker was wrong; the tests use `*** <Ctrl-C> Abort ***`. `*status` already prints the marker verbatim: no change.
+- [x] **F9** — **corrected.** None of the review's five modules were clean under `disallow_untyped_defs` (30 defs across config/dispatcher/ipmatch, 17 in star_commands), so the ratchet as proposed would have failed CI. All five are annotated and behind the override now, with a comment stating what the gate proves. Bonus: annotating surfaced `Dispatcher.submit`'s `inQ.size()` — stdlib has `qsize()` — so dynamic dispatch crashed on its first submit (test added). `--strict`: 591 → 485.
+- [x] **F11** — the sweep owns its fleet lifecycle (`atexit` teardown when it started the fleet, `--keep-fleet` to opt out) plus a `workflow_dispatch`-only CI job with `always()` cleanup. Re-run at 10 hosts after the batch: **43 PASS / 0 FAIL / 1 SKIP / 3 WARN**, fleet removed. The fleet is stopped when testing is done — by the tool now, not by discipline.
+- [x] **F15** — per-cluster `user_abort` event passed into `exec_command`; the module-level Event stays only as the fallback for direct callers (no plugin reads it).
+- [x] **F16** — Dependabot's pip config removed (Renovate owns Python); security advisories are a repository setting that never read the file. **Unknown from here:** whether that setting is enabled.
+
+Deliberately still open: the coverage map (57%, `shell.py` 10% — a map, not a gate) and extending the mypy annotation ratchet past the five modules. The review's "Deliberate decisions" list (PEP 758 multi-type excepts, the `os.umask(0o077)` session policy, no-retry-on-host-key-or-credential-failure, force_tty session identity, the audit's present-tense record) stands as recorded — do not "fix" those.
+
 ## Done
 
 - [x] Make use of Paramiko SSH config handling
