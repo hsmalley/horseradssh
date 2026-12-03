@@ -182,3 +182,18 @@ def test_agent_reports_disabled_without_a_socket(monkeypatch, capsys):
     authmgr.dump_auth(auth)
     out = capsys.readouterr().out
     assert "No SSH Agent connection" in out
+
+
+def test_import_key_survives_an_unsupported_key_type(monkeypatch):
+    # cryptography raises NotImplementedError - not SSHException - for
+    # unnamed-curve ECDSA keys (old CentOS 6 files, upstream radssh #30).
+    # It escaped _importKey and aborted the whole authentication while
+    # other key types, other keys, and passwords all stayed untried.
+    class _Unsupported:
+        def __init__(self, filename=None, password=None):
+            raise NotImplementedError("ECDSA certificates with unnamed curves are unsupported")
+
+    monkeypatch.setattr(authmgr, "_KEY_TYPES", (("ECDSA", _Unsupported),))
+    result = _importKey("/nonexistent/odd_key", allow_prompt=False)
+    assert isinstance(result, Exception)  # returned, not raised
+    assert "NotImplementedError" in str(result)

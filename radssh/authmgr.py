@@ -148,7 +148,17 @@ def _importKey(
                 return key_class(filename=filename, password=passphrase)
             except paramiko.PasswordRequiredException:
                 raise
-            except paramiko.SSHException as e:
+            except OSError:
+                # Environment problem, not a bad-key value: a missing or
+                # unreadable file must still raise (callers guard with
+                # os.path.exists) - do not fold it into failures
+                raise
+            except Exception as e:
+                # Broad on purpose: cryptography raises NotImplementedError
+                # for unnamed-curve ECDSA keys (old CentOS 6 files, upstream
+                # radssh issue #30) - NOT an SSHException - and one
+                # unsupported type must not abort the whole key load while
+                # other types, other keys, and passwords stay untried.
                 failures.append(f"{label} failure: {e!r}")
                 if logger:
                     logger.debug("Failed to load %s as %s key\n\t%s", filename, label, repr(e))
