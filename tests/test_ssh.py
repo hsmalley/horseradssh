@@ -12,6 +12,7 @@ import paramiko
 import pytest
 
 import radssh.ssh as ssh
+from radssh.plugins.grep import star_grep
 from radssh.ssh import prime_persistent_session
 
 
@@ -518,3 +519,76 @@ def test_every_radssh_loglevel_value_maps_to_a_paramiko_level():
     for level in ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"):
         assert level in ssh.sshconfig_loglevels
         assert isinstance(ssh.sshconfig_loglevels[level], int)
+
+
+# --- sftp results and the CommandResult contract (F1/F16) ---
+
+
+class _FakeSFTPClient:
+    """Enough sftp client for sftp_thread: put, chmod, chown, close."""
+
+    def put(self, srcfile, dstfile):
+        pass
+
+    def chmod(self, dstfile, mode):
+        pass
+
+    def chown(self, dstfile, uid, gid):
+        pass
+
+    def close(self):
+        pass
+
+
+class _FakeSFTPTransport:
+    def open_sftp_client(self):
+        return _FakeSFTPClient()
+
+
+def _sftp_result():
+    attrs = SimpleNamespace(st_size=4096, st_mode=0o644, st_uid=0, st_gid=0)
+    return ssh.sftp_thread("alpha", _FakeSFTPTransport(), "/tmp/thing", attrs=attrs)
+
+
+def test_sftp_thread_reports_bytes():
+    # F1: sftp_thread was the one producer returning str in a bytes field.
+    # The str crashed log_result (_tagged_lines splits on b"\n") and every
+    # output-scanning *command after a routine *sftp.
+    result = _sftp_result()
+    assert isinstance(result.stdout, bytes)
+    assert isinstance(result.stderr, bytes)
+    assert result.stdout == b"Transferred 4096 bytes"
+
+
+def test_command_result_rejects_str_output_fields():
+    # F16: the type contract has an interpreter now - a producer that
+    # formats a str fails at construction, naming the field, instead of
+    # surfacing as a TypeError in a consumer.
+    with pytest.raises(TypeError, match="CommandResult.stdout must be bytes"):
+        ssh.CommandResult(command="x", return_code=0, status="s", stdout="text", stderr=b"")
+    with pytest.raises(TypeError, match="CommandResult.stderr must be bytes"):
+        ssh.CommandResult(command="x", return_code=0, status="s", stdout=b"", stderr="")
+    ok = ssh.CommandResult(command="x", return_code=0, status="s", stdout=b"", stderr=b"")
+    assert ok.stdout == b""
+
+
+def test_sftp_shaped_last_result_survives_log_result(tmp_path):
+    # The F1 failure mode end to end: transfer a file, then log - the API
+    # path docs/how-to/script-with-the-api.md walks.
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    cluster.last_result = {"alpha": SimpleNamespace(result=_sftp_result())}
+    cluster.log_result(str(tmp_path))
+    assert b"Transferred 4096 bytes" in (tmp_path / "out.log").read_bytes()
+
+
+def test_star_grep_scans_an_sftp_shaped_result(capsys):
+    # The other F1 consumer: *grep splits stdout on b"\n".
+    class _Cluster:
+        defaults = {"character_encoding": "utf-8"}
+        last_result = {"alpha": SimpleNamespace(completed=True, result=_sftp_result())}
+
+        def __iter__(self):
+            return iter(self.last_result)
+
+    star_grep(_Cluster(), None, "*grep Transferred")
+    assert "Transferred 4096 bytes" in capsys.readouterr().out

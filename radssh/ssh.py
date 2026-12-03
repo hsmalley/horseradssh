@@ -137,6 +137,15 @@ class CommandResult:
     stderr: bytes
 
     def __init__(self, **kwargs):
+        # Contract: stdout/stderr are bytes everywhere downstream (log_result,
+        # *grep, *lines, HostResult). Enforce it here so a producer that
+        # formats a str fails at construction, naming the field, instead of
+        # raising TypeError in a consumer three calls later.
+        for field in ("stdout", "stderr"):
+            if field in kwargs and not isinstance(kwargs[field], bytes):
+                raise TypeError(
+                    f"CommandResult.{field} must be bytes, not {type(kwargs[field]).__name__}"
+                )
         for k, v in kwargs.items():
             self.__setattr__(k, v)
 
@@ -544,8 +553,8 @@ def sftp_thread(host, t, srcfile, dstfile=None, attrs=None):
         command=f"SFTP {srcfile} -> {dstfile}",
         return_code=0,
         status="*** Complete ***",
-        stdout=f"Transferred {int(attrs.st_size):d} bytes",
-        stderr="",
+        stdout=f"Transferred {int(attrs.st_size):d} bytes".encode("ascii"),
+        stderr=b"",
     )
 
 

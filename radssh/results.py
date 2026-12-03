@@ -29,7 +29,12 @@ NORMAL_COMPLETIONS = (
 
 
 def _as_bytes(value: object) -> bytes:
-    """exec_command buffers are bytes; sftp_thread reports its note as str."""
+    """Keep HostResult's bytes promise whatever a completed job hands back.
+
+    CommandResult rejects non-bytes at construction now, so this is
+    belt-and-braces: it also normalizes any other result-shaped object a
+    plugin may have parked in JobSummary.result.
+    """
     return value if isinstance(value, bytes) else str(value).encode("utf-8")
 
 

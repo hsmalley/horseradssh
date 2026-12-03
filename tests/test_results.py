@@ -8,6 +8,7 @@ to the completion markers or the failure convention fails loudly.
 """
 
 import dataclasses
+from types import SimpleNamespace
 
 import pytest
 
@@ -101,9 +102,23 @@ def test_appended_diagnostics_do_not_break_marker_match():
 
 
 def test_str_output_is_normalized_to_bytes():
-    # sftp_thread reports its transfer note as str; exec_command buffers
-    # are bytes. The model guarantees bytes either way.
-    record = HostResult.from_job("alpha", _command_job(stdout="Transferred 5 bytes", stderr=""))
+    # Belt-and-braces at the HostResult boundary: CommandResult rejects str
+    # at construction now, but a completed job's result can be any
+    # result-shaped object a plugin parked there. The model guarantees
+    # bytes either way.
+    job = JobSummary(
+        True,
+        0,
+        SimpleNamespace(
+            command="note",
+            return_code=0,
+            status="*** Complete ***",
+            stdout="Transferred 5 bytes",
+            stderr="",
+        ),
+        1000.0,
+    )
+    record = HostResult.from_job("alpha", job)
     assert record.stdout == b"Transferred 5 bytes"
     assert record.stderr == b""
 
