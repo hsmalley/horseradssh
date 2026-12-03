@@ -193,6 +193,17 @@ def star_result(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
         cluster.console.q.put((("*result", False), f'Output saved to file "{outfile.strip()}"'))
 
 
+def safe_host_component(host: Any) -> str:
+    """A single path component naming `host` under a destination directory.
+
+    Labels are operator input (and *add/jump specs carry user@host:port),
+    but a label with a path separator or a dot component must never point
+    *get/*tar output outside the directory it was told to write into.
+    """
+    parts = [p for p in str(host).replace(os.sep, "/").split("/") if p not in ("", ".", "..")]
+    return "_".join(parts) or "host"
+
+
 def star_get(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """Get a file or files from all enabled hosts"""
     if not logdir:
@@ -208,15 +219,21 @@ def star_get(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
         for filename in args:
             print(f"Getting {filename}...")
             namepart = os.path.split(filename)[1]
+            if namepart in ("", ".", ".."):
+                # "*get /etc/" has no file name to save under: open() of the
+                # directory (or its parent) raised mid-collection
+                print(f"Skipping {filename}: no file name to save as")
+                continue
             # Quote at composition: a path next to a shell metacharacter
             # must reach the remote cat() as one argument, never as more command
             res = cluster.run_command("cat " + shlex.quote(filename))
             for host, job in res.items():
                 result = job.result
                 if job.completed and result.return_code == 0:
-                    if not os.path.isdir(os.path.join(dest, str(host))):
-                        os.makedirs(os.path.join(dest, str(host)))
-                    with open(os.path.join(dest, str(host), namepart), "wb") as f:
+                    hostdir = os.path.join(dest, safe_host_component(host))
+                    if not os.path.isdir(hostdir):
+                        os.makedirs(hostdir)
+                    with open(os.path.join(hostdir, namepart), "wb") as f:
                         f.write(result.stdout)
     cluster.last_result = save_res
 

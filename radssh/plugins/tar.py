@@ -24,6 +24,7 @@ import shlex
 from typing import Any
 
 from radssh.results import normal_completion
+from radssh.star_commands import safe_host_component
 
 tar_options = {"*tar": "-cv", "*tgz": "-cvz", "*tbz": "-cvj"}
 
@@ -52,7 +53,8 @@ def tar_command(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
             result = job.result
             if job.completed and result.return_code == 0 and normal_completion(result):
                 outfile = os.path.join(
-                    logdir, f"tarfile_{int(tar_number):d}_{str(host)}.{cmd.split()[0][1:]}"
+                    logdir,
+                    f"tarfile_{int(tar_number):d}_{safe_host_component(host)}.{cmd.split()[0][1:]}",
                 )
                 with open(outfile, "wb") as f:
                     f.write(result.stdout)

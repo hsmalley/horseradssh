@@ -654,3 +654,33 @@ def test_jump_lookup_without_a_target_reports_instead_of_raising(capsys):
     assert jumpbox.lookup("jump:bastion") is None
     assert "needs a target" in capsys.readouterr().out
     assert jumpbox.lookup("host1") is None  # not a jump route at all
+
+
+def test_get_keeps_host_labels_inside_the_destination(cluster, tmp_path, capsys, monkeypatch):
+    # A label with path separators or a dot component ("../escape") used to
+    # join straight into the path: *get wrote OUTSIDE logdir/files
+    _add_hosts(cluster, "../escape")
+    monkeypatch.setattr(
+        cluster,
+        "run_command",
+        lambda cmd, initial_input=None: {h: _job(stdout=b"data\n") for h in cluster},
+    )
+    _call(builtin_commands, "*get", cluster, str(tmp_path), "/etc/hostname")
+    collected = tmp_path / "files" / "escape" / "hostname"
+    assert collected.read_bytes() == b"data\n"
+    # nothing escaped the files/ tree
+    assert not (tmp_path / "escape").exists()
+    assert not (tmp_path.parent / "escape").exists()
+
+
+def test_get_skips_paths_with_no_file_name(cluster, tmp_path, capsys, monkeypatch):
+    # "*get /etc/" splits to namepart "" - open() of the directory raised
+    # IsADirectoryError mid-collection, after the fan-out already ran
+    _add_hosts(cluster, "h1")
+    runs = []
+    monkeypatch.setattr(
+        cluster, "run_command", lambda cmd, initial_input=None: runs.append(cmd) or {}
+    )
+    _call(builtin_commands, "*get", cluster, str(tmp_path), "/etc/")
+    assert runs == []  # refused before any remote command went out
+    assert "no file name to save as" in capsys.readouterr().out
