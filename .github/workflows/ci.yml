@@ -1,13 +1,14 @@
 name: CI
 
 on:
-  # Push builds main and the dev branch horseradssh, so every dev push is
-  # verified before it merges. Deliberately not every branch: that makes each
-  # pull request build twice (branch push + PR event) - with exactly these
-  # two branches that duplication only occurs while a PR from horseradssh is
-  # open, which is accepted.
+  # Push builds the default branch only. Dev (horseradssh) is verified on
+  # demand instead of every push:
+  #   gh workflow run ci.yml --ref horseradssh
+  # (workflow_dispatch runs the workflow as it exists on the chosen ref.)
+  # Deliberately not every branch: that doubles each pull request - branch
+  # push plus PR event - and dev pushes do not need CI.
   push:
-    branches: [main, horseradssh]
+    branches: [main]
     # A v* tag builds too: bump radssh.version_info, push a matching tag, and
     # the package job below refuses a tag that does not name the built version
     tags: ["v*"]
