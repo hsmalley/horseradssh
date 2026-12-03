@@ -2,11 +2,11 @@
 
 A concise index of what changed, in [Keep a Changelog](https://keepachangelog.com) shape. The detailed record—every entry with file references, evidence, and rationale—lives in [RELEASE_NOTES.md](RELEASE_NOTES.md); each section here links into it rather than duplicating it.
 
-## Unreleased
+## [Unreleased]
 
 - **Shell `--help` that answers:** `-h`/`--help` prints command line help and exits before any config is read, `--version` prints the version, and a mistyped `--setting=value` warns with the closest real setting named instead of being read by nothing. Before this, `--help` fell through as an invalid option into the interactive host prompt and `-h` was dialed as a hostname.
 
-## 2.0.0 - 2026-12-03
+## [2.0.0] - 2026-12-03
 
 First fork release, built on the 1.3.0 baseline and tagged `v2.0.0`. Distribution is artifacts and the GitHub Release only: nothing has been published to PyPI, which stays an open decision. The Windows drop, the ProxyJump refusal, and the API removals in this section are the breaking changes behind the major bump.
 
@@ -28,14 +28,14 @@ First fork release, built on the 1.3.0 baseline and tagged `v2.0.0`. Distributio
 
 Detail: [RELEASE_NOTES.md → 2.0.0](RELEASE_NOTES.md#horseradssh-2000).
 
-## 1.3.0—the baseline this fork builds on
+## [1.3.0] - never released
 
-Never tagged (git tags stop at `v1.1.2`) and never published to PyPI. Dropped Python 2 upstream, added ed25519 user authentication, single-host `auto_tty`, `ordered_placeholder`, the `ssh_config` setting, `*drop` with no arguments, URI-style `*add`, and `*result` redirection.
+Never tagged (git tags stop at `v1.1.2`) and never published to PyPI, so no release date exists—the heading says so instead of inventing one. Dropped Python 2 upstream, added ed25519 user authentication, single-host `auto_tty`, `ordered_placeholder`, the `ssh_config` setting, `*drop` with no arguments, URI-style `*add`, and `*result` redirection.
 
 Detail: [RELEASE_NOTES.md](RELEASE_NOTES.md) (the pre-fork Features/Enhancements sections) and [Migration and roadmap](docs/explanation/migration-and-roadmap.md).
 
-## 1.1.2 and earlier
+## [1.1.2] - 2018-05-24
 
-The last releases of upstream RadSSH on PyPI—unmaintained, and the floor for Python 2 users (1.1.2 works on Python 3.3+; treat anything from this era as unmaintained).
+The last releases of upstream RadSSH on PyPI—this heading names the final one (uploaded 2018-05-24); earlier ones share the state. Unmaintained, and the floor for Python 2 users (1.1.2 works on Python 3.3+; treat anything from this era as unmaintained).
 
 Detail: [Migration and roadmap](docs/explanation/migration-and-roadmap.md).
