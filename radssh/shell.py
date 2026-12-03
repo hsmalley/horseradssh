@@ -26,6 +26,7 @@ import contextlib
 import logging
 import os
 import pprint
+import queue
 import readline
 import socket
 import stat
@@ -486,6 +487,9 @@ def radssh_shell_main():
 
     # Create a RadSSHConsole instance for screen output
     job_buffer = int(defaults["stalled_job_buffer"])
+    # 4 pending items per connected host: a fixed-size queue overflows when
+    # N jobs flush output at once, and StreamBuffer discards on queue.Full.
+    console_q = queue.Queue(max(300, 4 * len(hosts)))
     console_name = defaults["shell.console"]
     console = None
     if "." in console_name:
@@ -494,7 +498,7 @@ def radssh_shell_main():
         module_name, function_name = console_name.split(".", 1)
         try:
             custom_formatter = getattr(loaded_plugins[module_name], function_name)
-            console = RadSSHConsole(formatter=custom_formatter, retain_recent=job_buffer)
+            console = RadSSHConsole(console_q, formatter=custom_formatter, retain_recent=job_buffer)
         except KeyError:
             logger.error("Plugin not loaded for shell.console formatter %s", console_name)
         except AttributeError:
@@ -508,9 +512,9 @@ def radssh_shell_main():
     # or Windows without colorama).
     if console is None:
         if console_name == "monochrome" or not ansi_supported():
-            console = RadSSHConsole(formatter=monochrome, retain_recent=job_buffer)
+            console = RadSSHConsole(console_q, formatter=monochrome, retain_recent=job_buffer)
         else:
-            console = RadSSHConsole(retain_recent=job_buffer)
+            console = RadSSHConsole(console_q, retain_recent=job_buffer)
 
     # Finally, we are able to create the Cluster
     print(f"Connecting to {len(hosts):d} hosts...")

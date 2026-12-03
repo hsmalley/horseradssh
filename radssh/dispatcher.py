@@ -135,13 +135,26 @@ class Dispatcher:
             # PEP 479: raise StopIteration inside a generator becomes RuntimeError.
             # A plain return ends iteration with no results, same visible behavior.
             return
+        # The timeout is silence between results (not a budget for the batch):
+        # it is reset every time a result arrives, exactly as one long get()
+        # per result would have done.
+        deadline = time.monotonic() + timeout
         while self.inQ.unfinished_tasks:
-            # Results still coming in
-            try:
-                result = self.outQ.get(timeout=timeout)
-                yield result
-            except queue.Empty:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 raise UnfinishedJobs(self.inQ.unfinished_tasks, self.requests) from None
+            try:
+                # Short poll rather than one long get(): a result can arrive in
+                # the window before inQ.task_done(), and a single get(timeout)
+                # would then block out the entire timeout for work that already
+                # finished - a phantom stall (5s at connect, 3s per command)
+                # plus a spurious STALLED report on the console.
+                result = self.outQ.get(timeout=min(0.1, remaining))
+                yield result
+                deadline = time.monotonic() + timeout
+            except queue.Empty:
+                if not self.inQ.unfinished_tasks:
+                    break
         # Drain remainder of queue, no more waiting
         while True:
             try:

@@ -50,7 +50,13 @@ FILTER_TTY_ATTRS_RE = re.compile(b"\x1b\\[(\\d)+(;(\\d+))*m")
 sshconfig_loglevels = {
     "QUIET": 0,
     "FATAL": logging.CRITICAL,
+    # RadSSH's own loglevel setting (CRITICAL|ERROR|WARNING|INFO|DEBUG) is
+    # injected here when ssh_config has no LogLevel; the Python-level names
+    # must map too, or every connection logs "Unknown LogLevel" and the
+    # paramiko channel keeps its default level.
+    "CRITICAL": logging.CRITICAL,
     "ERROR": logging.ERROR,
+    "WARNING": logging.WARNING,
     "INFO": logging.WARNING,
     "VERBOSE": logging.INFO,
     "DEBUG": logging.DEBUG,
@@ -438,10 +444,19 @@ def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=N
             s.close()
         stdout.close()
         if stdout.discards:
-            logging.getLogger("radssh").warning(
-                "StreamBuffer encountered %d discards", stdout.discards
-            )
-            process_completion += f"StreamBuffer encountered {int(stdout.discards):d} discards"
+            dropped = int(stdout.discards)
+            logging.getLogger("radssh").warning("StreamBuffer encountered %d discards", dropped)
+            process_completion += f"StreamBuffer encountered {dropped:d} discards"
+            if streamQ is not None:
+                # The console queue was full - which is exactly why those lines
+                # were dropped - so this notice takes the blocking put: unlike
+                # the output it reports on, it has to land.
+                streamQ.put(
+                    (
+                        (str(host), True),
+                        f"*** {dropped:d} lines of output dropped (console queue full) ***",
+                    )
+                )
         stderr.close()
         return CommandResult(
             command=cmd,
@@ -508,9 +523,10 @@ class Cluster:
         if console:
             self.console = console
         else:
-            # Limit console queue size to 4x connections to avoid excess
-            # bottleneck when extremely high volume output
-            outQ = queue.Queue(min(100, 4 * len(hostlist)))
+            # Console queue depth: 4 pending items per connection, so N
+            # concurrent jobs flushing at once have room instead of hitting
+            # queue.Full (StreamBuffer then drops whole blocks of output).
+            outQ = queue.Queue(4 * len(hostlist))
             self.console = RadSSHConsole(outQ)
             self.console.quiet(True)
         # A caller-supplied dict may be partial: fill in anything it omits

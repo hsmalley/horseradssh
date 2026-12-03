@@ -87,14 +87,29 @@ podman run -d --name "$NAME" \
     -p "127.0.0.1:$base_port-$last_port:$base_port-$last_port" \
     "$IMAGE" >/dev/null
 
-echo "waiting for port $last_port ..."
-deadline=$((SECONDS + 90))
-while ! (exec 3<>"/dev/tcp/127.0.0.1/$last_port") 2>/dev/null; do
+echo "waiting for ssh handshakes on $base_port-$last_port ..."
+# A bare TCP connect is not readiness: on a cold start the sshd listeners
+# accept sockets ~2s before they can complete a handshake, and a fleet-wide
+# benchmark fired into that window sees mass EOFError/reset failures that
+# look like product bugs. Require a full handshake + pubkey auth everywhere.
+pending="$KEY_DIR/pending-$count.txt"
+seq "$base_port" "$last_port" > "$pending"
+deadline=$((SECONDS + 120))
+while [ -s "$pending" ]; do
     if [ "$SECONDS" -ge "$deadline" ]; then
-        echo "timed out waiting for fleet; last container logs:" >&2
+        echo "timed out with $(wc -l < "$pending") ports unauthenticated; last container logs:" >&2
         podman logs "$NAME" 2>&1 | tail -20 >&2
         exit 1
     fi
-    sleep 0.5
+    # shellcheck disable=SC2016  # $1 is expanded by the inner sh, not this shell
+    xargs -a "$pending" -P 64 -I PORT sh -c \
+        'ssh -p PORT -i "$1/id_ed25519" \
+            -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null -o BatchMode=yes \
+            -o ConnectTimeout=3 -o LogLevel=ERROR \
+            root@127.0.0.1 true >/dev/null 2>&1 || echo PORT' \
+        _ "$KEY_DIR" > "$pending.next"
+    mv "$pending.next" "$pending"
+    [ -s "$pending" ] && sleep 0.5
 done
-echo "fleet up: $count listeners on 127.0.0.1:$base_port-$last_port"
+echo "fleet up: $count listeners authenticated on 127.0.0.1:$base_port-$last_port"

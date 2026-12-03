@@ -401,3 +401,12 @@ def test_exec_command_drives_a_persistent_force_tty_session_to_its_prompt():
     # The session must survive for the next command
     assert not channel.closed
     assert b"Start of Exec" in result.stdout
+
+
+def test_every_radssh_loglevel_value_maps_to_a_paramiko_level():
+    # A 1000-host fleet run logged "Unknown LogLevel (CRITICAL)" once per
+    # connection: Cluster injects the cluster loglevel into ssh_config when
+    # the file has no LogLevel, and CRITICAL/WARNING were missing here.
+    for level in ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"):
+        assert level in ssh.sshconfig_loglevels
+        assert isinstance(ssh.sshconfig_loglevels[level], int)
