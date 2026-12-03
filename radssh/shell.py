@@ -132,6 +132,14 @@ def summarize_return_codes(result):
     return completions, failures, completion_time
 
 
+def _session_complete():
+    # SystemExit(str) prints the message to stderr and exits 1, so a
+    # successful auto_tty session read as a failure to any wrapper,
+    # CI job, or && chain. Message on stdout, status 0.
+    print("Session complete")
+    raise SystemExit(0)
+
+
 def shell(cluster, logdir=None, playbackfile=None, defaults=None):
     """Very basic interactive shell"""
     if not defaults:
@@ -374,12 +382,13 @@ def _prepare_session_logdir(defaults):
     their own. Returns the expanded path ("" when logging to stdout only).
     """
     logdir = os.path.expanduser(time.strftime(defaults.get("logdir", "")))
-    if logdir:
-        os.umask(0o077)
-        if not os.path.exists(logdir):
-            # makedirs, not mkdir: a configured logdir like tmp/%Y/... has
-            # parents that do not exist yet
-            os.makedirs(logdir)
+    # Unconditional: with logdir empty the session still writes the
+    # history file, and an ambient 022 would leave it world-readable
+    os.umask(0o077)
+    # makedirs, not mkdir: a configured logdir like tmp/%Y/... has
+    # parents that do not exist yet
+    if logdir and not os.path.exists(logdir):
+        os.makedirs(logdir)
     return logdir
 
 
@@ -602,7 +611,7 @@ def radssh_shell_main():
         star.call(cluster, logdir, "*tty")
         # cluster.console.join()
         cluster.close_connections()
-        raise SystemExit("Session complete")
+        _session_complete()
 
     # Command line history support
     if defaults.get("historyfile"):

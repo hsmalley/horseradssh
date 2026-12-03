@@ -28,12 +28,18 @@ def test_session_logdir_and_artifacts_are_private(tmp_path):
         os.umask(ambient)
 
 
-def test_blank_logdir_creates_nothing_and_leaves_files_alone(tmp_path):
-    # Logging to stdout only: no directory, and nothing about the umask
-    # changes for callers that manage their own files
+def test_blank_logdir_creates_nothing_but_still_sets_the_umask(tmp_path):
+    # Logging to stdout only: no directory gets created, but the umask
+    # must still be set - the shell writes ~/.radssh_history on exit even
+    # with logging off, and an ambient 022 would leave it 0644
     ambient = os.umask(0o022)
     try:
         assert _prepare_session_logdir({"logdir": ""}) == ""
-        assert os.umask(0o022) == 0o022
+        # Write before reading the umask back: os.umask(x) both sets and
+        # returns, so reading it here would undo 077 for the file below
+        history = tmp_path / ".radssh_history"
+        history.write_text("uptime\n")
+        assert stat.S_IMODE(history.stat().st_mode) == 0o600
+        assert os.umask(0o022) == 0o077
     finally:
         os.umask(ambient)

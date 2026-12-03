@@ -6,6 +6,8 @@ completion — pre-fix the summary gated on rc == 0 and counted an
 aborted run as a success.
 """
 
+import pytest
+
 from radssh.dispatcher import JobSummary
 from radssh.shell import summarize_return_codes
 from radssh.ssh import CommandResult
@@ -47,3 +49,17 @@ def test_dispatcher_failures_group_under_none():
     assert completions == []
     assert failures == {None: ["r1"]}
     assert elapsed == 0.0
+
+
+def test_session_complete_exits_zero_with_message_on_stdout(capsys):
+    # F5: SystemExit("Session complete") exits 1 with the message on
+    # stderr - a successful *tty session looked like a failure to any
+    # wrapper script or && chain
+    import radssh.shell
+
+    with pytest.raises(SystemExit) as exc:
+        radssh.shell._session_complete()
+    assert exc.value.code == 0
+    out = capsys.readouterr()
+    assert out.out.strip() == "Session complete"
+    assert out.err == ""
