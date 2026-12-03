@@ -13,7 +13,7 @@ You'll build the following:
 
 ## Prerequisites
 
-- Python 3.14 or newer, and Paramiko 4 or 5 (declared in `pyproject.toml` as `requires-python` and `paramiko>=4,<6`; see the [version matrix](../how-to/install.md#supported-python-versions))
+- Python 3.14 or newer, and Paramiko 4 or 5 (see the [version matrix](../how-to/install.md#supported-python-versions))
 - `ssh` access to three hosts you control (see the note below)
 - `pip` or `uv`—either one resolves Paramiko automatically
 
