@@ -63,3 +63,19 @@ def test_session_complete_exits_zero_with_message_on_stdout(capsys):
     out = capsys.readouterr()
     assert out.out.strip() == "Session complete"
     assert out.err == ""
+
+
+def test_importing_the_shell_module_does_not_create_ssh_dir(tmp_path):
+    # R26: ~/.ssh was created at import time, surprising API users who
+    # just imported the module; it now happens in radssh_shell_main
+    import os
+    import subprocess
+    import sys
+
+    env = dict(os.environ, HOME=str(tmp_path))
+    code = (
+        "import radssh.shell, os, sys; "
+        "sys.exit(1 if os.path.exists(os.path.expanduser('~/.ssh')) else 0)"
+    )
+    res = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True)
+    assert res.returncode == 0, res.stderr.decode()

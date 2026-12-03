@@ -36,7 +36,7 @@ from typing import Any
 
 import paramiko
 
-from . import config, ssh
+from . import config, known_hosts, ssh
 from .console import RadSSHConsole, ansi_supported, monochrome, user_password
 from .results import normal_completion
 
@@ -61,10 +61,6 @@ except ImportError:
 
     star = NullStarCommands()
 
-
-# Ensure ~/.ssh directory exists, with sensible permissions
-with contextlib.suppress(OSError):
-    os.mkdir(os.path.expanduser("~/.ssh"), 0o700)
 
 ################################################################################
 
@@ -158,6 +154,9 @@ def _safeguard_target(args):
 
 def shell(cluster, logdir=None, playbackfile=None, defaults=None):
     """Very basic interactive shell"""
+    # Accept-all-keys is process state (R14); a session resets it. API
+    # callers reach this entry directly, so clear here as well as in main
+    known_hosts.unconditional_add = False
     if not defaults:
         defaults = config.load_default_settings()
     while True:
@@ -244,7 +243,9 @@ def shell(cluster, logdir=None, playbackfile=None, defaults=None):
                         f"Average completion time for {len(completions):d} hosts: {completion_time / len(completions):f}s"
                     )
         except KeyboardInterrupt:
-            print("Ctrl-C during command preparation - command aborted.")
+            # The second Ctrl-C of run_command's two-press abort lands here
+            # too; that handler owns the in-flight report (R27)
+            print("Ctrl-C: command aborted.")
         except EOFError as e:
             print(e)
             break
@@ -418,6 +419,12 @@ def _prepare_session_logdir(defaults):
 
 def radssh_shell_main():
     args = sys.argv[1:]
+    # Session boundaries (R14, R26): reset accept-all-keys BEFORE any
+    # connection can prompt, and create ~/.ssh here - importing this module
+    # must not create directories for API users
+    known_hosts.unconditional_add = False
+    with contextlib.suppress(OSError):
+        os.mkdir(os.path.expanduser("~/.ssh"), 0o700)
     defaults = config.load_settings()
     # Keep command line options separately, for reuse in sshconfig defaults
     cmdline_options = config.command_line_settings(args, defaults.get("user.settings"))

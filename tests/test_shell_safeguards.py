@@ -107,3 +107,13 @@ def test_sudo_with_a_safe_command_still_runs(monkeypatch, capsys):
     run_calls = _run_shell(monkeypatch, ["sudo -u root ls"], restricted="reboot")
     capsys.readouterr()
     assert run_calls == ["cd /var; sudo -u root ls"]
+
+
+def test_shell_entry_resets_accept_all_keys(monkeypatch):
+    # R14: one 'a' at a prompt set a process-global that never cleared -
+    # every later host key in the process was accepted without asking
+    import radssh.known_hosts as kh
+
+    monkeypatch.setattr(kh, "unconditional_add", True)
+    _run_shell(monkeypatch, [])  # no commands: EOF on the first prompt
+    assert kh.unconditional_add is False

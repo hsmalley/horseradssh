@@ -29,6 +29,8 @@ The exact mode is controlled by `StrictHostKeyChecking` in the OpenSSH config, n
 
 Host key trust is the foundation of SSH security: a key accepted automatically is indistinguishable from a man-in-the-middle attack. RadSSH therefore defaults to `StrictHostKeyChecking ask`, which prompts before recording a new key.
 
+Answering `a` (accept every subsequent key) sets a process-wide flag: every later host key in the same process is recorded without asking. A new shell session resets it at startup (`radssh_shell_main`), so the scope is one session for the shell. API users who embed `Cluster` share one flag for the life of the process - don't leave `a` armed across connects to hosts you haven't verified.
+
 ## The `hostkey.verify` setting
 
 This is obsolete. Passing `hostkey.verify=accept_new` prints a warning and is ignored. The replacement is `StrictHostKeyChecking` in `~/.ssh/config`.
@@ -36,6 +38,8 @@ This is obsolete. Passing `hostkey.verify=accept_new` prints a warning and is ig
 ## Known limitations
 
 The parser in `radssh/known_hosts.py` reads `ssh-rsa`, `ssh-ed25519`, every `ecdsa-sha2-nistp*` curve, and OpenSSH certificate lines (`*-cert-v01@openssh.com`—the embedded key loads, so a cert-pinned host compares on the same name and fingerprint as its plain key).
+
+ECDSA lines load with paramiko's `validate_point=False`: curve-point validation is skipped as a load-time speed trade-off for local trust files. The comment at the load site records the same reason.
 
 Lines that remain unreadable:
 

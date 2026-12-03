@@ -16,7 +16,7 @@ callables
 colorama
 datetime
 dists
-ecdsa
+(?i)ecdsa
 exec_command
 fchmod
 fd
