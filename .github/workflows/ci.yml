@@ -83,3 +83,10 @@ jobs:
           uv pip install --python /tmp/pkgcheck/bin/python dist/*.whl
           /tmp/pkgcheck/bin/python -c "import radssh, radssh.plugins, radssh.extra_plugins; print('imports ok', radssh.version)"
           test -x /tmp/pkgcheck/bin/horseradssh
+      # Keep the exact dists CI just validated installable from the run,
+      # without rebuilding locally
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-dists
+          path: dist/
+          retention-days: 14
