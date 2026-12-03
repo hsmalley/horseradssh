@@ -10,7 +10,6 @@ Open work only. Closed items leave this file: the detailed record lives in [RELE
   - [ ] `ssh.py`—`Channel.status_event`
   - [ ] `keepalive.py`—`Transport.completion_event` (shared with rekey), `Transport._send_user_message`
   - [ ] `authmgr.py`—`Transport.save_banner`, `transport.auth_handler.banner`
-- [ ] **Extend the annotation ratchet for mypy.** `results`, `config`, `dispatcher`, `ipmatch`, `star_commands`, `ssh`, `shell`, and the plugin tree require every def annotated (per-module overrides in `pyproject.toml`). Next: the core I/O modules - `known_hosts`, `authmgr`, `console`, `pkcs`, `streambuffer`, `keepalive`, and the two `__main__` entry points, the 75 untyped functions `mypy --disallow-untyped-defs radssh` reports now.
 - [ ] **Decide a nonzero default `quota.bytes`.** It would bound the per-host memory described in the quotas note, but a default cap would truncate `*get` and `*tar` of large files, which stream through the same quota - blocked on exempting those two commands or making the cap explicit per command.
 
 Feature sequencing lives in the [planning documents](planning/00-vision-and-decisions.md), each with its own Status line: modernization delivered, the transport spike hasn't run, feature steps 3-5 planned, the runbook schema proposed.
