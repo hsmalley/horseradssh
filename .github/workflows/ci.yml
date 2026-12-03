@@ -18,9 +18,9 @@ jobs:
   style:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
@@ -29,8 +29,8 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
       - run: uv sync --python 3.14
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
@@ -38,8 +38,8 @@ jobs:
   typecheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
       - run: uv sync --python 3.14
       - run: uv run --no-sync mypy radssh/
 
@@ -52,8 +52,8 @@ jobs:
         paramiko: ["<5", ">=5"]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
       - run: uv sync --python ${{ matrix.python }}
       - run: uv pip install "paramiko${{ matrix.paramiko }}"
       - run: uv run --no-sync python -m pytest
@@ -62,8 +62,8 @@ jobs:
   package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
       - run: uv build
       # A tag build must match the version it names: bumping the tag without
       # radssh.version_info (or the reverse) fails before anything ships
@@ -101,7 +101,7 @@ jobs:
           test -x /tmp/pkgcheck/bin/horseradssh
       # Keep the exact dists CI just validated installable from the run,
       # without rebuilding locally
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-dists
           path: dist/
