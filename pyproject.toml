@@ -111,8 +111,7 @@ ignore = [
 # (`--strict` still reports hundreds of errors across the package).
 # Annotation coverage ratchets through the per-module overrides below:
 # these modules require every def annotated, and the list grows as
-# modules reach full annotation. The remaining gap is shell.py and the
-# plugin tree.
+# modules reach full annotation. The remaining gap is the plugin tree.
 
 # Ratchet: every def in these modules is annotated, and it stays that way.
 [[tool.mypy.overrides]]
@@ -123,6 +122,7 @@ module = [
     "radssh.ipmatch",
     "radssh.star_commands",
     "radssh.ssh",
+    "radssh.shell",
 ]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

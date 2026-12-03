@@ -36,6 +36,7 @@ import stat
 import sys
 import time
 import warnings
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import paramiko
@@ -56,7 +57,7 @@ except ImportError:
         """Use stub if plugins or star_commands can not be loaded"""
 
         @classmethod
-        def call(*args, **kwargs):
+        def call(*args: Any, **kwargs: Any) -> None:
             print("Plugins directory not found - *commands disabled")
 
         star_help = call
@@ -71,7 +72,7 @@ except ImportError:
 command_listeners: list = []
 
 
-def prepare_sudo(cmdline, args):
+def prepare_sudo(cmdline: str, args: list[str]) -> tuple[str, str | None]:
     """Make a sudo command line usable without a remote tty.
 
     sudo then reads its password from stdin (-S is inserted when the line
@@ -89,7 +90,9 @@ def prepare_sudo(cmdline, args):
     return cmdline, initial_input
 
 
-def summarize_return_codes(result):
+def summarize_return_codes(
+    result: dict[str, Any],
+) -> tuple[list[str], dict[int | str | None, list[str]], float]:
     """Group run_command results for the post-command summary.
 
     Returns (completions, failures, completion_time): hosts that ended
@@ -99,7 +102,7 @@ def summarize_return_codes(result):
     force_tty sessions report return code 0 whatever ended the command,
     so trusting the code alone counted an aborted run as a completion.
     """
-    failures = {}
+    failures: dict[int | str | None, list[str]] = {}
     completions = []
     completion_time = 0.0
     for k, job in result.items():
@@ -118,7 +121,7 @@ def summarize_return_codes(result):
     return completions, failures, completion_time
 
 
-def _session_complete():
+def _session_complete() -> None:
     # SystemExit(str) prints the message to stderr and exits 1, so a
     # successful auto_tty session read as a failure to any wrapper,
     # CI job, or && chain. Message on stdout, status 0.
@@ -132,7 +135,7 @@ def _session_complete():
 _SUDO_VALUE_OPTIONS = frozenset({"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-r", "-U"})
 
 
-def _safeguard_target(args):
+def _safeguard_target(args: list[str]) -> str:
     """Resolve the command the forbidden/restricted lists should match.
 
     Steps past `sudo` and its options: `sudo -u root reboot` resolves to
@@ -156,7 +159,12 @@ def _safeguard_target(args):
     return os.path.basename(tokens[0])
 
 
-def shell(cluster, logdir=None, playbackfile=None, defaults=None):
+def shell(
+    cluster: ssh.Cluster,
+    logdir: str | None = None,
+    playbackfile: Iterator[str] | None = None,
+    defaults: dict[str, Any] | None = None,
+) -> None:
     """Very basic interactive shell"""
     # Accept-all-keys is process state (R14); a session resets it. API
     # callers reach this entry directly, so clear here as well as in main
@@ -227,7 +235,7 @@ def shell(cluster, logdir=None, playbackfile=None, defaults=None):
                         cluster.console.message(f"Switched cluster from {cluster!r} to {ret!r}")
                         cluster = ret
                     continue
-                initial_input = None
+                initial_input: str | None = None
                 if os.path.basename(args[0]) == "sudo":
                     cmd, initial_input = prepare_sudo(cmd, args)
                 r = cluster.run_command(cmd, initial_input=initial_input)
@@ -262,7 +270,7 @@ def shell(cluster, logdir=None, playbackfile=None, defaults=None):
 # Supports *commands, executables (LOCAL), and path (REMOTE) completion
 
 
-def _sftp_is_dir(client, path):
+def _sftp_is_dir(client: Any, path: str) -> bool:
     """True when `path` is a directory on the remote end.
 
     The previous probe chdir'd into the candidate, which moved the SFTP
@@ -278,7 +286,7 @@ def _sftp_is_dir(client, path):
 class radssh_tab_handler:
     """Class wrapper for readline TAB key completion"""
 
-    def __init__(self, cluster, star):
+    def __init__(self, cluster: ssh.Cluster, star: Any) -> None:
         # Need access to the cluster object to get SFTP service
         # for remote path completion, and the star command dictionary
         # to know what *commands are available.
@@ -289,7 +297,7 @@ class radssh_tab_handler:
         except TypeError:
             # pyreadline (windows) readline.__doc__ is None (not iterable)
             self.using_libedit = False
-        self.completion_choices = []
+        self.completion_choices: list[Any] = []
         readline.set_completer()
         readline.set_completer(self.complete)
         readline.set_completer_delims(" \t\n/*")
@@ -298,7 +306,9 @@ class radssh_tab_handler:
         else:
             readline.parse_and_bind("tab: complete")
 
-    def _add_path_choices(self, parent, partial, names, is_dir):
+    def _add_path_choices(
+        self, parent: str, partial: str, names: list[str], is_dir: Callable[[str], bool]
+    ) -> None:
         """Append completion choices for `names` under `parent`.
 
         GNU readline wants the bare name, libedit wants the full path.
@@ -313,7 +323,7 @@ class radssh_tab_handler:
                 full_path += "/"
             self.completion_choices.append(full_path if self.using_libedit else name)
 
-    def complete_star_command(self, lead_in, text, state):
+    def complete_star_command(self, lead_in: str, text: str, state: int) -> Any:
         if state == 0:
             # Rebuild cached list of choices that match
             self.completion_choices.clear()
@@ -330,7 +340,7 @@ class radssh_tab_handler:
         else:
             return self.completion_choices[state][1:]
 
-    def complete_remote_path(self, lead_in, text, state):
+    def complete_remote_path(self, lead_in: str, text: str, state: int) -> Any:
         if state == 0:
             self.completion_choices.clear()
             for t in self.cluster.connections.values():
@@ -365,7 +375,7 @@ class radssh_tab_handler:
             self.completion_choices.append(None)
         return self.completion_choices[state]
 
-    def complete_local_path(self, lead_in, text, state):
+    def complete_local_path(self, lead_in: str, text: str, state: int) -> Any:
         if state == 0:
             self.completion_choices.clear()
             parent = os.path.dirname(lead_in) or "./"
@@ -377,7 +387,7 @@ class radssh_tab_handler:
             self.completion_choices.append(None)
         return self.completion_choices[state]
 
-    def complete(self, text, state):
+    def complete(self, text: str, state: int) -> Any:
         buffer = readline.get_line_buffer()
         tokens = buffer[: readline.get_endidx()].split()
         if not tokens:
@@ -400,7 +410,7 @@ class radssh_tab_handler:
 ################################################################################
 
 
-def _prepare_session_logdir(defaults):
+def _prepare_session_logdir(defaults: dict[str, Any]) -> str:
     """Expand the logdir setting and create it private to this user.
 
     Session artifacts (radssh.log, session.commands, the out/err logs, VCR
@@ -486,7 +496,7 @@ def _warn_unknown_settings(options: dict, known: dict) -> None:
         )
 
 
-def radssh_shell_main():
+def radssh_shell_main() -> None:
     args = sys.argv[1:]
     # Handled before any config is read: --help must work when the
     # settings files are broken, and must not create ~/.ssh, load
@@ -508,7 +518,7 @@ def radssh_shell_main():
     # Keep command line options separately, for reuse in sshconfig
     # defaults. command_line_settings consumes args IN PLACE - what it
     # leaves behind is this session's connect list (R23)
-    cmdline_options = config.command_line_settings(args, defaults.get("user.settings"))
+    cmdline_options = config.command_line_settings(args, bool(defaults.get("user.settings")))
     # Checked against the merged settings (not just the embedded
     # defaults), so a key the user already defines in a config file is
     # known and a typo'd one is not
@@ -542,7 +552,7 @@ def radssh_shell_main():
     )
 
     # Load Plugins to aid in host lookups and add *commands dynamically
-    loaded_plugins = {}
+    loaded_plugins: dict[str, Any] = {}
     # System plugins ship inside the package. Derive their directories from
     # this file's location so discovery works from any cwd or argv[0] (Phase 1.2).
     package_dir = os.path.dirname(os.path.abspath(__file__))
@@ -660,9 +670,9 @@ def radssh_shell_main():
     job_buffer = int(defaults["stalled_job_buffer"])
     # 4 pending items per connected host: a fixed-size queue overflows when
     # N jobs flush output at once, and StreamBuffer discards on queue.Full.
-    console_q = queue.Queue(max(300, 4 * len(hosts)))
+    console_q: queue.Queue[Any] = queue.Queue(max(300, 4 * len(hosts)))
     console_name = defaults["shell.console"]
-    console = None
+    console: RadSSHConsole | None = None
     if "." in console_name:
         # Try finding formatter as module.function from loaded plugins
         logger.info("Attempting to load custom console formatter: %s", console_name)
