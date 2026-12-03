@@ -51,3 +51,43 @@ def test_star_completion_past_the_last_choice_returns_none():
     assert handler.complete_star_command("*aaa", "*aaa", 5) is None
     # the in-range case still returns the choice
     assert handler.complete_star_command("*aaa", "*aaa", 0) is not None
+
+
+def test_first_word_tab_completes_loaded_aliases(monkeypatch):
+    # Upstream radssh #19: aliases known from *alias / the shell rc never
+    # took part in completion - the first word went straight to the remote
+    # path completer (which prints "No authenticated connections").
+    handler = shell_module.radssh_tab_handler(
+        SimpleNamespace(connections={}),
+        SimpleNamespace(commands=("*aaa",)),
+        aliases={"ll": "ls -l", "la": "ls -la"},
+    )
+    monkeypatch.setattr(shell_module.readline, "get_line_buffer", lambda: "l")
+    monkeypatch.setattr(shell_module.readline, "get_endidx", lambda: 1)
+    assert handler.complete("l", 0) == "la "  # sorted order
+    assert handler.complete("l", 1) == "ll "
+    assert handler.complete("l", 2) is None  # round over
+
+
+def test_alias_completion_passes_through_when_nothing_matches(monkeypatch):
+    # A non-alias first word keeps the old behavior: fall through to the
+    # remote path completer instead of hijacking the round.
+    handler = shell_module.radssh_tab_handler(
+        SimpleNamespace(connections={}),
+        SimpleNamespace(commands=("*aaa",)),
+        aliases={"ll": "ls -l"},
+    )
+    monkeypatch.setattr(shell_module.readline, "get_line_buffer", lambda: "web1")
+    monkeypatch.setattr(shell_module.readline, "get_endidx", lambda: 4)
+    assert handler.complete("web1", 0) is None  # no alias match -> path path
+
+
+def test_alias_completion_sees_an_alias_added_mid_session():
+    # The constructor must keep the LIVE dict: *alias additions after the
+    # completer is built have to complete too.
+    live = {"old": "echo old"}
+    handler = shell_module.radssh_tab_handler(
+        SimpleNamespace(connections={}), SimpleNamespace(commands=("*aaa",)), aliases=live
+    )
+    live["new"] = "echo new"
+    assert any(name.startswith("ne") for name in handler.aliases)

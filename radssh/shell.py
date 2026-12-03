@@ -302,12 +302,21 @@ def _sftp_is_dir(client: Any, path: str) -> bool:
 class radssh_tab_handler:
     """Class wrapper for readline TAB key completion"""
 
-    def __init__(self, cluster: ssh.Cluster, star: Any) -> None:
+    def __init__(
+        self,
+        cluster: ssh.Cluster,
+        star: Any,
+        aliases: dict[str, str] | None = None,
+    ) -> None:
         # Need access to the cluster object to get SFTP service
         # for remote path completion, and the star command dictionary
         # to know what *commands are available.
+        # aliases is the LIVE dict the alias plugin mutates in place, so an
+        # alias added mid-session with *alias tab-completes too (upstream
+        # radssh issue #19)
         self.cluster = cluster
         self.star = star
+        self.aliases: dict[str, str] = aliases if aliases is not None else {}
         try:
             self.using_libedit = "libedit" in readline.__doc__
         except TypeError:
@@ -419,6 +428,20 @@ class radssh_tab_handler:
         if lead_in.startswith("*"):
             # User needs help completing *command...
             return self.complete_star_command(lead_in, text, state)
+        if buffer == lead_in and "/" not in lead_in:
+            # First word, no path typed: offer the loaded aliases before
+            # reaching for the remote directory - an alias is what the
+            # listener expands it into (upstream radssh issue #19). Only a
+            # real prefix hit takes the round; otherwise fall through to
+            # the path completers exactly as before.
+            if state == 0:
+                self.completion_choices = sorted(
+                    f"{name} " for name in self.aliases if name.startswith(lead_in)
+                )
+            if self.completion_choices:
+                if state >= len(self.completion_choices):
+                    return None
+                return self.completion_choices[state]
         # Default behavior - remote file path completion
         return self.complete_remote_path(lead_in, text, state)
 
@@ -466,7 +489,7 @@ all of them in parallel.
 
 hosts
   Hostname, IP address, or a symbolic name that a loaded plugin resolves
-  for you - a file of addresses, ip's CIDR or glob notation, jumpbox:, a
+  for you - a file of addresses, ip's CIDR or glob notation, jump:, a
   genders query. Run with no hosts to see the loaded lookup plugins and
   type a list at the prompt instead.
 
@@ -762,8 +785,14 @@ def radssh_shell_main() -> None:
         readline.set_history_length(int(os.environ.get("HISTSIZE", 1000)))
         atexit.register(readline.write_history_file, histfile)
 
-    # Add TAB completion for *commands and remote file paths
-    radssh_tab_handler(cluster, star)
+    # Add TAB completion for *commands, aliases, and remote file paths
+    alias_plugin = loaded_plugins.get("alias")
+    radssh_tab_handler(
+        cluster,
+        star,
+        # The live dict, not a copy: *alias additions must complete too
+        aliases=getattr(alias_plugin, "aliases", None) if alias_plugin else None,
+    )
 
     # With the cluster object, start interactive session
     shell(cluster=cluster, logdir=logdir, defaults=defaults)
