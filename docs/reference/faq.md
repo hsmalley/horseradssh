@@ -66,6 +66,16 @@ Plugins are optional. A load failure is a warning, not an error. Use `python -m 
 
 Yes. RadSSH uses keys first (`~/.ssh/id_*`, `IdentityFile` in `~/.ssh/config`, and ssh-agent). It then falls back to a password.
 
+### Can I use GSSAPI (Kerberos) authentication?
+
+Only under specific, verifiable conditions — set `gssapi=on` and all of these must hold:
+
+- **The installed Paramiko still has GSSAPI.** Paramiko 5.0.0 removed it outright (its implementation was SHA-1 based); Paramiko 4.x has it. RadSSH supports both lines, so on Paramiko 5 GSSAPI cannot work at all — RadSSH logs that and continues with the other authentication methods.
+- **A GSSAPI provider is installed:** the python `gssapi` module (`pip install gssapi`) on POSIX; Windows SSPI needs no extra module.
+- **The server offers `gssapi-with-mic`**, and the GSS target name resolves — set `HostName` in `~/.ssh/config` for aliased hosts, since paramiko expands it for the Kerberos lookup.
+
+With `gssapi=on`, `gssapi-with-mic` is tried first where the server advertises it; every failure logs why and falls through to keys and passwords. **Not verified end-to-end:** the test suite covers feature detection, the opt-in gate, and the attempt itself against a fake transport — there is no KDC fixture, so an actual Kerberos exchange has not been run.
+
 ### Can I set a saved password in ~/.radssh_config?
 
 No. Passwords must live in the AuthFile (`~/.radssh_auth`). Prefer PKCS-OAEP-encrypted passwords via the `radssh.pkcs` utility.

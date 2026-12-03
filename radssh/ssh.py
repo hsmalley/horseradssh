@@ -513,6 +513,10 @@ class Cluster:
             self.defaults = defaults
         else:
             self.defaults = base_settings
+        # gssapi=on applies to the session's AuthManager, passed in or built
+        # above; "off" never overrides an explicit AuthManager(gssapi=True)
+        if self.defaults.get("gssapi", "off") == "on":
+            self.auth.gssapi = True
         self.log_out = self.defaults.get("log_out", "out.log").strip()
         self.log_err = self.defaults.get("log_err", "err.log").strip()
         # max(1, ...) because a zero-sized pool (empty hostlist or
@@ -689,7 +693,9 @@ class Cluster:
         """Attempt to reconnect and reauthenticate to any hosts in the cluster that are not already properly established"""
         if not user or user == self.auth.default_user:
             # Not switching users, we know the existing auth won't work
-            retry = AuthManager(self.auth.default_user, auth_file=None, try_auth_none=False)
+            retry = AuthManager(
+                self.auth.default_user, auth_file=None, try_auth_none=False, gssapi=self.auth.gssapi
+            )
         else:
             # Give the option of reusing the existing auth options with new user
             alternate_password = user_password(
