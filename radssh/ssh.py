@@ -18,6 +18,7 @@ import contextlib
 import fnmatch
 import getpass
 import hashlib
+import ipaddress
 import logging
 import os
 import queue
@@ -29,6 +30,8 @@ import subprocess  # nosec B404
 import threading
 import time
 import uuid
+from collections.abc import Iterable, Iterator, Sequence
+from typing import Any
 
 import paramiko
 
@@ -70,7 +73,7 @@ sshconfig_loglevels = {
 }
 
 
-def is_retryable(exc):
+def is_retryable(exc: BaseException) -> bool:
     """True when another connect attempt could plausibly succeed.
 
     Only the transient classes: the peer or the network went away mid-handshake
@@ -96,8 +99,16 @@ def is_retryable(exc):
 # key type we cannot verify.
 DEFAULT_HOSTKEY_ALGORITHMS = "ssh-ed25519,ecdsa-sha2-nistp256"
 
+# What Cluster.enable()'s pattern matching can resolve to: a parsed network,
+# a set of parsed addresses from an IP glob, or neither (name wildcard).
+_IpPattern = (
+    ipaddress.IPv4Network
+    | ipaddress.IPv6Network
+    | set[ipaddress.IPv4Address | ipaddress.IPv6Address]
+)
 
-def filter_tty_attrs(line):
+
+def filter_tty_attrs(line: bytes) -> bytes:
     """Handle the attributes for colors, etc."""
     return FILTER_TTY_ATTRS_RE.sub(b"", line)
 
@@ -105,23 +116,23 @@ def filter_tty_attrs(line):
 class Quota:
     """Quota values for auto-termination of in-flight commands"""
 
-    def __init__(self, defaults=None):
+    def __init__(self, defaults: dict[str, Any] | None = None) -> None:
         if defaults is None:
             defaults = {}
         self.time_limit = int(defaults.get("quota.time", 0))
         self.byte_limit = int(defaults.get("quota.bytes", 0))
         self.line_limit = int(defaults.get("quota.lines", 0))
 
-    def settings(self):
+    def settings(self) -> tuple[int, int, int]:
         return self.time_limit, self.byte_limit, self.line_limit
 
-    def time_exceeded(self, elapsed_time):
+    def time_exceeded(self, elapsed_time: float) -> bool:
         return bool(self.time_limit and elapsed_time > self.time_limit)
 
-    def bytes_exceeded(self, bytes):
+    def bytes_exceeded(self, bytes: int) -> bool:
         return bool(self.byte_limit and bytes > self.byte_limit)
 
-    def lines_exceeded(self, lines):
+    def lines_exceeded(self, lines: int) -> bool:
         return bool(self.line_limit and lines > self.line_limit)
 
 
@@ -136,7 +147,7 @@ class CommandResult:
     stdout: bytes
     stderr: bytes
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         # Contract: stdout/stderr are bytes everywhere downstream (log_result,
         # *grep, *lines, HostResult). Enforce it here so a producer that
         # formats a str fails at construction, naming the field, instead of
@@ -149,28 +160,28 @@ class CommandResult:
         for k, v in kwargs.items():
             self.__setattr__(k, v)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f'{self.status} "{self.command}" : [{self.return_code}]'
 
 
 class Chunker:
     """Allow list of host connections to be chunkified into sublists"""
 
-    def __init__(self, grouping=10, delay=30):
-        self.data = [[]]
+    def __init__(self, grouping: int | None = 10, delay: int = 30) -> None:
+        self.data: list[list[Any]] = [[]]
         self.grouping = grouping
         self.delay = delay
 
-    def add(self, *args):
+    def add(self, *args: Any) -> None:
         for x in args:
             if self.grouping and len(self.data[-1]) >= self.grouping:
                 self.data.append([])
             self.data[-1].append(x)
 
-    def __len__(self):
+    def __len__(self) -> int:
         return sum([len(x) for x in self.data])
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[list[Any]]:
         for x in self.data[:-1]:
             yield x
             if self.delay:
@@ -186,7 +197,13 @@ class Chunker:
         yield self.data[-1]
 
 
-def run_local_command(original_name, remote_hostname, port, remote_username, sshconfig):
+def run_local_command(
+    original_name: str,
+    remote_hostname: str,
+    port: int | str,
+    remote_username: str,
+    sshconfig: dict[str, Any],
+) -> None:
     """
     Handle preparing command line to run on connecting to remote host. This
     includes doing possible substitutions that are not done by Paramiko's
@@ -234,7 +251,9 @@ def run_local_command(original_name, remote_hostname, port, remote_username, ssh
     )
 
 
-def limit_transport_algorithms(sshconfig, transport, setting, attribute, label, noun):
+def limit_transport_algorithms(
+    sshconfig: dict[str, Any], transport: Any, setting: str, attribute: str, label: str, noun: str
+) -> None:
     """Apply one ssh_config algorithm list (Ciphers, KexAlgorithms, MACs)
 
     Restricts the transport's preference tuple to the entries Paramiko
@@ -255,7 +274,9 @@ def limit_transport_algorithms(sshconfig, transport, setting, attribute, label, 
     log.debug("Setting Paramiko %s to %s", attribute, getattr(transport, attribute))
 
 
-def connection_worker(host, conn, auth, sshconfig=None):
+def connection_worker(
+    host: str, conn: Any, auth: AuthManager, sshconfig: dict[str, Any] | None = None
+) -> paramiko.Transport:
     if sshconfig is None:
         sshconfig = {}
     check_host_key = True
@@ -371,7 +392,7 @@ def connection_worker(host, conn, auth, sshconfig=None):
     return t
 
 
-def prime_persistent_session(s, stdout):
+def prime_persistent_session(s: Any, stdout: StreamBuffer) -> bytes | None:
     """Drain accumulated output, poke the shell, and read its current prompt.
 
     Returns the prompt string, or None when no prompt could be read (timeout
@@ -399,14 +420,14 @@ def prime_persistent_session(s, stdout):
     # outcomes here rather than one merged handler, so neither can mask the other.
     prompt_lines = [x.strip() for x in data.split(b"\n") if x.strip()]
     if not prompt_lines:
-        stdout.push(f"\n=== Start of Exec: Failed to read prompt [{data}] ===\n\n")
+        stdout.push(f"\n=== Start of Exec: Failed to read prompt [{data!r}] ===\n\n")
         return None
     prompt = prompt_lines[-1]
-    stdout.push(f"\n=== Start of Exec: Prompt is [{prompt}] ===\n\n")
+    stdout.push(f"\n=== Start of Exec: Prompt is [{prompt!r}] ===\n\n")
     return prompt
 
 
-def _uses_persistent_session(t):
+def _uses_persistent_session(t: Any) -> bool:
     """True when exec_command will talk to a force_tty persistent session instead of a fresh exec channel"""
     return isinstance(t, paramiko.Transport) and any(
         s.get_name() == t.remote_version for s in t._channels.values()
@@ -414,8 +435,15 @@ def _uses_persistent_session(t):
 
 
 def exec_command(
-    host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=None, abort_event=None
-):
+    host: str,
+    t: Any,
+    cmd: str,
+    quota: Quota,
+    streamQ: queue.Queue[Any] | None,
+    encoding: str = "UTF-8",
+    initial_input: str | None = None,
+    abort_event: threading.Event | None = None,
+) -> CommandResult:
     """Run a command across a transport via exec_cmd. Capture stdout, stderr, and return code, streaming to an optional output queue.
 
     initial_input, when given, is written to the command's stdin right after
@@ -453,7 +481,7 @@ def exec_command(
             s.sendall(initial_input.encode(encoding, "replace"))
         stdout_eof = stderr_eof = False
         quiet_increment = 0.4
-        quiet_time = 0
+        quiet_time: float = 0
         failure = None
         # Constructed right here, immediately inside the try's scope: the
         # slot install and the finally's restore() then cover every path
@@ -572,7 +600,9 @@ def exec_command(
         )
 
 
-def sftp_thread(host, t, srcfile, dstfile=None, attrs=None):
+def sftp_thread(
+    host: str, t: Any, srcfile: str, dstfile: str | None = None, attrs: Any = None
+) -> CommandResult:
     if not attrs:
         attrs = paramiko.sftp_attr.SFTPAttributes.from_stat(os.stat(srcfile))
     s = t.open_sftp_client()
@@ -592,7 +622,7 @@ def sftp_thread(host, t, srcfile, dstfile=None, attrs=None):
     )
 
 
-def close_connection(t, k, signoff=""):
+def close_connection(t: Any, k: str, signoff: str = "") -> None:
     """Close Paramiko transport connections"""
     if isinstance(t, paramiko.Transport):
         if t.is_authenticated():
@@ -606,7 +636,14 @@ def close_connection(t, k, signoff=""):
 class Cluster:
     """SSH Cluster"""
 
-    def __init__(self, hostlist, auth=None, console=None, mux=None, defaults=None):
+    def __init__(
+        self,
+        hostlist: Iterable[tuple[str, Any]],
+        auth: AuthManager | None = None,
+        console: RadSSHConsole | None = None,
+        mux: dict[str, Any] | None = None,
+        defaults: dict[str, Any] | None = None,
+    ) -> None:
         """Create a Cluster object from a list of host entries"""
         hostlist = list(hostlist)  # generators would be consumed by the connect loop
         if defaults is None:
@@ -623,7 +660,7 @@ class Cluster:
             # Console queue depth: 4 pending items per connection, so N
             # concurrent jobs flushing at once have room instead of hitting
             # queue.Full (StreamBuffer then drops whole blocks of output).
-            outQ = queue.Queue(4 * len(hostlist))
+            outQ: queue.Queue[Any] = queue.Queue(4 * len(hostlist))
             self.console = RadSSHConsole(outQ)
             self.console.quiet(True)
         # A caller-supplied dict may be partial: fill in anything it omits
@@ -648,19 +685,19 @@ class Cluster:
         # Per-cluster abort switch: run_command's Ctrl-C handler sets it,
         # exec_command checks it. Never shared between Cluster objects.
         self.user_abort = threading.Event()
-        self.connections = {}
+        self.connections: dict[str, Any] = {}
         # Original (label, conn) pairs, kept so reconnects reuse the addressing
         # the session started with instead of re-deriving it from the label
         self.host_specs = dict(hostlist)
-        self.connect_timings = {}
+        self.connect_timings: dict[str, float] = {}
         self.mux = {}
-        self.reverse_port = {}
-        self.disabled = set()
-        self.last_result = None
-        self.user_vars = {}
+        self.reverse_port: dict[str, int] = {}
+        self.disabled: set[str] = set()
+        self.last_result: dict[str, Any] | None = None
+        self.user_vars: dict[str, str] = {}
         self.quota = Quota(self.defaults)
-        self.chunk_size = None
-        self.chunk_delay = 0
+        self.chunk_size: int | None = None
+        self.chunk_delay: int = 0
         self.output_mode = self.defaults["output_mode"]
         self.ordered_placeholder = self.defaults["ordered_placeholder"]
         self.sshconfig = paramiko.SSHConfig()
@@ -708,7 +745,7 @@ class Cluster:
         self._retry_failed_connects()
 
     @contextlib.contextmanager
-    def settings(self, **overrides):
+    def settings(self, **overrides: Any) -> Iterator[Cluster]:
         """Temporarily change cluster settings; previous values are restored on exit.
 
         Names are cluster attributes (output_mode, ordered_placeholder,
@@ -737,7 +774,7 @@ class Cluster:
             for owner, attr, old, _value in saved:
                 setattr(owner, attr, old)
 
-    def update_connections(self):
+    def update_connections(self) -> None:
         """Pull completed transport creations and save in connections dict"""
         while True:
             try:
@@ -823,7 +860,7 @@ class Cluster:
         self.console.progress("\n")
         self.console.status("Ready")
 
-    def unhealthy_connections(self, transient_only=False):
+    def unhealthy_connections(self, transient_only: bool = False) -> list[str]:
         """Labels whose connection is not established, or is no longer live.
 
         transient_only narrows the set to failures another attempt could fix,
@@ -844,7 +881,7 @@ class Cluster:
             bad.append(label)
         return bad
 
-    def _submit_connects(self, labels, auth):
+    def _submit_connects(self, labels: Iterable[str], auth: AuthManager) -> None:
         """Queue a fresh connection_worker job per label, using its original spec."""
         for label in labels:
             spec = self.host_specs.get(label)
@@ -857,7 +894,7 @@ class Cluster:
                 )
             ] = label
 
-    def _retry_failed_connects(self):
+    def _retry_failed_connects(self) -> None:
         """Bounded, jittered second chances for transient connect failures.
 
         Mass failures land in the same instant - a fleet still booting, a load
@@ -879,7 +916,7 @@ class Cluster:
             self._submit_connects(targets, self.auth)
             self.update_connections()
 
-    def retry(self):
+    def retry(self) -> dict[str, int]:
         """Reconnect hosts that are down for reasons another attempt can fix.
 
         Credentials and host keys are untouched by design: *auth is the command
@@ -899,14 +936,14 @@ class Cluster:
             "blocked": len(blocked),
         }
 
-    def failure_reasons(self):
+    def failure_reasons(self) -> dict[str, int]:
         """Reason class -> count for hosts that never came up.
 
         "12 nodes failed to connect" is not actionable at fleet scale: knowing
         they were EOFErrors versus refused connections decides whether the
         fleet is still booting or actually down.
         """
-        counts = {}
+        counts: dict[str, int] = {}
         for transport in self.connections.values():
             if isinstance(transport, paramiko.Transport):
                 if transport.is_active() and transport.is_authenticated():
@@ -917,7 +954,7 @@ class Cluster:
             counts[name] = counts.get(name, 0) + 1
         return counts
 
-    def _resolve_hostname(self, hostname):
+    def _resolve_hostname(self, hostname: str) -> str:
         """hostname as-is, or the first domains-search variant that resolves."""
         try:
             socket.getaddrinfo(hostname, None)
@@ -935,7 +972,7 @@ class Cluster:
                     continue
             return hostname
 
-    def reauth(self, user):
+    def reauth(self, user: str | None) -> None:
         """Attempt to reconnect and reauthenticate to any hosts in the cluster that are not already properly established"""
         if not user or user == self.auth.default_user:
             # Not switching users, we know the existing auth won't work
@@ -971,7 +1008,7 @@ class Cluster:
             ] = k
         self.update_connections()
 
-    def get_ssh_config(self, label, connection_spec=None):
+    def get_ssh_config(self, label: str, connection_spec: str | None = None) -> dict[str, Any]:
         """Lookup or create a dict of SSHConfig options for the given host"""
         host_spec = connection_spec if isinstance(connection_spec, str) else label
         # Support specs in form of user@host:port
@@ -981,6 +1018,7 @@ class Cluster:
             supplied_user = None
         if ":" in host_spec:
             # Attempt to disambiguate IPv6
+            supplied_port: str | None
             host_spec, supplied_port = host_spec.rsplit(":", 1)
             if ":" in host_spec:
                 if host_spec[0] == "[" and host_spec[-1] == "]":
@@ -1001,7 +1039,9 @@ class Cluster:
             config["loglevel"] = self.defaults["loglevel"].upper()
         return config
 
-    def tunnel_connections(self, hostlist, jumpbox=None):
+    def tunnel_connections(
+        self, hostlist: Iterable[str], jumpbox: str | None = None
+    ) -> Cluster | None:
         """Create a cluster of tunneled connections through a jumpbox"""
         t = self.connections.get(jumpbox) if jumpbox else list(self.connections.values())[0]
         tunnel_list = []
@@ -1015,7 +1055,7 @@ class Cluster:
                 self.console.q.put((("TUNNEL", True), f"Unable to tunnel to {host}: {e}"))
         return Cluster(tunnel_list, self.auth, console=self.console, defaults=self.defaults)
 
-    def multiplex(self, mux_command="echo /mnt/gluster-brick*"):
+    def multiplex(self, mux_command: str = "echo /mnt/gluster-brick*") -> Cluster:
         """Create a multiplex cluster based on the output of a command against the current cluster"""
         self.console.quiet(True)
         res = self.run_command(mux_command)
@@ -1033,7 +1073,7 @@ class Cluster:
             mux_list, self.auth, console=self.console, mux=mux_data, defaults=self.defaults
         )
 
-    def enable(self, enable_list=None):
+    def enable(self, enable_list: Sequence[str] | None = None) -> None:
         """Set active set of connections via list of fnmatch/IP patterns to limit run_command; pass in None to reset to enable all connections"""
         self.disabled = set()
         if enable_list is None:
@@ -1056,7 +1096,7 @@ class Cluster:
             # if it doesn't look like either, then treat it as a name wildcard
             pattern_match = set()
             try:
-                ip_match = parse_network(pattern)
+                ip_match: _IpPattern | None = parse_network(pattern)
             except ValueError:
                 try:
                     ip_match = set(glob_addresses(pattern))
@@ -1086,7 +1126,7 @@ class Cluster:
                 self.disabled.add(host)
         self.console.q.put((("ENABLED", True), f"{len(enabled):d} hosts currently enabled"))
 
-    def prep_command(self, cmd, target):
+    def prep_command(self, cmd: str, target: str) -> str:
         """Preprocess command line for target host execution (%ip%, %host%, etc)"""
         # Scan for all %var% constructs - we won't care to honor any quoting rules
         vars = set(re.findall("%[a-zA-Z_]+%", cmd))
@@ -1129,15 +1169,15 @@ class Cluster:
 
         return cmd
 
-    def run_command(self, template, initial_input=None):
+    def run_command(self, template: str, initial_input: str | None = None) -> dict[str, Any]:
         """Execute a command line (template) string across all enabled host connections.
 
         initial_input is written to each command's stdin as it starts (see
         exec_command); hosts on a persistent force_tty session get a console
         message instead, since their line discipline would echo it back.
         """
-        result = {}
-        last_interrupt = 0
+        result: dict[str, Any] = {}
+        last_interrupt: float = 0
         chunker = Chunker(self.chunk_size, self.chunk_delay)
         for k in self:
             if k in self.disabled:
@@ -1308,7 +1348,9 @@ class Cluster:
         return {host: HostResult.from_job(host, job) for host, job in self.last_result.items()}
 
     @staticmethod
-    def _append_log(logdir, filename, header, chunks, encoding):
+    def _append_log(
+        logdir: str, filename: str, header: str | None, chunks: Iterable[bytes], encoding: str
+    ) -> None:
         """Append an optional header line plus byte chunks to logdir/filename"""
         with open(os.path.join(logdir, filename), "ab") as f:
             if header:
@@ -1317,7 +1359,7 @@ class Cluster:
                 f.write(chunk)
 
     @staticmethod
-    def _tagged_lines(host, data, encoding):
+    def _tagged_lines(host: str, data: bytes, encoding: str) -> list[bytes]:
         """Split output into [host]-prefixed lines with tty attributes stripped"""
         return [
             (f"[{host}]" + filter_tty_attrs(line).decode(encoding, "replace") + "\n").encode(
@@ -1326,9 +1368,11 @@ class Cluster:
             for line in data.strip().split(b"\n")
         ]
 
-    def log_result(self, logdir=None, command_header=True, encoding="UTF-8"):
+    def log_result(
+        self, logdir: str | None = None, command_header: bool = True, encoding: str = "UTF-8"
+    ) -> None:
         """Save last_result content to a log directory - 1 file per host"""
-        if not logdir:
+        if not logdir or self.last_result is None:
             return
         for k, job in self.last_result.items():
             v = job.result
@@ -1373,7 +1417,7 @@ class Cluster:
                     logdir, str(k) + ".log", None, [f"{v}\n".encode(encoding)], encoding
                 )
 
-    def sftp(self, src, dst=None, attrs=None):
+    def sftp(self, src: str, dst: str | None = None, attrs: Any = None) -> dict[str, Any]:
         """SFTP a file (put) to all nodes"""
         for k in self:
             t = self.connections[k]
@@ -1404,7 +1448,7 @@ class Cluster:
         self.console.status("Ready")
         return result
 
-    def status(self):
+    def status(self) -> list[tuple[str, str]]:
         """Return a combined list of connection status text messages"""
         good = []
         bad = []
@@ -1441,7 +1485,7 @@ class Cluster:
                 bad.append((k, f"({connect_time:7.3f}s) {str(t)}"))
         return good + bad
 
-    def connection_summary(self):
+    def connection_summary(self) -> tuple[int, int, int, int, int]:
         """Determine counts of various connection statuses"""
         ready = disabled = failed_auth = failed_connect = dropped = 0
         for k, t in self.connections.items():
@@ -1459,7 +1503,7 @@ class Cluster:
                 failed_connect += 1
         return (ready, disabled, failed_auth, failed_connect, dropped)
 
-    def locate(self, s):
+    def locate(self, s: str) -> str | None:
         """Lookup cluster entry - keys may be an IP address object, not a string"""
         # Trivial case, string to string match
         if s in self.connections:
@@ -1470,16 +1514,16 @@ class Cluster:
                 return k
         return None
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[str]:
         """Get connection keys in (hybrid) sorted order"""
 
-        def hybrid_key(x):
+        def hybrid_key(x: str) -> tuple[str, str]:
             return (str(type(x)), x)
 
         result = sorted(self.connections.keys(), key=hybrid_key)
         return iter(result)
 
-    def close_connections(self):
+    def close_connections(self) -> None:
         """Disconnect from all remote hosts and stop the dispatcher threads"""
         for k in list(self.connections):
             t = self.connections.pop(k)
