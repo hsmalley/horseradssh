@@ -206,16 +206,23 @@ class KnownHosts:
             lineno = len(self._lines)
             keyval = key.get_base64()
             keytype = key.get_name()
-            if hash_hostname or hostname.startswith("|"):
-                if not hostname.startswith("|"):
-                    # Add index entry for unhashed hostname
-                    self._index[hostname].append(lineno)
-                    hostname = paramiko.HostKeys.hash_host(hostname)
-                else:
-                    self._hashed_hosts.append((hostname, lineno))
+            if hash_hostname and not hostname.startswith("|"):
+                # Index the unhashed hostname, but write the line hashed
+                plain_name = hostname
+                hostname = paramiko.HostKeys.hash_host(hostname)
+            else:
+                plain_name = None
+            # Append the line before any index entry points at it.
+            # matching_keys() reads _lines[lineno] without taking _lock, so an
+            # index pointing past the end of _lines (this append had not run
+            # yet) would raise IndexError inside a concurrent host-key lookup.
+            self._lines.append(f"{hostname} {keytype} {keyval}")
+            if plain_name is not None:
+                self._index[plain_name].append(lineno)
+            elif hostname.startswith("|"):
+                self._hashed_hosts.append((hostname, lineno))
             else:
                 self._index[hostname].append(lineno)
-            self._lines.append(f"{hostname} {keytype} {keyval}")
             if self._filename:
                 self.save()
         logging.getLogger("radssh.keys").info(
@@ -442,11 +449,16 @@ class HostKeyEntry:
                 else:
                     raise UnreadableKey("Unknown certificate type", line, lineno, filename)
             else:
-                # Certificate lines (*-cert-v01@openssh.com) and unknown types
-                # land here: no CA-trust design exists yet, so they stay
-                # unreadable (skipped with a logged error).
+                # Unknown key types land here and are skipped with a logged
+                # error. OpenSSH certificate lines (*-cert-v01@openssh.com)
+                # are handled by the branch above, not here.
                 raise UnreadableKey("Invalid known_hosts line", line, lineno, filename)
             return cls(names, key, marker, lineno, filename)
+        except UnreadableKey:
+            # Already reasoned about above (missing DSSKey, unknown cert base
+            # type, ...): re-wrapping would nest the message without adding
+            # information
+            raise
         except Exception as e:
             raise UnreadableKey(f"Invalid known_hosts line ({e})", line, lineno, filename) from e
 

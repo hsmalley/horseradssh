@@ -18,7 +18,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from nacl.signing import SigningKey  # PyNaCl ships with Paramiko
 
-from radssh.known_hosts import HostKeyEntry, KnownHosts
+from radssh.known_hosts import HostKeyEntry, KnownHosts, UnreadableKey
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOST = "web1.example.org"
@@ -247,3 +247,13 @@ def test_save_tightens_existing_file_and_keeps_its_lines(tmp_path):
 
     assert stat.S_IMODE(target.stat().st_mode) == 0o600
     assert target.read_text() == original
+
+
+def test_from_line_rejections_are_not_double_wrapped():
+    # from_line raises UnreadableKey for reasons it has already worked out
+    # (unknown key type, no DSSKey support in this Paramiko); the generic
+    # handler must not wrap those in a second "Invalid known_hosts line"
+    # layer that buries the real reason.
+    with pytest.raises(UnreadableKey) as unknown:
+        HostKeyEntry.from_line("myhost ssh-unsupported-key AAAAB3NzaC1kc2M=")
+    assert str(unknown.value).count("Invalid known_hosts line") == 1
