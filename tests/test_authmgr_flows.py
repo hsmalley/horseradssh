@@ -1,0 +1,293 @@
+"""AuthManager flows the suite did not reach: key identity files, the agent
+fall-through, the interactive password loop, authfile filter matching, the
+error branches of read_auth_file, and the dump CLI."""
+
+import warnings
+from types import SimpleNamespace
+
+import paramiko
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
+
+import radssh.authmgr as authmgr_mod
+from radssh.authmgr import AuthManager, PlainText, dump_auth, main
+
+
+def _write_ed25519(path):
+    key = ed25519.Ed25519PrivateKey.generate()
+    path.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.OpenSSH,
+            serialization.NoEncryption(),
+        )
+    )
+    return path
+
+
+class _AuthTransport:
+    """Transport surface for authenticate()/try_auth(): the auth_none probe,
+    the key and password methods, and the banner slot."""
+
+    def __init__(self, allowed=("password",), name="box", active=True, accept=()):
+        self.name = name
+        self._active = active
+        self._allowed = list(allowed)
+        self._accept = set(accept)
+        self.authenticated = False
+        self.publickey_calls = []
+        self.password_calls = []
+        self.connect_calls = 0
+        self.auth_handler = SimpleNamespace(banner="Welcome aboard")
+        self.save_banner = None
+
+    def is_active(self):
+        return self._active
+
+    def is_authenticated(self):
+        return self.authenticated
+
+    def connect(self):
+        self.connect_calls += 1
+        self._active = True
+
+    def auth_none(self, user):
+        # paramiko 5: BadAuthenticationType(explanation, types)
+        raise paramiko.BadAuthenticationType("none rejected", self._allowed)
+
+    def auth_publickey(self, user, key):
+        self.publickey_calls.append(key)
+        if "publickey" in self._accept:
+            self.authenticated = True
+
+    def auth_password(self, user, password):
+        self.password_calls.append(password)
+        if password in self._accept:
+            self.authenticated = True
+        # methods permitted for the next step; empty ends try_auth's loop
+        return []
+
+    def getpeername(self):
+        return ("10.0.0.5", 22)
+
+
+def test_authenticate_uses_an_identityfile_key(tmp_path):
+    keyfile = _write_ed25519(tmp_path / "id_ed25519")
+    auth = AuthManager("tester", auth_file=None)
+    transport = _AuthTransport(allowed=("publickey",), accept={"publickey"})
+    auth.authenticate(transport, {"identityfile": [str(keyfile)], "user": "tester"})
+    assert transport.authenticated
+    assert len(transport.publickey_calls) == 1
+    # the deferred table took the file, and the banner slot was handed back
+    assert str(keyfile) in auth.deferred_keys
+    assert transport.auth_handler.banner == "Welcome aboard"
+
+
+def test_authenticate_falls_through_to_the_agent(tmp_path, monkeypatch):
+    # No key authenticates, so identitiesonly=no walks the loaded keys
+    # (empty here) and then the agent - which, with SSH_AUTH_SOCK unset,
+    # offers nothing and must not raise
+    monkeypatch.delenv("SSH_AUTH_SOCK", raising=False)
+    keyfile = _write_ed25519(tmp_path / "id_ed25519")
+    auth = AuthManager("tester", auth_file=None)
+    transport = _AuthTransport(allowed=("publickey",))  # accept=set(): no key works
+    result = auth.authenticate(transport, {"identityfile": [str(keyfile)], "user": "tester"})
+    assert not result
+    assert transport.publickey_calls  # the key was tried before the agent
+
+
+def test_authenticate_wakes_an_inactive_transport(monkeypatch):
+    monkeypatch.setattr(authmgr_mod, "user_password", lambda _p: "right")
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    transport = _AuthTransport(allowed=("password",), active=False, accept={"right"})
+    auth.authenticate(transport, {"preferredauthentications": ["password"], "user": "tester"})
+    assert transport.connect_calls == 1
+    assert transport.authenticated
+
+
+def test_password_prompt_loop_retries_until_one_works(monkeypatch, capsys):
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    prompts = []
+
+    def scripted(_prompt):
+        prompts.append(_prompt)
+        return "wrong" if len(prompts) == 1 else "right"
+
+    monkeypatch.setattr(authmgr_mod, "user_password", scripted)
+    transport = _AuthTransport(allowed=("password",), accept={"right"})
+    result = auth.authenticate(
+        transport,
+        {"preferredauthentications": ["password"], "user": "tester"},
+    )
+    assert result
+    assert len(prompts) == 2
+    assert transport.password_calls == ["wrong", "right"]
+    # a password that worked is remembered for the session
+    assert str(auth.default_passwords["tester"]) == "right"
+    assert "Password incorrect" in capsys.readouterr().out
+
+
+def test_batchmode_never_prompts(monkeypatch):
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+
+    def boom(_prompt):
+        raise AssertionError("batchmode must not prompt")
+
+    monkeypatch.setattr(authmgr_mod, "user_password", boom)
+    transport = _AuthTransport(allowed=("password",))
+    result = auth.authenticate(
+        transport,
+        {
+            "preferredauthentications": ["password"],
+            "batchmode": "yes",
+            "user": "tester",
+        },
+    )
+    assert not result
+    assert transport.password_calls == []
+
+
+def test_try_auth_matches_a_glob_filter():
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    transport = _AuthTransport(accept={"pw"})
+    got = auth.try_auth(
+        transport, [("10.0.0.*", PlainText("pw"))], as_password=True, auth_user="tester"
+    )
+    assert got is not None
+    assert transport.password_calls == ["pw"]
+
+
+def test_try_auth_matches_a_network_filter():
+    # peer is 10.0.0.5 (getpeername); a CIDR filter must reach it through
+    # parse_network after the glob form declines it
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    transport = _AuthTransport(accept={"pw"})
+    got = auth.try_auth(
+        transport, [("10.0.0.0/24", PlainText("pw"))], as_password=True, auth_user="tester"
+    )
+    assert got is not None
+    assert transport.password_calls == ["pw"]
+
+
+def test_try_auth_matches_the_hostname_filter():
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    transport = _AuthTransport(name="web1", accept={"pw"})
+    got = auth.try_auth(
+        transport, [("web*", PlainText("pw"))], as_password=True, auth_user="tester"
+    )
+    assert got is not None
+    assert transport.password_calls == ["pw"]
+
+
+def test_try_auth_skips_a_filter_that_matches_nothing():
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    transport = _AuthTransport(accept={"pw"})
+    got = auth.try_auth(
+        transport, [("nope-*", PlainText("pw"))], as_password=True, auth_user="tester"
+    )
+    assert got is None
+    assert transport.password_calls == []
+
+
+def test_try_auth_reports_a_transport_that_dropped():
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    transport = _AuthTransport(active=False)
+    got = auth.try_auth(transport, [(None, PlainText("pw"))], as_password=True, auth_user="tester")
+    assert got is None
+    assert transport.password_calls == []
+
+
+def _authfile(path, text):
+    # the loader refuses group/world-readable authfiles (mode 0644 here)
+    path.write_text(text)
+    path.chmod(0o600)
+    return path
+
+
+def test_read_auth_file_reports_every_bad_line(tmp_path):
+    keyfile = _write_ed25519(tmp_path / "id_ed25519")
+    authfile = _authfile(
+        tmp_path / "authfile",
+        "# a comment\n"
+        "\n"
+        "password|plain-secret\n"
+        "password|10.0.0.*|filtered-secret\n"
+        "PKCSOAEP256|!!not-base64!!\n"
+        f"keyfile|{keyfile}\n"
+        "keyfile|/no/such/key\n"
+        "bogustype|value\n",
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        auth = AuthManager("tester", auth_file=str(authfile), try_auth_none=False)
+    messages = [str(w.message) for w in caught]
+    assert sum("Failed to load base64 PKCS" in m for m in messages) == 1
+    assert sum("Unsupported auth type" in m for m in messages) == 1
+    # no filter puts the password in the default slot; the filtered one
+    # keeps its pair, and only the existing keyfile is deferred
+    assert str(auth.default_passwords[None]) == "plain-secret"
+    assert [str(p) for _, p in auth.passwords] == ["filtered-secret"]
+    assert str(keyfile) in auth.deferred_keys
+    assert "/no/such/key" not in auth.deferred_keys
+    assert [k for _, k in auth.keys] == [str(keyfile)]
+
+
+def test_read_auth_file_swallows_an_oserror(tmp_path):
+    # passing a directory (mode clean, so the permission gate passes) makes
+    # open() raise IsADirectoryError - an OSError the loader takes as
+    # "no readable authfile" rather than crashing startup
+    directory = tmp_path / "as-directory"
+    directory.mkdir()
+    directory.chmod(0o600)
+    auth = AuthManager("tester", auth_file=str(directory), try_auth_none=False)
+    assert not auth.passwords
+    assert not auth.default_passwords
+
+
+def test_dump_usage_without_arguments(capsys):
+    main([])
+    assert "Usage: python -m radssh.authmgr" in capsys.readouterr().out
+
+
+def test_dump_shows_secrets_when_asked(tmp_path, capsys, monkeypatch):
+    # the developer's own ssh-agent must not show up in the assertion output
+    monkeypatch.delenv("SSH_AUTH_SOCK", raising=False)
+    keyfile = _write_ed25519(tmp_path / "id_ed25519")
+    vanishing = _write_ed25519(tmp_path / "id_vanishing")
+    authfile = _authfile(
+        tmp_path / "authfile",
+        f"password|hunter2\nkeyfile|{keyfile}\nkeyfile|{vanishing}\n",
+    )
+    # load while both keys exist (main() does load+dump in one call, so the
+    # ordering here is manual): the second key is deferred, then gone - the
+    # window where _importKey's OSError branch reports it
+    sample = AuthManager("authfile", auth_file=str(authfile), default_password="")
+    vanishing.unlink()
+    dump_auth(sample, show_secrets=True)
+    out = capsys.readouterr().out
+    assert "hunter2" in out  # --show-secrets reveals the default-password slot
+    assert "Explicit keys (2)" in out
+    assert "(missing or unreadable)" in out
+    assert "No SSH Agent connection" in out
+    assert "Authfile includes a default password" in out
+
+
+def test_dump_hides_secrets_by_default(tmp_path, capsys):
+    authfile = _authfile(tmp_path / "authfile", "password|10.0.0.*|hunter2\n")
+    main([str(authfile)])
+    out = capsys.readouterr().out
+    assert "hunter2" not in out
+    assert "<hidden>" in out
+    assert "pass --show-secrets to reveal" in out
+    assert "No explicit keys loaded" in out
+    assert "for hosts matching: 10.0.0.*" in out
+
+
+def test_dump_reports_an_empty_agent(capsys, monkeypatch):
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    monkeypatch.setattr(type(auth), "agent_available", property(lambda self: True))
+    auth.agent_connection = SimpleNamespace(get_keys=lambda: [])
+    dump_auth(auth, show_secrets=False)
+    out = capsys.readouterr().out
+    assert "SSH Agent available (contains 0 keys)" in out
+    assert "No explicit passwords loaded" in out

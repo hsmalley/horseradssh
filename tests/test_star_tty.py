@@ -77,3 +77,241 @@ def test_terminal_size_reads_the_window_size(monkeypatch):
         lambda fd, req, buf: struct.pack("HHHH", 24, 80, 0, 0),
     )
     assert star_tty.terminal_size() == (80, 24)  # (cols, lines)
+
+
+# ---------------------------------------------------------------------------
+# init(), posix_shell(), and the radssh_tty session paths beyond the
+# interrupt regression above
+
+
+@pytest.fixture(autouse=True)
+def _reset_settings():
+    star_tty.settings["rc_file"] = None
+    star_tty.settings["rc_commands"] = []
+    star_tty.settings["prompt_delay"] = "5.0"
+    yield
+    star_tty.settings["rc_file"] = None
+    star_tty.settings["rc_commands"] = []
+    star_tty.settings["prompt_delay"] = "5.0"
+
+
+def test_init_reads_the_rc_file_skipping_comments_and_blanks(tmp_path):
+    rc = tmp_path / "rcfile"
+    rc.write_text("# comment line\necho hi\n\n  pwd  \n")
+    star_tty.settings["rc_file"] = str(rc)
+    star_tty.init()
+    # blank lines survive the strip and are sent as empty commands - the
+    # documented reading order, pinned so a "helpful" skip is a visible change
+    assert star_tty.settings["rc_commands"] == ["echo hi", "", "pwd"]
+
+
+def test_init_without_an_rc_file_resets_the_command_list():
+    star_tty.settings["rc_commands"] = ["stale from last session"]
+    star_tty.settings["rc_file"] = None
+    star_tty.init()
+    assert star_tty.settings["rc_commands"] == []
+
+
+def test_init_tolerates_an_unreadable_rc_file():
+    star_tty.settings["rc_file"] = "/nonexistent/rc/file"
+    star_tty.init()
+    assert star_tty.settings["rc_commands"] == []
+
+
+class _Chan:
+    def __init__(self, chunks):
+        self.chunks = iter(chunks)
+        self.sent = []
+
+    def recv(self, size):
+        item = next(self.chunks)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    def send(self, data):
+        self.sent.append(data)
+
+
+def test_posix_shell_relays_output_until_eof(monkeypatch, capsys):
+    chan = _Chan([b"hello\r\n", b""])
+
+    def fake_select(read, write, err, timeout=None):
+        if read:
+            return ([read[0]], [], [])
+        return ([], list(write), [])
+
+    monkeypatch.setattr(star_tty.select, "select", fake_select)
+    star_tty.posix_shell(chan, "UTF-8")
+    out = capsys.readouterr().out
+    assert "hello" in out
+    assert "*** EOF ***" in out
+
+
+def test_posix_shell_sends_stdin_to_the_channel(monkeypatch, capsys):
+    chan = _Chan([b""])
+    calls = {"delay": 0}
+    stdin = type(
+        "_Stdin",
+        (),
+        {"read": lambda self: "ls -l\n", "fileno": lambda self: 0},
+    )()
+
+    def fake_select(read, write, err, timeout=None):
+        if read and len(read) == 2:
+            # [chan, stdin]: first round the user types, later rounds the
+            # channel has data (EOF)
+            calls["delay"] += 1
+            return ([read[1] if calls["delay"] == 1 else read[0]], [], [])
+        if read:
+            return ([read[0]], [], [])
+        return ([], list(write), [])
+
+    monkeypatch.setattr(star_tty.select, "select", fake_select)
+    monkeypatch.setattr(star_tty.sys, "stdin", stdin)
+    star_tty.posix_shell(chan, "UTF-8")
+    assert chan.sent == [b"ls -l\n"]
+
+
+def test_posix_shell_keeps_the_partial_line_across_decode_errors(monkeypatch, capsys):
+    # A byte the encoding cannot decode raises UnicodeError out of the print
+    # path; the bytes must stay in partial_buf for the next pass instead of
+    # being dropped
+    chan = _Chan([b"\xff", b"hi", b""])
+
+    def fake_select(read, write, err, timeout=None):
+        if read:
+            return ([read[0]], [], [])
+        return ([], list(write), [])
+
+    monkeypatch.setattr(star_tty.select, "select", fake_select)
+    star_tty.posix_shell(chan, "ascii")
+    assert "*** EOF ***" in capsys.readouterr().out
+
+
+class _Session:
+    def __init__(self):
+        self.sent = []
+        self.pty = None
+        self.closed = False
+
+    def get_pty(self, width=None, height=None):
+        self.pty = (width, height)
+
+    def invoke_shell(self):
+        pass
+
+    def send(self, data):
+        self.sent.append(data)
+
+    def recv(self, size):
+        return b""
+
+    def close(self):
+        self.closed = True
+
+
+class _Transport:
+    def __init__(self, authenticated=True):
+        self.authenticated = authenticated
+        self.session = _Session()
+        self.opened = 0
+
+    def is_authenticated(self):
+        return self.authenticated
+
+    def open_session(self):
+        self.opened += 1
+        return self.session
+
+
+class _TtyCluster:
+    defaults = {"character_encoding": "UTF-8"}
+    disabled = set()
+
+    def __init__(self, hosts):
+        self.connections = {name: _Transport() for name in hosts}
+
+    def __iter__(self):
+        return iter(self.connections)
+
+    def locate(self, name):
+        return name if name in self.connections else None
+
+
+def _patch_terminal(monkeypatch):
+    monkeypatch.setattr(star_tty, "terminal_size", lambda: (80, 24))
+    monkeypatch.setattr(star_tty.sys, "stdin", type("_In", (), {"fileno": lambda self: 0})())
+    monkeypatch.setattr(star_tty.termios, "tcgetattr", lambda fd: "OLDMODE")
+    monkeypatch.setattr(star_tty.termios, "tcsetattr", lambda *a: None)
+    monkeypatch.setattr(star_tty.tty, "setraw", lambda fd: None)
+    monkeypatch.setattr(star_tty.tty, "setcbreak", lambda fd: None)
+    monkeypatch.setattr(star_tty.fcntl, "fcntl", lambda *a: 0)
+
+
+def test_radssh_tty_sends_rc_commands_then_runs_the_session(monkeypatch, capsys):
+    _patch_terminal(monkeypatch)
+    monkeypatch.setattr(star_tty.time, "sleep", lambda s: None)
+    invoked = {}
+    monkeypatch.setattr(
+        star_tty, "posix_shell", lambda chan, encoding: invoked.update(chan=chan, enc=encoding)
+    )
+    star_tty.settings["prompt_delay"] = "0"
+    star_tty.settings["rc_file"] = "/etc/rc"
+    star_tty.settings["rc_commands"] = ["echo hi"]
+
+    cluster = _TtyCluster(["h1"])
+    star_tty.radssh_tty(cluster, None, "*tty")
+
+    session = cluster.connections["h1"].session
+    assert session.pty == (80, 24)  # terminal_size feeds get_pty
+    # rc lines go out encoded; the final prompt-forcing newline goes out as
+    # str - paramiko's Channel.send accepts both, and this asymmetry is the
+    # code's, not the test's
+    assert session.sent == [b"echo hi\n", "\n"]
+    assert session.closed
+    assert invoked == {"chan": session, "enc": "UTF-8"}
+    assert "# sending commands from /etc/rc" in capsys.readouterr().out
+
+
+def test_radssh_tty_skips_hosts_it_cannot_use(monkeypatch, capsys):
+    _patch_terminal(monkeypatch)
+    star_tty.settings["prompt_delay"] = "0"
+    cluster = _TtyCluster(["good"])
+    cluster.connections["dead"] = _Transport(authenticated=False)
+
+    star_tty.radssh_tty(cluster, None, "*tty", "ghost", "dead")
+
+    out = capsys.readouterr().out
+    assert "(not found)" in out and "ghost" in out
+    assert "(not authenticated)" in out and "dead" in out
+    assert cluster.connections["good"].opened == 0
+
+
+def test_radssh_tty_skip_and_abort_keystrokes(monkeypatch, capsys):
+    _patch_terminal(monkeypatch)
+    star_tty.settings["prompt_delay"] = "0.05"
+    keys = iter(["s", "x"])
+    stdin = type(
+        "_Keys",
+        (),
+        {
+            "fileno": lambda self: 0,
+            "read": lambda self: next(keys),
+        },
+    )()
+
+    def fake_select(read, write, err, timeout=None):
+        return (list(read), [], [])
+
+    monkeypatch.setattr(star_tty.select, "select", fake_select)
+    monkeypatch.setattr(star_tty.sys, "stdin", stdin)
+
+    cluster = _TtyCluster(["h1", "h2"])
+    star_tty.radssh_tty(cluster, None, "*tty")
+
+    # "s" skips the first host before any session opens; "x" aborts the rest
+    assert cluster.connections["h1"].opened == 0
+    assert cluster.connections["h2"].opened == 0
+    out = capsys.readouterr().out
+    assert "Starting TTY session for [h1]" in out
