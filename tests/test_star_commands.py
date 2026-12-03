@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+import pytest
+
 from radssh.ssh import Quota
 from radssh.star_commands import star_quota
 
@@ -93,17 +95,22 @@ def test_quota_partial_set_leaves_unmentioned_limits_alone(capsys):
 
 
 def test_result_readers_report_no_prior_run_instead_of_crashing(capsys):
-    # last_result is None until a command runs; these readers dereferenced
-    # it directly and surfaced as "Invoking *command failed: 'NoneType'..."
+    # last_result is None until a command runs; every reader that
+    # dereferenced it directly surfaced as
+    # "Invoking *command failed: 'NoneType' object has no attribute 'get'"
     from radssh.plugins.grep import star_grep, star_match
     from radssh.plugins.lines import lines as star_lines
+    from radssh.plugins.lines import words as star_words
+    from radssh.star_commands import star_result
 
     cluster = SimpleNamespace(last_result=None, enable=lambda hosts: None)
     star_grep(cluster, None, "*grep needle")
     star_match(cluster, None, "*match needle")
     star_lines(cluster, None, "*lines")
+    star_words(cluster, None, "*words")
+    star_result(cluster, None, "*result")
     out = capsys.readouterr().out
-    assert out.count("no command has been run yet") == 3
+    assert out.count("no command has been run yet") == 5
 
 
 def test_match_without_results_never_disables_the_cluster(capsys):
@@ -117,29 +124,49 @@ def test_match_without_results_never_disables_the_cluster(capsys):
     assert enabled == []
 
 
-def test_tar_restores_console_quiet_when_a_job_fails(tmp_path, capsys):
+class _QuietConsole:
+    """Stands in for RadSSHConsole's quiet() save/restore contract."""
+
+    def __init__(self):
+        self.mode = False
+
+    def quiet(self, enable=True):
+        prior = self.mode
+        self.mode = enable
+        return prior
+
+
+def test_tar_reports_the_jobs_outcome_instead_of_none_type(tmp_path, capsys):
     import radssh.plugins.tar as tar_plugin
 
-    class _Console:
-        def __init__(self):
-            self.mode = False
-
-        def quiet(self, enable=True):
-            prior = self.mode
-            self.mode = enable
-            return prior
-
-    console = _Console()
+    console = _QuietConsole()
     cluster = SimpleNamespace(
         console=console,
         run_command=lambda cmd: {"h1": SimpleNamespace(completed=False, result=ValueError("boom"))},
     )
     tar_plugin.tar_command(cluster, str(tmp_path), "*tar", "somefile")
 
-    # Pre-fix: an exception anywhere in the loop skipped the restore and the
-    # session stayed quiet, and the failure branch printed traceback.print_exc()'s
-    # "NoneType: None" instead of the job's actual error
+    # Pre-fix: the failure branch ran traceback.print_exc() outside any
+    # handler, printing "NoneType: None" instead of the job's actual error
     out = capsys.readouterr().out
-    assert console.mode is False
     assert "ValueError" in out
     assert "NoneType" not in out
+    # This path also leaves quiet off, as it always did
+    assert console.mode is False
+
+
+def test_tar_restores_console_quiet_when_run_command_raises(tmp_path):
+    # The path the finally block exists for: an exception mid-command used
+    # to skip the restore entirely, and every later command in the session
+    # printed nothing with no explanation
+    import radssh.plugins.tar as tar_plugin
+
+    console = _QuietConsole()
+
+    def boom(cmd):
+        raise RuntimeError("dispatch exploded")
+
+    cluster = SimpleNamespace(console=console, run_command=boom)
+    with pytest.raises(RuntimeError):
+        tar_plugin.tar_command(cluster, str(tmp_path), "*tar", "somefile")
+    assert console.mode is False

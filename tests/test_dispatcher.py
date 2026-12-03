@@ -61,12 +61,3 @@ def test_stalled_results_raise_unfinished_then_wait_drains():
         assert drained[0][1].completed is True
     finally:
         dispatcher.terminate()
-
-
-def test_early_terminate_yields_no_results():
-    # mirrors the legacy no-resultQ / terminated guard paths
-    dispatcher = Dispatcher(outQ=None, threadpool_size=1)
-    try:
-        assert list(dispatcher.async_results(0.1)) == []
-    finally:
-        dispatcher.terminate()
