@@ -11,6 +11,8 @@
 
 """Breakdown of unique lines (or words) from last command output"""
 
+from radssh.results import normal_completion
+
 
 class Histogram:
     def __init__(self):
@@ -35,8 +37,10 @@ def lines(cluster, logdir, cmd, *args):
     h = Histogram()
     for host in cluster.connections:
         job = cluster.last_result.get(host)
-        # A failed job's result is the exception, not a CommandResult
-        if job and job.completed:
+        # A failed job's result is the exception, not a CommandResult;
+        # an aborted force_tty run has rc 0 but partial output — only a
+        # normal completion contributes to the histogram
+        if job and job.completed and normal_completion(job.result):
             res = job.result
             h.add(res.stdout.split(b"\n"))
     for count, line in h:
@@ -51,7 +55,7 @@ def words(cluster, logdir, cmd, *args):
     h = Histogram()
     for host in cluster.connections:
         job = cluster.last_result.get(host)
-        if job and job.completed:
+        if job and job.completed and normal_completion(job.result):
             res = job.result
             for line in res.stdout.split(b"\n"):
                 h.add(line.split())

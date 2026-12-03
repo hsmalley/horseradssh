@@ -1,0 +1,49 @@
+"""The post-command summary must not trust a zero return code alone.
+
+force_tty sessions get return_code forced to 0 whatever ended the
+command, so the completion marker decides whether a host counts as a
+completion — pre-fix the summary gated on rc == 0 and counted an
+aborted run as a success.
+"""
+
+from radssh.dispatcher import JobSummary
+from radssh.shell import summarize_return_codes
+from radssh.ssh import CommandResult
+
+
+def _job(rc, status, job_id):
+    result = CommandResult(
+        command="show ip route",
+        return_code=rc,
+        status=status,
+        stdout=b"partial output",
+        stderr=b"",
+    )
+    return JobSummary(True, job_id, result, 1000.0)
+
+
+def test_aborted_force_tty_run_counts_as_a_failure_not_a_completion():
+    aborted = _job(0, "*** <Ctrl-C> Abort ***", 0)
+    returned = _job(0, "*** Returned To Prompt ***", 1)
+    nonzero = _job(1, "*** Complete ***", 2)
+
+    completions, failures, elapsed = summarize_return_codes(
+        {"r1": aborted, "r2": returned, "r3": nonzero}
+    )
+
+    assert completions == ["r2"]
+    # The lying rc 0 groups under the marker; a normal end with a real
+    # nonzero code still groups under that code
+    assert failures["*** <Ctrl-C> Abort ***"] == ["r1"]
+    assert failures[1] == ["r3"]
+    assert elapsed > 0
+
+
+def test_dispatcher_failures_group_under_none():
+    raised = JobSummary(False, 0, ValueError("connection lost"), 1000.0)
+
+    completions, failures, elapsed = summarize_return_codes({"r1": raised})
+
+    assert completions == []
+    assert failures == {None: ["r1"]}
+    assert elapsed == 0.0

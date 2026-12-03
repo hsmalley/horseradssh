@@ -171,6 +171,41 @@ def test_tar_restores_console_quiet_when_run_command_raises(tmp_path):
     assert console.mode is False
 
 
+def test_tar_skips_an_aborted_force_tty_result_and_saves_the_normal_one(tmp_path, capsys):
+    # force_tty reports rc 0 whatever ended the command: without the
+    # marker check, a Ctrl-C'd run's partial stdout was saved as a
+    # complete archive
+    import radssh.plugins.tar as tar_plugin
+
+    console = _QuietConsole()
+    aborted = SimpleNamespace(
+        completed=True,
+        result=SimpleNamespace(
+            return_code=0,
+            stdout=b"partial tar bytes",
+            status="*** <Ctrl-C> Abort ***",
+        ),
+    )
+    ok = SimpleNamespace(
+        completed=True,
+        result=SimpleNamespace(
+            return_code=0,
+            stdout=b"complete tar bytes",
+            status="*** Complete ***",
+        ),
+    )
+    cluster = SimpleNamespace(console=console, run_command=lambda cmd: {"h1": aborted, "h2": ok})
+
+    tar_plugin.tar_command(cluster, str(tmp_path), "*tar", "somefile")
+
+    out = capsys.readouterr().out
+    saved = sorted(p.name for p in tmp_path.glob("tarfile_*"))
+    assert len(saved) == 1 and "h2" in saved[0]
+    assert (tmp_path / saved[0]).read_bytes() == b"complete tar bytes"
+    assert "h1: tar archive not saved - *** <Ctrl-C> Abort ***" in out
+    assert console.mode is False
+
+
 def test_starcommand_help_text_fallback_without_docstring():
     # write-a-plugin.md quotes this placeholder text verbatim; keep the doc
     # claim honest

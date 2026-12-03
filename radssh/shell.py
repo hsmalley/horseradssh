@@ -38,6 +38,7 @@ import paramiko
 
 from . import config, ssh
 from .console import RadSSHConsole, ansi_supported, monochrome, user_password
+from .results import normal_completion
 
 # star is the star_commands module, or a NullStarCommands fallback instance
 star: Any
@@ -100,6 +101,35 @@ def prepare_sudo(cmdline, args):
     if "-S" not in args[1:]:
         cmdline = cmdline.replace(args[0], args[0] + " -S", 1)
     return cmdline, initial_input
+
+
+def summarize_return_codes(result):
+    """Group run_command results for the post-command summary.
+
+    Returns (completions, failures, completion_time): hosts that ended
+    normally with return code 0, failure groups, and their total
+    completion time. Failure groups are keyed by return code when the
+    command ended normally, and by the completion marker when it did not:
+    force_tty sessions report return code 0 whatever ended the command,
+    so trusting the code alone counted an aborted run as a completion.
+    """
+    failures = {}
+    completions = []
+    completion_time = 0.0
+    for k, job in result.items():
+        v = job.result
+        if job.completed:
+            normal = normal_completion(v)
+            if v.return_code == 0 and normal:
+                completions.append(str(k))
+                completion_time += job.end_time - job.start_time
+            elif normal:
+                failures.setdefault(v.return_code, []).append(str(k))
+            else:
+                failures.setdefault(str(v.status), []).append(str(k))
+        else:
+            failures.setdefault(None, []).append(str(k))
+    return completions, failures, completion_time
 
 
 def shell(cluster, logdir=None, playbackfile=None, defaults=None):
@@ -168,19 +198,7 @@ def shell(cluster, logdir=None, playbackfile=None, defaults=None):
                 if logdir:
                     cluster.log_result(logdir, encoding=defaults["character_encoding"])
                 # Quick summary report, if jobs failed
-                failures = {}
-                completions = []
-                completion_time = 0.0
-                for k, job in r.items():
-                    v = job.result
-                    if job.completed:
-                        if v.return_code == 0:
-                            completions.append(str(k))
-                            completion_time += job.end_time - job.start_time
-                        else:
-                            failures.setdefault(v.return_code, []).append(str(k))
-                    else:
-                        failures.setdefault(None, []).append(str(k))
+                completions, failures, completion_time = summarize_return_codes(r)
                 if failures:
                     print("\nSummary of return codes:")
                     for k, v in [(0, completions)] + list(failures.items()):

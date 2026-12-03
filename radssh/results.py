@@ -33,6 +33,22 @@ def _as_bytes(value: object) -> bytes:
     return value if isinstance(value, bytes) else str(value).encode("utf-8")
 
 
+def normal_completion(result: object) -> bool:
+    """True when a command ran to one of exec_command's normal endings.
+
+    The completion marker is the only reliable signal for force_tty
+    sessions, whose return_code is forced to 0 whatever ended the command.
+    Anything outside NORMAL_COMPLETIONS — quota abort, Ctrl-C, server not
+    responding, skipped — means the command did not finish. Consumers that
+    gate on return_code == 0 alone count an aborted force_tty run as a
+    success; route them through this instead.
+    """
+    status = getattr(result, "status", None)
+    return status is not None and any(
+        str(status).startswith(marker) for marker in NORMAL_COMPLETIONS
+    )
+
+
 @dataclass(frozen=True)
 class HostResult:
     """One operation's outcome on one host."""
@@ -70,12 +86,7 @@ class HostResult:
             )
         result = job.result
         detail = str(result.status)
-        status = (
-            "ok"
-            if result.return_code == 0
-            and any(detail.startswith(marker) for marker in NORMAL_COMPLETIONS)
-            else "failed"
-        )
+        status = "ok" if result.return_code == 0 and normal_completion(result) else "failed"
         return cls(
             host,
             status,

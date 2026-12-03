@@ -21,6 +21,8 @@ where RadSSH can write local files with the stdout buffer content.
 import itertools
 import os
 
+from radssh.results import normal_completion
+
 tar_options = {"*tar": "-cv", "*tgz": "-cvz", "*tbz": "-cvj"}
 
 tar_sequence = itertools.count(1)
@@ -41,7 +43,7 @@ def tar_command(cluster, logdir, cmd, *args):
         res = cluster.run_command(remote_command)
         for host, job in res.items():
             result = job.result
-            if job.completed and result.return_code == 0:
+            if job.completed and result.return_code == 0 and normal_completion(result):
                 outfile = os.path.join(
                     logdir, f"tarfile_{int(tar_number):d}_{str(host)}.{cmd.split()[0][1:]}"
                 )
@@ -50,7 +52,14 @@ def tar_command(cluster, logdir, cmd, *args):
             else:
                 # No exception is active here: traceback.print_exc() used to
                 # print "NoneType: None" instead of anything about the job
-                detail = f"return code {result.return_code}" if job.completed else repr(result)
+                if not job.completed:
+                    detail = repr(result)
+                elif not normal_completion(result):
+                    # force_tty reports rc 0 whatever ended the command:
+                    # the marker decides, not the code
+                    detail = str(result.status)
+                else:
+                    detail = f"return code {result.return_code}"
                 print(f"{host}: tar archive not saved - {detail}")
     finally:
         cluster.console.quiet(save_quiet)

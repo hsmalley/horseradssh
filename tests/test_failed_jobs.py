@@ -25,7 +25,12 @@ class _FakeCluster:
         self.last_result = {
             "good": SimpleNamespace(
                 completed=True,
-                result=SimpleNamespace(stdout=b"match me\n", stderr=b""),
+                result=SimpleNamespace(
+                    stdout=b"match me\n",
+                    stderr=b"",
+                    status="*** Complete ***",
+                    return_code=0,
+                ),
             ),
             "bad": SimpleNamespace(completed=False, result=ValueError("connection failed")),
         }
@@ -49,6 +54,33 @@ def test_star_lines_histogram_skips_failed(capsys):
     out = capsys.readouterr().out
     assert "match me" in out
     assert "ValueError" not in out
+
+
+def test_star_lines_and_words_exclude_an_aborted_force_tty_run(capsys):
+    # force_tty reports return code 0 whatever ended the command: the
+    # marker must decide, or a Ctrl-C'd partial output counts as a full
+    # result in the histogram
+    from radssh.plugins.lines import words as star_words
+
+    cluster = _FakeCluster()
+    cluster.last_result["aborted"] = SimpleNamespace(
+        completed=True,
+        result=SimpleNamespace(
+            stdout=b"partial junk\n",
+            stderr=b"",
+            status="*** <Ctrl-C> Abort ***",
+            return_code=0,
+        ),
+    )
+    cluster.connections = dict.fromkeys(cluster.last_result)
+
+    star_lines(cluster, None, "*lines")
+    star_words(cluster, None, "*words")
+
+    out = capsys.readouterr().out
+    assert "match me" in out
+    assert "partial junk" not in out
+    assert "junk" not in out
 
 
 def test_star_match_enables_only_hosts_with_results():
