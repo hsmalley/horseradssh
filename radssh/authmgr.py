@@ -86,7 +86,9 @@ class RSAES_OAEP_Text:
 
     def __str__(self) -> str:
         with self.lock:
-            if not self.plaintext:
+            if self.plaintext is None:
+                # is None, not "not plaintext": an empty decrypted password
+                # is falsy and re-ran the decrypt on EVERY call
                 # decrypt_binary returns bytes, and __str__ must return str:
                 # the TypeError that raised was swallowed by try_auth's
                 # "Unusable password value" skip, so every PKCSOAEP entry
@@ -619,7 +621,15 @@ def dump_auth(sample: AuthManager, show_secrets: bool = False) -> None:
             if keyfile in sample.deferred_keys:
                 try:
                     key = _importKey(keyfile, allow_prompt=False)
-                    key_info = f"{keyfile} ({key.get_name()}:{int(key.get_bits()):d} bit)"
+                    if isinstance(key, Exception):
+                        # _importKey RETURNS its failure (a locked key with
+                        # no prompt, an unrecognized file) instead of
+                        # raising: key.get_name() then raised AttributeError
+                        # and the generic handler below mislabeled every
+                        # failure as "Passphrase-Protected"
+                        key_info = f"{keyfile} ({key})"
+                    else:
+                        key_info = f"{keyfile} ({key.get_name()}:{int(key.get_bits()):d} bit)"
                 except OSError:
                     key_info = f"{keyfile} (missing or unreadable)"
                 except Exception:

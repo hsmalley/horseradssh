@@ -126,8 +126,11 @@ class Quota:
     def settings(self) -> tuple[int, int, int]:
         return self.time_limit, self.byte_limit, self.line_limit
 
-    def time_exceeded(self, elapsed_time: float) -> bool:
-        return bool(self.time_limit and elapsed_time > self.time_limit)
+    def time_exceeded(self, idle_time: float) -> bool:
+        # idle_time, not elapsed wall time: exec_command passes quiet_time -
+        # the seconds since the last output - so quota.time bounds silence,
+        # not total runtime
+        return bool(self.time_limit and idle_time > self.time_limit)
 
     def bytes_exceeded(self, bytes: int) -> bool:
         return bool(self.byte_limit and bytes > self.byte_limit)
@@ -1419,11 +1422,16 @@ class Cluster:
     @staticmethod
     def _tagged_lines(host: str, data: bytes, encoding: str) -> list[bytes]:
         """Split output into [host]-prefixed lines with tty attributes stripped"""
+        stripped = data.strip()
+        if not stripped:
+            # b"".strip().split(b"\n") is [b""]: a host with no output
+            # wrote a blank "[host]" line into out.log after the header
+            return []
         return [
             (f"[{host}]" + filter_tty_attrs(line).decode(encoding, "replace") + "\n").encode(
                 encoding
             )
-            for line in data.strip().split(b"\n")
+            for line in stripped.split(b"\n")
         ]
 
     def log_result(

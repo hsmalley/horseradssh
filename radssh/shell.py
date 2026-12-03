@@ -674,7 +674,7 @@ def radssh_shell_main() -> None:
             hosts.append((arg, None))
 
     # Almost done with all the preliminary setup steps...
-    if defaults["loglevel"] not in ("CRITICAL", "ERROR"):
+    if defaults["loglevel"].upper() not in ("CRITICAL", "ERROR"):
         print("*** Parallel Shell ***")
         print("Using AuthManager:", a)
         print(f"Logging to {logdir}")
@@ -717,7 +717,7 @@ def radssh_shell_main() -> None:
     cluster = ssh.Cluster(hosts, auth=a, console=console, defaults=defaults)
 
     ready, disabled, failed_auth, failed_connect, dropped = cluster.connection_summary()
-    if defaults["loglevel"] not in ("CRITICAL", "ERROR"):
+    if defaults["loglevel"].upper() not in ("CRITICAL", "ERROR"):
         star.star_info(cluster, logdir, "", [])
     else:
         # If cluster is not 100% connected, let user know even if loglevel is not low enough

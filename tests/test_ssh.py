@@ -881,3 +881,11 @@ def test_sftp_thread_closes_the_client_even_when_the_put_fails():
     with pytest.raises(OSError, match="disk full"):
         ssh.sftp_thread("h1", transport, "/tmp/src", "dst", attrs)
     assert client.closed
+
+
+def test_tagged_lines_emits_nothing_for_empty_output():
+    # b"".strip().split(b"\n") is [b""]: a host that produced no output
+    # wrote a blank "[host]" line into out.log right after the header
+    assert ssh.Cluster._tagged_lines("h1", b"", "UTF-8") == []
+    assert ssh.Cluster._tagged_lines("h1", b"   \n", "UTF-8") == []
+    assert ssh.Cluster._tagged_lines("h1", b"up\n", "UTF-8") == [b"[h1]up\n"]
