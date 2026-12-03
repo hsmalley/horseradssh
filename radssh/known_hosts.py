@@ -25,6 +25,8 @@ import stat
 import sys
 import threading
 from collections import defaultdict
+from collections.abc import Iterator
+from typing import Any
 
 import paramiko
 
@@ -38,7 +40,7 @@ _lock = threading.RLock()
 unconditional_add = False
 
 
-def printable_fingerprint(k):
+def printable_fingerprint(k: Any) -> str:
     """Convert key fingerprint into OpenSSH printable format"""
     fingerprint = k.get_fingerprint()
     # Handle Python3 bytes or Python2 8-bit string style...
@@ -49,7 +51,7 @@ def printable_fingerprint(k):
     return ":".join([f"{x:02x}" for x in seq])
 
 
-def load(filename):
+def load(filename: str) -> KnownHosts:
     """Load a known_hosts file, reloading it when the file changed on disk
 
     The cache used to live for the life of the process, so a key added by
@@ -80,7 +82,9 @@ def load(filename):
     return _loaded_files[filename]
 
 
-def find_first_key(hostname, known_hosts_files=None, port=22):
+def find_first_key(
+    hostname: str, known_hosts_files: list[str] | None = None, port: int = 22
+) -> HostKeyEntry | None:
     """
     Look for first matching host key in a sequence of known_hosts files
     """
@@ -96,7 +100,7 @@ def find_first_key(hostname, known_hosts_files=None, port=22):
     return None
 
 
-def find_all_keys(hostname, port=22):
+def find_all_keys(hostname: str, port: int = 22) -> Iterator[HostKeyEntry]:
     """
     Generator to yield all matching keys from all loaded files.
     If no files were loaded, autoload ~/.ssh/known_hosts
@@ -107,7 +111,7 @@ def find_all_keys(hostname, port=22):
         yield from f.matching_keys(hostname, port)
 
 
-def verify_transport_key(t, hostname, port, sshconfig):
+def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict[str, Any]) -> None:
     """
     With an active transport, verify the host key against known_hosts.
     Log and raise exception if key fails to pass verification.
@@ -116,7 +120,7 @@ def verify_transport_key(t, hostname, port, sshconfig):
     sys_known_hosts = load(sshconfig.get("globalknownhostsfile", "/etc/ssh/ssh_known_hosts"))
     user_known_hosts = load(sshconfig.get("userknownhostsfile", "~/.ssh/known_hosts"))
 
-    def check_record(name, is_ip=False):
+    def check_record(name: Any, is_ip: bool = False) -> bool:
         """Check the known_hosts records for `name` against the offered key.
 
         Returns True when no record of this key type exists and
@@ -128,7 +132,7 @@ def verify_transport_key(t, hostname, port, sshconfig):
         keys = list(sys_known_hosts.matching_keys(name, int(port)))
         keys.extend(user_known_hosts.matching_keys(name, int(port)))
 
-        def same_type(entry):
+        def same_type(entry: Any) -> bool:
             return entry.key.get_name() == hostkey.get_name()
 
         # Pass 1: markers are security decisions and beat everything else.
@@ -190,7 +194,7 @@ def verify_transport_key(t, hostname, port, sshconfig):
     add_host_entry = check_record(hostname)
     # Check key for IP entry as well?
     add_ip_entry = False
-    verify_ip = None
+    verify_ip: Any = None
     if sshconfig.get("checkhostip", "no") == "yes":
         # peer_address carries the configured target for tunneled transports;
         # getpeername there reports the jump host, which would compare the
@@ -212,7 +216,9 @@ def verify_transport_key(t, hostname, port, sshconfig):
         else:
             entries.append(f"[{verify_ip}]:{port}")
     if sshconfig.get("stricthostkeychecking", "ask") == "no":
-        add_key = user_known_hosts.add
+        # add returns a HostKeyEntry, conditional_add a bool: callers here
+        # read truthiness only
+        add_key: Any = user_known_hosts.add
     else:
         add_key = user_known_hosts.conditional_add
 
@@ -238,20 +244,20 @@ class KnownHosts:
     @revoked and @cert-authority. See sshd man page for details.
     """
 
-    def __init__(self, filename=None):
+    def __init__(self, filename: str | None = None) -> None:
         """
         Load known_hosts file, or create an empty dictionary
         """
-        self._lines = []
-        self._index = defaultdict(list)
-        self._hashed_hosts = []
-        self._wildcards = []
+        self._lines: list[str | None] = []
+        self._index: defaultdict[str, list[int]] = defaultdict(list)
+        self._hashed_hosts: list[tuple[str, int]] = []
+        self._wildcards: list[tuple[str, int]] = []
         self._match_memo: dict = {}  # (hostname, port) -> matching entries
         self._filename = filename
         if filename is not None:
             self.load(filename)
 
-    def add(self, hostname, key, hash_hostname=False):
+    def add(self, hostname: str, key: Any, hash_hostname: bool = False) -> HostKeyEntry:
         """
         Add a host key entry to the table.  Any existing entries for
         ``hostname`` pair will be preserved.  Deletion or replacement
@@ -269,7 +275,7 @@ class KnownHosts:
             keytype = key.get_name()
             if hash_hostname and not hostname.startswith("|"):
                 # Index the unhashed hostname, but write the line hashed
-                plain_name = hostname
+                plain_name: str | None = hostname
                 hostname = paramiko.HostKeys.hash_host(hostname)
             else:
                 plain_name = None
@@ -292,7 +298,7 @@ class KnownHosts:
         )
         return HostKeyEntry([hostname], key, lineno=lineno)
 
-    def load(self, filename):
+    def load(self, filename: str) -> None:
         """
         Load and index keys from OpenSSH known_hosts file. In order to
         preserve lines, the text content is stored in a list (_lines),
@@ -319,7 +325,7 @@ class KnownHosts:
                         # loading multiple files), as the matching needs the
                         # whole line for negation logic, and to pick up the
                         # optional @marker...
-                        for h in e.hostnames:
+                        for h in e.hostnames or []:
                             if h.startswith("|"):
                                 self._hashed_hosts.append((h, offset + lineno))
                             elif h.startswith("!"):
@@ -339,7 +345,7 @@ class KnownHosts:
                         f"{line} [{reason}]"
                     )
 
-    def save(self, filename=None):
+    def save(self, filename: str | None = None) -> None:
         """
         Save host keys into a file, in the format used by OpenSSH.  Keys added
         or modified after load will appear at the end of the file.  Original
@@ -350,6 +356,11 @@ class KnownHosts:
         if not filename:
             filename = self._filename
         logger = logging.getLogger("radssh.keys")
+        if not filename:
+            # Neither argument nor instance knows a path: the open below would
+            # raise TypeError on None - report it like the other refusals
+            logger.error("No known_hosts filename to save to")
+            return
         # Open first, decide on the descriptor: every check below runs on the
         # file that was actually opened, so there is no stat/open window in
         # which the path is swapped for a device node (fchmod of /dev/null
@@ -359,6 +370,7 @@ class KnownHosts:
         # purpose - dotfiles setups routinely symlink known_hosts - and the
         # ownership check is the guard that keeps a redirected write away
         # from files we do not own.
+        fd: int | None
         try:
             fd = os.open(filename, os.O_WRONLY | os.O_CREAT, 0o600)
         except OSError as e:
@@ -394,7 +406,7 @@ class KnownHosts:
             if fd is not None:
                 os.close(fd)
 
-    def matching_keys(self, hostname, port=22):
+    def matching_keys(self, hostname: str, port: int = 22) -> Iterator[HostKeyEntry]:
         """
         Generator for identifying all the matching HostKey entries for
         a given hostname or IP. Finds matches on exact lookup, hashed
@@ -433,7 +445,7 @@ class KnownHosts:
         self._match_memo[memo_key] = results
         yield from results
 
-    def check(self, hostname, key):
+    def check(self, hostname: str, key: Any) -> bool:
         """
         Return True if the given key is associated with the given hostname
         for any non-negated matched line. If a marker is associated with the
@@ -450,7 +462,7 @@ class KnownHosts:
                 return True
         return False
 
-    def clear(self):
+    def clear(self) -> None:
         """
         Remove all host keys from the dictionary.
         """
@@ -460,7 +472,7 @@ class KnownHosts:
         self._wildcards = []
         self._match_memo.clear()
 
-    def conditional_add(self, host, key, hash_hostname=False):
+    def conditional_add(self, host: str, key: Any, hash_hostname: bool = False) -> bool:
         """
         Add new host key, with confirmation by the user, which may be
         Yes, No, or All (which auto-replies Yes to all subsequent calls)
@@ -519,7 +531,17 @@ class HostKeyEntry:
     inclusion of line number for found matches.
     """
 
-    def __init__(self, hostnames=None, key=None, marker=None, lineno=None, filename=None):
+    def __init__(
+        self,
+        hostnames: list[str] | None = None,
+        key: Any = None,
+        marker: str | None = None,
+        # lineno is an int wherever the code reads it, but from_line's default
+        # carries None through: left Any rather than forcing int | None into
+        # every int(entry.lineno) format site
+        lineno: Any = None,
+        filename: str | None = None,
+    ) -> None:
         self.hostnames = hostnames
         self.key = key
         self.marker = marker
@@ -527,7 +549,9 @@ class HostKeyEntry:
         self.filename = filename
 
     @classmethod
-    def from_line(cls, line, lineno=None, filename=None):
+    def from_line(
+        cls, line: str | None, lineno: int | None = None, filename: str | None = None
+    ) -> HostKeyEntry | None:
         """
         Parses the given line of text to find the name(s) for the host,
         the type of key, and the key data.
@@ -546,7 +570,12 @@ class HostKeyEntry:
         if len(fields) < 3:
             raise UnreadableKey("Invalid known_hosts line", line, lineno)
 
+        names: Any
+        key: Any
         names, keytype, key = fields[:3]
+        # names holds the patterns as text, then the split list; key starts
+        # as base64 text, becomes bytes, then a paramiko key object: both
+        # change shape, so both are declared Any before the unpacking
         names = names.split(",")
 
         # Decide what kind of key we're looking at and create an object
@@ -602,20 +631,20 @@ class HostKeyEntry:
         except Exception as e:
             raise UnreadableKey(f"Invalid known_hosts line ({e})", line, lineno, filename) from e
 
-    def negated(self, hostname):
+    def negated(self, hostname: str) -> bool:
         """
         Check if the hostname is in the entry list of hostnames as a matching
         negated pattern. This indicates that the key represented on the line
         fails to match for the given host, even if it does match other pattern(s)
         on the current line.
         """
-        for pattern in self.hostnames:
+        for pattern in self.hostnames or []:
             if pattern.startswith("!") and self.wildcard_match(hostname, pattern[1:]):
                 return True
         return False
 
     @staticmethod
-    def wildcard_match(hostname, pattern):
+    def wildcard_match(hostname: str, pattern: str) -> bool:
         """
         Match against patterns using '*' and '?' using simplified fnmatch
         """
