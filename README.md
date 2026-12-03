@@ -69,7 +69,7 @@ make setup     # one-time per clone: install the git hook (fetched via uv, nothi
 make lint      # run every check against the whole tree
 make format    # apply all formatters and auto-fixes to the whole tree
 make sweep     # run the star-command suite over real SSH against a local podman fleet
-make coverage  # test suite with a branch-aware coverage report (currently 63%)
+make coverage  # test suite with a branch-aware coverage report (currently 66%)
 ```
 
 CI runs on every pull request and push to `main`: the full pre-commit suite (markdownlint, prettier, bandit, shellcheck, actionlint, editorconfig-checker), then ruff, mypy, pytest across a Python 3.14/3.15 x Paramiko 4/5 matrix, and a packaging job that builds the wheel, asserts it ships the plugin tree, install-smoke-tests it, and uploads the dists as run artifacts. A `v*` tag runs the same pipeline behind a guard that refuses a tag not matching the built version: bump `radssh.version_info`, push the tag, take `package-dists` from the run.

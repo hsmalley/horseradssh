@@ -1,6 +1,6 @@
-# Unreleased
+# HorseradSSH 2.0.0
 
-Code and documentation work on top of the 1.3.0 baseline. The documentation pass came first; the code changes below accumulated with it.
+Released 2026-12-03. Code and documentation work on top of the 1.3.0 baseline: the documentation pass came first; the code changes below accumulated with it.
 
 ## Code changes
 
@@ -139,7 +139,7 @@ Round 4 (28 R-findings, 6 D-findings) was checked against the tree before work s
 
 - Added support for ed25519 keys for user authentication (1.3.0)
 
-- Windows platform was supported as of 1.1.2 (this fork drops it: Unix-only, see Unreleased)
+- Windows platform was supported as of 1.1.2 (this fork drops it: Unix-only, see 2.0.0)
 
 - Plugins can now supply custom console formatters. Set config option to `<plugin>.<formatter>` to enable it within radssh.shell. See `radssh/plugins/formatters.py` for examples. (Thanks to Mark Kelly for inspiration) [ Added in 1.1.2 ]
 
