@@ -14,6 +14,9 @@
 
 def star_grep(cluster, logdir, cmdline, *args):
     """Scan (not real grep) for string matches in stdout"""
+    if not cluster.last_result:
+        print("No results: no command has been run yet")
+        return
     # Get from cmdline, not args as it might have signifiance space
     pattern = cmdline[6:].encode(cluster.defaults["character_encoding"])
     for host in cluster:
@@ -36,6 +39,11 @@ def star_grep(cluster, logdir, cmdline, *args):
 
 def star_match(cluster, logdir, cmdline, *args):
     """Combine *grep with *enable for hits (*match) or misses (*nomatch)"""
+    if not cluster.last_result:
+        # Must stop here, not fall through to enable([]): with no results the
+        # enable list would stay empty and disable every host in the cluster
+        print("No results: no command has been run yet")
+        return
 
     if cmdline.startswith("*nomatch"):
         pattern = cmdline[9:].encode(cluster.defaults["character_encoding"])

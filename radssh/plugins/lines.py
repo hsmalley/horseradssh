@@ -29,6 +29,9 @@ class Histogram:
 
 def lines(cluster, logdir, cmd, *args):
     """Print line content and count of repeated lines from last command output"""
+    if not cluster.last_result:
+        print("No results: no command has been run yet")
+        return
     h = Histogram()
     for host in cluster.connections:
         job = cluster.last_result.get(host)
@@ -42,6 +45,9 @@ def lines(cluster, logdir, cmd, *args):
 
 def words(cluster, logdir, cmd, *args):
     """Print line content and count of repeated words from last command output"""
+    if not cluster.last_result:
+        print("No results: no command has been run yet")
+        return
     h = Histogram()
     for host in cluster.connections:
         job = cluster.last_result.get(host)

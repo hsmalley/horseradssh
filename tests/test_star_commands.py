@@ -71,3 +71,75 @@ def test_star_shell_falls_back_to_bash_without_shell(monkeypatch):
     monkeypatch.delenv("SHELL", raising=False)
     star_commands.star_shell(_fake_cluster(["huey"]), None, "*sh")
     assert captured["args"] == ["bash"]
+
+
+def test_quota_set_is_atomic_against_a_bad_value(capsys):
+    quota = Quota()
+    quota.time_limit, quota.byte_limit, quota.line_limit = 1, 2, 3
+    star_quota(SimpleNamespace(quota=quota), None, "*quota", "10", "not-a-number")
+    # Pre-fix: time_limit had already been overwritten before int() raised,
+    # leaving the quota half-changed with no warning of which part stuck
+    assert (quota.time_limit, quota.byte_limit, quota.line_limit) == (1, 2, 3)
+    assert "Usage: *quota" in capsys.readouterr().out
+
+
+def test_quota_partial_set_leaves_unmentioned_limits_alone(capsys):
+    quota = Quota()
+    quota.byte_limit = 7
+    star_quota(SimpleNamespace(quota=quota), None, "*quota", "30")
+    assert quota.time_limit == 30.0
+    assert quota.byte_limit == 7
+    assert quota.line_limit == 0
+
+
+def test_result_readers_report_no_prior_run_instead_of_crashing(capsys):
+    # last_result is None until a command runs; these readers dereferenced
+    # it directly and surfaced as "Invoking *command failed: 'NoneType'..."
+    from radssh.plugins.grep import star_grep, star_match
+    from radssh.plugins.lines import lines as star_lines
+
+    cluster = SimpleNamespace(last_result=None, enable=lambda hosts: None)
+    star_grep(cluster, None, "*grep needle")
+    star_match(cluster, None, "*match needle")
+    star_lines(cluster, None, "*lines")
+    out = capsys.readouterr().out
+    assert out.count("no command has been run yet") == 3
+
+
+def test_match_without_results_never_disables_the_cluster(capsys):
+    # The dangerous variant: an empty enable list means "no host matched",
+    # and Cluster.enable([]) disables everything. Guard must return first.
+    enabled = []
+    cluster = SimpleNamespace(last_result=None, enable=enabled.append)
+    from radssh.plugins.grep import star_match
+
+    star_match(cluster, None, "*nomatch anything")
+    assert enabled == []
+
+
+def test_tar_restores_console_quiet_when_a_job_fails(tmp_path, capsys):
+    import radssh.plugins.tar as tar_plugin
+
+    class _Console:
+        def __init__(self):
+            self.mode = False
+
+        def quiet(self, enable=True):
+            prior = self.mode
+            self.mode = enable
+            return prior
+
+    console = _Console()
+    cluster = SimpleNamespace(
+        console=console,
+        run_command=lambda cmd: {"h1": SimpleNamespace(completed=False, result=ValueError("boom"))},
+    )
+    tar_plugin.tar_command(cluster, str(tmp_path), "*tar", "somefile")
+
+    # Pre-fix: an exception anywhere in the loop skipped the restore and the
+    # session stayed quiet, and the failure branch printed traceback.print_exc()'s
+    # "NoneType: None" instead of the job's actual error
+    out = capsys.readouterr().out
+    assert console.mode is False
+    assert "ValueError" in out
+    assert "NoneType" not in out

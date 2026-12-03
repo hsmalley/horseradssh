@@ -125,6 +125,9 @@ def star_status(cluster, logdir, cmdline, *args):
 
 def star_result(cluster, logdir, cmdline, *args):
     """Re-print stdout/stderr for last run job(s)"""
+    if not cluster.last_result:
+        print("No results: no command has been run yet")
+        return
     # Check for redirect (> or >>)
     if ">>" in cmdline:
         hosts, outfile = cmdline.split(">>")
@@ -297,12 +300,20 @@ def star_output_mode(cluster, logdir, cmdline, *args):
 def star_quota(cluster, logdir, cmdline, *args):
     """Print or set Quota values"""
     if args:
+        # Convert every supplied value before applying any of them, so a bad
+        # later argument cannot leave the quota half-changed
         try:
-            cluster.quota.time_limit = float(args[0])
-            cluster.quota.byte_limit = int(args[1])
-            cluster.quota.line_limit = int(args[2])
-        except IndexError:
-            pass
+            time_limit = float(args[0])
+            byte_limit = None if len(args) < 2 else int(args[1])
+            line_limit = None if len(args) < 3 else int(args[2])
+        except ValueError:
+            print("Usage: *quota [time [bytes [lines]]] - all values must be numeric")
+            return
+        cluster.quota.time_limit = time_limit
+        if byte_limit is not None:
+            cluster.quota.byte_limit = byte_limit
+        if line_limit is not None:
+            cluster.quota.line_limit = line_limit
     print("Current Quota Settings:")
     if cluster.quota.time_limit:
         print(f"\tIdle (not Total) Time: {float(cluster.quota.time_limit):g} seconds")

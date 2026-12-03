@@ -20,7 +20,6 @@ where RadSSH can write local files with the stdout buffer content.
 
 import itertools
 import os
-import traceback
 
 tar_options = {"*tar": "-cv", "*tgz": "-cvz", "*tbz": "-cvj"}
 
@@ -32,24 +31,29 @@ def tar_command(cluster, logdir, cmd, *args):
     opts = tar_options.get(cmd.split()[0], "-cv")
     remote_command = "tar {} {}".format(opts, " ".join(args))
     print(f"Collecting files into {logdir}")
-    # Temporarily disable console output, since tar contents are coming via stdout
+    # Temporarily disable console output, since tar contents are coming via
+    # stdout; restore it even if a run or write fails, or the session stays
+    # quiet for every later command
     save_quiet = cluster.console.quiet(True)
-    print(remote_command)
-    tar_number = next(tar_sequence)
-    res = cluster.run_command(remote_command)
-    for host, job in res.items():
-        result = job.result
-        if job.completed and result.return_code == 0:
-            outfile = os.path.join(
-                logdir, f"tarfile_{int(tar_number):d}_{str(host)}.{cmd.split()[0][1:]}"
-            )
-            with open(outfile, "wb") as f:
-                f.write(bytes(result.stdout))
-                pass
-        else:
-            print(host, repr(job), result)
-            traceback.print_exc()
-    cluster.console.quiet(save_quiet)
+    try:
+        print(remote_command)
+        tar_number = next(tar_sequence)
+        res = cluster.run_command(remote_command)
+        for host, job in res.items():
+            result = job.result
+            if job.completed and result.return_code == 0:
+                outfile = os.path.join(
+                    logdir, f"tarfile_{int(tar_number):d}_{str(host)}.{cmd.split()[0][1:]}"
+                )
+                with open(outfile, "wb") as f:
+                    f.write(result.stdout)
+            else:
+                # No exception is active here: traceback.print_exc() used to
+                # print "NoneType: None" instead of anything about the job
+                detail = f"return code {result.return_code}" if job.completed else repr(result)
+                print(f"{host}: tar archive not saved - {detail}")
+    finally:
+        cluster.console.quiet(save_quiet)
 
 
 star_commands = {"*tar": tar_command, "*tgz": tar_command, "*tbz": tar_command}
