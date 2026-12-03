@@ -32,7 +32,19 @@ def push_key(cluster, logdir, cmd, *args):
     # calls to get reliable public key data. Avoids having to validate pubkey
     # data by itself, and ensures that the pubkey that we push out is exactly
     # the counterpart to the private key file that the user specified.
-    k = _importKey(os.path.expanduser(keyfile))
+    try:
+        k = _importKey(os.path.expanduser(keyfile))
+    except OSError as e:
+        # _importKey raises for a missing/unreadable file by design (an
+        # environment problem); report it like the bad-key return below
+        print(f"Cannot use key {keyfile}: {e}")
+        return
+    if isinstance(k, Exception):
+        # _importKey returns the exception rather than raising (the
+        # deferred table stores the object); calling k.get_name() on it
+        # raised AttributeError instead of reporting the bad key
+        print(f"Cannot use key {keyfile}: {k}")
+        return
 
     # Use grep to determine if the key is already in place
     # Only echo (with append) to file if it is not present

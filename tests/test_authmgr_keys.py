@@ -148,3 +148,37 @@ def test_main_prints_usage_with_the_flag_documented(capsys):
     authmgr.main([])
     out = capsys.readouterr().out
     assert "Usage: python -m radssh.authmgr [--show-secrets] <authfile> [...]" in out
+
+
+def test_pushkey_reports_a_bad_key_without_crashing(tmp_path, capsys):
+    # R11: _importKey returns an exception object on failure, and
+    # push_key called k.get_name() on it - AttributeError
+    import radssh.plugins.ssh_key as ssh_key
+
+    bad = tmp_path / "garbage_key"
+    bad.write_text("not a key\n")
+
+    class _Cluster:
+        def run_command(self, *args, **kwargs):
+            raise AssertionError("must not dispatch for a bad key")
+
+    ssh_key.push_key(_Cluster(), None, "*pushkey", str(bad))
+    out = capsys.readouterr().out
+    assert "Cannot use key" in out and str(bad) in out
+
+    # the raise class (missing file - pinned by design to raise from
+    # _importKey) gets the same report at this boundary
+    capsys.readouterr()
+    ssh_key.push_key(_Cluster(), None, "*pushkey", str(tmp_path / "missing-key"))
+    assert "Cannot use key" in capsys.readouterr().out
+
+
+def test_agent_reports_disabled_without_a_socket(monkeypatch, capsys):
+    # R12: bool(paramiko.Agent()) is True with SSH_AUTH_SOCK unset, so
+    # __str__ said "Agent Enabled" and the dump printed "available (0 keys)"
+    monkeypatch.delenv("SSH_AUTH_SOCK", raising=False)
+    auth = authmgr.AuthManager("tester", auth_file=None)
+    assert "Agent Disabled" in str(auth)
+    authmgr.dump_auth(auth)
+    out = capsys.readouterr().out
+    assert "No SSH Agent connection" in out

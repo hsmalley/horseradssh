@@ -123,9 +123,11 @@ def _importKey(filename, allow_prompt=True, logger=None):
     Returns a paramiko.PKey on success. On failure returns an exception
     instance rather than raising, because the caller stores the return value
     in the deferred_keys table in place of a key: a locked key with
-    allow_prompt=False, three failed passphrase attempts, and an unreadable
-    or unrecognized file all return RuntimeError (the last one carrying what
-    each key type reported).
+    allow_prompt=False and three failed passphrase attempts return
+    RuntimeError, as does an unrecognized file (carrying what each key
+    type reported). A missing or unreadable file raises OSError instead:
+    an environment problem, not a bad-key value to stash in
+    deferred_keys - callers guard with os.path.exists().
     """
 
     def try_types(passphrase, failures):
@@ -497,7 +499,17 @@ class AuthManager:
         )
 
     def __str__(self):
-        return f"<{self.__class__.__name__} for {self.default_user} : [{len(self.keys):d} Keys, Agent {'Enabled' if self.agent_connection else 'Disabled'}, {len(self.passwords):d} Passwords]>"
+        return f"<{self.__class__.__name__} for {self.default_user} : [{len(self.keys):d} Keys, Agent {'Enabled' if self.agent_available else 'Disabled'}, {len(self.passwords):d} Passwords]>"
+
+    @property
+    def agent_available(self) -> bool:
+        """An SSH agent we can actually talk to.
+
+        bool(paramiko.Agent()) is True even with SSH_AUTH_SOCK unset
+        (verified on Paramiko 5.1), so truthiness alone reported "Agent
+        Enabled" on machines with no agent at all.
+        """
+        return bool(self.agent_connection) and bool(os.environ.get("SSH_AUTH_SOCK"))
 
     def try_auth(self, T, candidates, as_password=False, auth_user=None, allow_prompt=True):
         if not auth_user:
@@ -600,6 +612,8 @@ def dump_auth(sample, show_secrets=False):
                 try:
                     key = _importKey(keyfile, allow_prompt=False)
                     key_info = f"{keyfile} ({key.get_name()}:{int(key.get_bits()):d} bit)"
+                except OSError:
+                    key_info = f"{keyfile} (missing or unreadable)"
                 except Exception:
                     key_info = f"{keyfile} (Passphrase-Protected)"
             if not filter:
@@ -607,7 +621,7 @@ def dump_auth(sample, show_secrets=False):
             print("\t", key_info, "for hosts matching:", filter)
     else:
         print("No explicit keys loaded")
-    if sample.agent_connection:
+    if sample.agent_available:
         agent_keys = sample.agent_connection.get_keys()
         print(f"SSH Agent available (contains {len(agent_keys):d} keys)")
         for key in agent_keys:
