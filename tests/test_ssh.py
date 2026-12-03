@@ -995,3 +995,69 @@ def test_active_stderr_stops_the_idle_clock_and_drains_full_speed():
     assert _ChattyStderr.reads >= 6
     # and the run ended by the script, not by a spurious time limit
     assert "Time Limit" not in result.status
+
+
+def test_reauth_blank_prompt_keeps_identity_files_but_password_clears(monkeypatch, capsys):
+    # The blank-prompt branch reuses self.auth ("retry auth options with
+    # the new user"), yet identityfile was cleared unconditionally - the
+    # keys that ARE the existing options vanished from the retry (round-2
+    # review, Major 9.1). A typed password is the password path: cleared.
+    seen = []
+
+    def worker(host, conn, auth, sshconfig=None):
+        seen.append((host, dict(sshconfig or {})))
+        raise OSError("dial not wanted in this test")
+
+    monkeypatch.setattr(ssh, "connection_worker", worker)
+    monkeypatch.setattr(ssh, "user_password", lambda prompt: "")  # blank: reuse options
+
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    monkeypatch.setattr(
+        cluster,
+        "get_ssh_config",
+        lambda k, spec: {"hostname": "real.example.com", "identityfile": ["/key"]},
+    )
+    try:
+        cluster.connections["h1"] = OSError("failed connect")
+        cluster.reauth("someone_new")
+        assert seen and seen[0][0] == "h1"
+        assert seen[0][1]["identityfile"] == ["/key"]  # keys kept on reuse
+
+        seen.clear()
+        cluster.connections["h1"] = OSError("failed connect")
+        monkeypatch.setattr(ssh, "user_password", lambda prompt: "typed-pw")  # fresh password
+        cluster.reauth("someone_new")
+        assert seen[0][1]["identityfile"] == []  # password path drops keys
+    finally:
+        cluster.close_connections()
+        capsys.readouterr()
+
+
+def test_reauth_skips_tunneled_specs_instead_of_dialing_the_label(monkeypatch, capsys):
+    # jump:/tunnel_connections store the Channel/socket in host_specs;
+    # reauth resolved a hostname from the LABEL ("bastion--target") and
+    # dialed it directly - always a failure (round-2 review, Major 9.2).
+    seen = []
+
+    def worker(host, conn, auth, sshconfig=None):
+        seen.append(host)
+        raise OSError("dial not wanted")
+
+    monkeypatch.setattr(ssh, "connection_worker", worker)
+    monkeypatch.setattr(ssh, "user_password", lambda prompt: "")
+
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    noted = []
+    # quiet mode suppresses console printing here; record the messages
+    monkeypatch.setattr(cluster.console, "message", lambda m, label="CONSOLE": noted.append(str(m)))
+    try:
+        cluster.connections["bastion--target"] = OSError("failed connect")
+        cluster.host_specs["bastion--target"] = object()  # Channel-shaped, not str
+        cluster.connections["normal"] = OSError("failed connect")
+        cluster.host_specs["normal"] = "normal.example.com"
+        cluster.reauth("someone_new")
+        assert seen == ["normal"]  # tunneled one skipped, plain one redialed
+        assert any("tunneled connection" in m for m in noted)
+    finally:
+        cluster.close_connections()
+        capsys.readouterr()

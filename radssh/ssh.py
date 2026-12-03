@@ -1063,16 +1063,30 @@ class Cluster:
                 continue
             if isinstance(t, paramiko.Transport):
                 t.close()
+            spec = self.host_specs.get(k)
+            if spec is not None and not isinstance(spec, str):
+                # jump:/tunnel_connections parked the Channel/socket here:
+                # there is no direct address to redial, and resolving a
+                # hostname from the LABEL used to dial "bastion--target"
+                # directly - always a failure
+                self.console.message(
+                    f"{k}: tunneled connection - reconnect through its jump host",
+                    "RECONNECT",
+                )
+                continue
             self.console.message(str(k), "RECONNECT")
             # Address the host the way the session originally did: the label
             # carries user@host:port and the original conn spec may too. The
             # old code dialed str(k):22, which cannot work for anything except
             # a bare hostname on the default port.
-            conn_config = self.get_ssh_config(k, self.host_specs.get(k))
+            conn_config = self.get_ssh_config(k, spec)
             hostname = self._resolve_hostname(str(conn_config.get("hostname", k)))
-            # Reauth forces the password path: no identity files, so a key that
-            # already failed is not simply offered again
-            conn_config["identityfile"] = []
+            # Only a FRESH auth skips identity files: the blank-prompt branch
+            # reuses self.auth ("retry auth options with new user"), and
+            # clearing here silently dropped the configured IdentityFile keys
+            # from that retry. A typed password IS the password path.
+            if new_auth is not self.auth:
+                conn_config["identityfile"] = []
             self.pending[
                 self.dispatcher.submit(connection_worker, k, hostname, new_auth, conn_config)
             ] = k
