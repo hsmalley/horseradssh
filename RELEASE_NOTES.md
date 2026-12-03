@@ -43,6 +43,7 @@ Code and documentation work on top of the 1.3.0 baseline. The documentation pass
 - `docs/TODO.md`: reorganized the pending list by audit phase, and reclassified the `netaddr` migration — netaddr 1.3.0 provides every symbol RadSSH uses, so it is a dependency reduction, not a breakage fix.
 - `docs/TODO.md`: the "executor classes" line (inherited from the pre-fork SVN TODO, never specified) is resolved as superseded by the sequenced plan in `docs/planning/03-features-remediation-and-agents.md` — command execution needs no new design, and the executor that ships is the runbook executor.
 - Consolidated the two FAQs: the root `FAQ.md` is deleted, and its questions (remote host types, username override, the optional settings file, the `exit 1` return-code demo, standard-library-only bundled plugins) now live in `docs/reference/faq.md`, which is the single FAQ.
+- `CHANGELOG.md`: added as a concise index over `RELEASE_NOTES.md` — Unreleased fork work, the untagged 1.3.0 baseline, and the upstream 1.1.2-and-earlier releases — so the conventional file exists without a second copy of the detail to drift.
 
 ## Features
 
