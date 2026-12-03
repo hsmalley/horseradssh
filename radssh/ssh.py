@@ -177,7 +177,11 @@ class Chunker:
                 try:
                     time.sleep(self.delay)
                 except KeyboardInterrupt:
+                    # Re-raise: swallowing it printed one line per chunk and
+                    # kept the batch running, so the caller's two-press
+                    # abort never saw the interrupt at all
                     print("<Ctrl-C> in chunk mode delay")
+                    raise
         # Yield the last one without adding a delay, since it is the last
         yield self.data[-1]
 

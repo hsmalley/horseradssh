@@ -701,3 +701,19 @@ def test_dropped_transport_mid_command_keeps_partial_output():
     assert result.status.startswith("*** Failed:") and "stream died" in result.status
     assert result.stdout == b"partial line"  # captured before the drop survives
     assert channel.closed  # finally released the channel
+
+
+def test_chunker_ctrl_c_reaches_the_caller(monkeypatch):
+    # R8: the chunk-delay handler printed and kept yielding - one Ctrl-C
+    # printed a line per remaining chunk and the batch kept running, so
+    # the two-press abort never saw the interrupt
+    def boom(seconds):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(ssh.time, "sleep", boom)
+    chunker = ssh.Chunker(grouping=1, delay=1)
+    chunker.add("h1", "h2")
+    it = iter(chunker)
+    assert next(it) == ["h1"]
+    with pytest.raises(KeyboardInterrupt):
+        next(it)  # pre-fix: yields ["h2"] instead of propagating
