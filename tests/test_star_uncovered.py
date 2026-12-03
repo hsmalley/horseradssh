@@ -577,3 +577,20 @@ def test_get_without_a_logdir_prints_a_message_and_runs_nothing(cluster, capsys,
     out = capsys.readouterr().out
     assert out.count("*get needs a session logdir") == 2
     assert runs == []
+
+
+def test_added_label_resolves_user_and_port_without_a_host_spec(cluster):
+    # R6 (refuted): star_add does not copy host_specs into the target
+    # cluster, but the missing entry changes nothing - get_ssh_config
+    # parses user@host:port from the LABEL when the spec is None, which
+    # is exactly what .get() returns for a missing entry, and paramiko's
+    # lookup() injects hostname from the parsed host. *add + *retry dial
+    # correctly either way; this pins that.
+    with_spec = cluster.get_ssh_config("bob@db.example:2222", None)
+    missing = cluster.get_ssh_config(
+        "bob@db.example:2222", cluster.host_specs.get("bob@db.example:2222")
+    )
+    assert with_spec["hostname"] == "db.example"
+    assert with_spec["port"] == "2222"
+    assert with_spec["user"] == "bob"
+    assert missing == with_spec
