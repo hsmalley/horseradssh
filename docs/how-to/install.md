@@ -12,11 +12,11 @@ Use this guide to install HorseradSSH in a fresh environment, in a virtual envir
 
 The supported range is Python 3.14+ with Paramiko 4 or 5, verified on Python 3.14.10 with Paramiko 5.1.0. Installers enforce it from `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4`); older interpreters are refused at install time instead of failing at runtime.
 
-| Component             | Status                                                                                                                      |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Python 3.14+          | Supported and verified; `tests/test_phase0.py` and `tests/test_known_hosts.py` cover the modernization fixes.               |
-| Python 3.13 and older | Refused at install via `Requires-Python`. The tree compiled on 3.11 before the floor was declared; nothing older is tested. |
-| Paramiko 4, 5         | Supported: the release is read from `paramiko.__version__`, and DSA (`DSSKey`) paths degrade cleanly.                       |
+| Component             | Status                                                                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Python 3.14+          | Supported and verified; the test suite covers the modernization fixes, including `tests/test_known_hosts.py` for host-key parsing. |
+| Python 3.13 and older | Refused at install via `Requires-Python`. The tree compiled on 3.11 before the floor was declared; nothing older is tested.        |
+| Paramiko 4, 5         | Supported: the release is read from `paramiko.__version__`, and DSA (`DSSKey`) paths degrade cleanly.                              |
 
 ## Install with uv
 

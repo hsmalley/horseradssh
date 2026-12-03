@@ -92,3 +92,13 @@ def test_alias_expands_first_word_and_stores_pre_alias_line():
     alias_plugin.aliases["ll"] = "ls -l"
     assert alias_plugin.command_listener("ll -l") == "ls -l -l"
     assert alias_plugin.last_command == "ll -l"
+
+
+def test_history_expansion_guards_do_not_crash():
+    # Audit evidence 8: !$ with empty history and !999 past the end raised
+    # IndexError straight out of the listener and killed the session. The
+    # expansion must fall through unchanged instead. The autouse fixture has
+    # already cleared last_command and the alias table; the !nnn path does not
+    # consult last_command, so the first call cannot poison the second.
+    assert alias_plugin.command_listener("echo !$") is None
+    assert alias_plugin.command_listener("!999") is None

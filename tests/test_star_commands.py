@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from radssh.plugins import StarCommand
 from radssh.ssh import Quota
 from radssh.star_commands import star_quota
 
@@ -19,8 +20,6 @@ def test_quota_report_names_each_limit_separately(capsys):
 
 def test_starcommand_argument_message_is_singular_for_one(capsys):
     # *sftp/*run declare min_args=1; "takes at least 1 arguments" reads wrong
-    from radssh.plugins import StarCommand
-
     def handler(cluster, logdir, cmd, *args):
         raise AssertionError("handler must not run without its argument")
 
@@ -170,3 +169,14 @@ def test_tar_restores_console_quiet_when_run_command_raises(tmp_path):
     with pytest.raises(RuntimeError):
         tar_plugin.tar_command(cluster, str(tmp_path), "*tar", "somefile")
     assert console.mode is False
+
+
+def test_starcommand_help_text_fallback_without_docstring():
+    # write-a-plugin.md quotes this placeholder text verbatim; keep the doc
+    # claim honest
+    def undocumented(cluster, logdir, cmd, *args):
+        pass
+
+    command = StarCommand(undocumented)
+    assert command.synopsis == "Synopsis not provided and no docstring available"
+    assert command.help_text == "Help not provided and no docstring available"

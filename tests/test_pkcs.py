@@ -11,6 +11,11 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from radssh.pkcs import PKCS_OAEP, PKCSError
 
+# Looks like an OpenSSH-format private key; parses as nothing (see the defer test).
+OPENSSH_KEY_HEADER = (
+    "-----BEGIN OPENSSH PRIVATE KEY-----\nbogus\n-----END OPENSSH PRIVATE KEY-----\n"
+)
+
 PLAINTEXTS = ["Correct Horse Battery Staple", "PurpleMonkeyDishwasher", "Klaatu Barada Nikto"]
 
 
@@ -98,3 +103,27 @@ def test_encrypted_openssh_key_with_passphrase(tmp_path):
     wrong = PKCS_OAEP(str(private), default_passphrase=b"wrong")
     with pytest.raises(PKCSError):
         wrong.encrypt("will not load")
+
+
+def test_recognizes_and_defers_openssh_format(tmp_path):
+    # ssh-keygen's default format must be recognized (audit finding 17).
+    # The body is deliberately bogus: cipher_object stays None precisely
+    # because nothing parses the file until first use.
+    keyfile = tmp_path / "id_rsa"
+    keyfile.write_text(OPENSSH_KEY_HEADER)
+    ring = PKCS_OAEP(str(keyfile))
+    assert ring.keydata is not None
+    assert ring.cipher_object is None  # deferred to first use, not rejected
+
+
+def test_rejects_unrecognized_format(tmp_path):
+    keyfile = tmp_path / "id_rsa"
+    keyfile.write_text("this is not a key\n")
+    with pytest.raises(PKCSError):
+        PKCS_OAEP(str(keyfile))
+
+
+def test_tolerates_missing_keyfile(tmp_path):
+    ring = PKCS_OAEP(str(tmp_path / "no_such_key"))
+    assert ring.keydata is None
+    assert ring.cipher_object is None

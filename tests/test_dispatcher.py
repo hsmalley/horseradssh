@@ -61,3 +61,14 @@ def test_stalled_results_raise_unfinished_then_wait_drains():
         assert drained[0][1].completed is True
     finally:
         dispatcher.terminate()
+
+
+def test_iterator_on_null_outq_ends_without_pep479_runtime_error():
+    # async_results must end its iteration with a plain return when there is
+    # no results queue at all: raising StopIteration inside a generator became
+    # RuntimeError under PEP 479 (audit evidence 9)
+    dispatcher = Dispatcher(outQ=None, threadpool_size=1)
+    try:
+        assert list(dispatcher.async_results(0.1)) == []
+    finally:
+        dispatcher.terminate()

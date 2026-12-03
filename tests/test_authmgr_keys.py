@@ -1,7 +1,11 @@
-"""Tests for authmgr._importKey: key-type fallback, reporting, passphrases."""
+"""Tests for authmgr._importKey: key-type fallback, reporting, passphrases;
+and the module's import-time behavior (the PKCS decoder ring must stay lazy)."""
 
+import os
 import shutil
 import subprocess
+import sys
+from pathlib import Path
 
 import paramiko
 import pytest
@@ -10,6 +14,13 @@ import radssh.authmgr as authmgr
 from radssh.authmgr import _importKey
 
 PASSPHRASE = "correct horse battery staple"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# Looks like an OpenSSH-format private key; parses as nothing. Used to prove
+# that recognition defers parsing instead of attempting it.
+OPENSSH_KEY_HEADER = (
+    "-----BEGIN OPENSSH PRIVATE KEY-----\nbogus\n-----END OPENSSH PRIVATE KEY-----\n"
+)
 
 
 @pytest.fixture(scope="module")
@@ -77,3 +88,35 @@ def test_missing_file_raises_rather_than_returning(tmp_path):
     # problem, not a "bad key" value to stash in deferred_keys
     with pytest.raises(OSError):
         _importKey(str(tmp_path / "no_such_key"), allow_prompt=False)
+
+
+def test_import_survives_stock_modern_key_and_keeps_the_decoder_ring_lazy(tmp_path):
+    # Audit evidence 17, both halves, checked in one fresh interpreter so
+    # the assertions are about import behavior itself rather than about what
+    # earlier tests happened to do first (the ring half used to be a bare
+    # class-attribute assertion in the running test process, which failed
+    # confusingly if any earlier test ever decrypted a PKCSOAEP authfile
+    # entry):
+    #  - a stock OpenSSH-format ~/.ssh/id_rsa used to abort the import
+    #  - the PKCS decoder ring was built at class-body time, which would also
+    #    prompt on an encrypted key during import
+    home = tmp_path / "home"
+    (home / ".ssh").mkdir(parents=True)
+    (home / ".ssh" / "id_rsa").write_text(OPENSSH_KEY_HEADER)
+    env = dict(os.environ, HOME=str(home))
+    proc = subprocess.run(  # nosec B603
+        [
+            sys.executable,
+            "-c",
+            "import radssh.authmgr, radssh.pkcs; "
+            "print('OK ring=' + repr(radssh.authmgr.RSAES_OAEP_Text._decoder_ring))",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=REPO_ROOT,
+    )
+    assert proc.returncode == 0, proc.stderr
+    # The ring must still be unbuilt after import: eager construction prints
+    # a PKCS_OAEP instance here, or dies before printing anything at all
+    assert "OK ring=None" in proc.stdout
