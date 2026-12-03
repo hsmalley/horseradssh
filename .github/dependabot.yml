@@ -1,0 +1,24 @@
+# Dependabot is the safety net under cron-driven Renovate. Renovate owns
+# routine bumps (renovate.json: pre-commit, github-actions, pep621, pyenv);
+# Dependabot adds a second opinion so a missed or broken update still gets
+# picked up. The overlap with Renovate is deliberate, not an accident.
+version: 2
+updates:
+  # uv owns pyproject.toml (PEP 621) and uv.lock
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Pinned action versions in .github/workflows/
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Hook revs in .pre-commit-config.yaml (version updates only; Dependabot
+  # has no security updates for this ecosystem)
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "weekly"
