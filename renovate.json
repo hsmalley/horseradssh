@@ -21,7 +21,7 @@
       "groupName": "github-actions"
     },
     {
-      "description": "Python bumps grouped like Dependabot's python-dependencies, so the deliberate overlap produces look-alike PRs",
+      "description": "One grouped PR for routine Python dependency bumps (the lockfile-moving updates)",
       "matchManagers": ["pep621"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "python-dependencies"
