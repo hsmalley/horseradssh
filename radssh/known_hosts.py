@@ -457,7 +457,7 @@ class HostKeyEntry:
                 # Unknown key types land here and are skipped with a logged
                 # error. OpenSSH certificate lines (*-cert-v01@openssh.com)
                 # are handled by the branch above, not here.
-                raise UnreadableKey("Invalid known_hosts line", line, lineno, filename)
+                raise UnreadableKey("Unsupported key type", line, lineno, filename)
             return cls(names, key, marker, lineno, filename)
         except UnreadableKey:
             # Already reasoned about above (missing DSSKey, unknown cert base

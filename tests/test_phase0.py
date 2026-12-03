@@ -96,12 +96,6 @@ def test_known_hosts_dss_line_degrades_to_unreadable_key():
     assert "ssh-dss" in str(excinfo.value)
 
 
-def test_default_host_key_preferences_dropped_ssh_dss():
-    # source-level check: the HostKeyAlgorithms fallback no longer offers ssh-dss
-    source = (REPO_ROOT / "radssh" / "ssh.py").read_text()
-    assert '"ecdsa-sha2-nistp256,ssh-rsa,ssh-dss"' not in source
-
-
 # --- 0.4: StarCommand help attribute typo ------------------------------------
 
 

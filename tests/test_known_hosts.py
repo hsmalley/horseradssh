@@ -19,8 +19,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from nacl.signing import SigningKey  # PyNaCl ships with Paramiko
 
 from radssh.known_hosts import HostKeyEntry, KnownHosts, UnreadableKey
+from radssh.ssh import DEFAULT_HOSTKEY_ALGORITHMS
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
 HOST = "web1.example.org"
 
 
@@ -67,9 +67,12 @@ def test_matching_keys_returns_modern_types(tmp_path):
     assert names == {"ssh-ed25519", "ecdsa-sha2-nistp384"}
 
 
-def test_default_hostkeyalgorithms_prefers_ed25519():
-    source = (REPO_ROOT / "radssh" / "ssh.py").read_text()
-    assert '"ssh-ed25519,ecdsa-sha2-nistp256,ssh-rsa"' in source
+def test_default_hostkeyalgorithms_prefers_ed25519_and_omits_dss():
+    # Import the value, not the source text: a grep against ssh.py breaks on
+    # any reformat and silently passes if the string is merely reflowed
+    algorithms = DEFAULT_HOSTKEY_ALGORITHMS.split(",")
+    assert algorithms[0] == "ssh-ed25519"
+    assert "ssh-dss" not in algorithms  # Paramiko 4+ removed DSSKey: never offered
 
 
 def test_host_certificate_line_matches_plain_key(tmp_path):
@@ -256,4 +259,6 @@ def test_from_line_rejections_are_not_double_wrapped():
     # layer that buries the real reason.
     with pytest.raises(UnreadableKey) as unknown:
         HostKeyEntry.from_line("myhost ssh-unsupported-key AAAAB3NzaC1kc2M=")
-    assert str(unknown.value).count("Invalid known_hosts line") == 1
+    # The rejection's own reason survives as args[0]; a double-wrap would
+    # replace it with "Invalid known_hosts line (...)"
+    assert unknown.value.args[0] == "Unsupported key type"

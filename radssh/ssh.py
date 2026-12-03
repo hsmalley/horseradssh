@@ -58,6 +58,11 @@ sshconfig_loglevels = {
     "DEBUG3": logging.DEBUG,
 }
 
+# HostKeyAlgorithms fallback when known_hosts holds no key for the host:
+# ed25519 first, then ecdsa, then rsa. Never ssh-dss — Paramiko 4+ removed
+# DSSKey, so offering it would request a key type we cannot verify.
+DEFAULT_HOSTKEY_ALGORITHMS = "ssh-ed25519,ecdsa-sha2-nistp256,ssh-rsa"
+
 
 def filter_tty_attrs(line):
     """Handle the attributes for colors, etc."""
@@ -267,7 +272,7 @@ def connection_worker(host, conn, auth, sshconfig=None):
             else:
                 # Order per HostKeyAlgorithms, or bump Paramiko precedence of ECDSA
                 t._preferred_keys = sshconfig.get(
-                    "hostkeyalgorithms", "ssh-ed25519,ecdsa-sha2-nistp256,ssh-rsa"
+                    "hostkeyalgorithms", DEFAULT_HOSTKEY_ALGORITHMS
                 ).split(",")
             if not t.is_active():
                 t.start_client()
