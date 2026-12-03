@@ -19,7 +19,7 @@ See: http://tools.ietf.org/html/rfc3447
 
 import base64
 import os
-from typing import Any
+from typing import Any, cast
 
 from .console import user_password
 
@@ -101,12 +101,12 @@ try:
                 self.public_key = self.private_key.public_key()
 
         def encrypt(self, msg: bytes) -> bytes:
-            return self.public_key.encrypt(msg, self.oaep)
+            return cast(bytes, self.public_key.encrypt(msg, self.oaep))
 
         def decrypt(self, data: bytes) -> bytes:
             if not self.private_key:
                 raise PKCSError("Unable to decrypt - No private key")
-            return self.private_key.decrypt(data, self.oaep)
+            return cast(bytes, self.private_key.decrypt(data, self.oaep))
 
 
 except ImportError as exc:

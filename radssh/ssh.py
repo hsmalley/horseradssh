@@ -1028,7 +1028,7 @@ class Cluster:
                     supplied_port = None
         else:
             supplied_port = None
-        config = self.sshconfig.lookup(host_spec)
+        config: dict[str, Any] = self.sshconfig.lookup(host_spec)
         # If spec included port or user, overrride the SSHConfig values
         if supplied_port:
             config["port"] = supplied_port

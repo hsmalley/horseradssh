@@ -59,7 +59,7 @@ class JobSummary:
             return f"Failed [{self.result!r}] (Run by {self.thread_name} in {self.end_time - self.start_time:g} seconds)"
 
 
-def generic_dispatch(inQ: queue.Queue, outQ: queue.Queue | None) -> None:
+def generic_dispatch(inQ: queue.Queue[Any], outQ: queue.Queue[Any] | None) -> None:
     """General purpose dispatch thread"""
     while True:
         start_time = 0.0
@@ -96,11 +96,11 @@ class Dispatcher:
 
     def __init__(
         self,
-        outQ: queue.Queue | None = None,
+        outQ: queue.Queue[Any] | None = None,
         threadpool_size: int = 100,
         dynamic_expansion: bool = False,
     ) -> None:
-        self.inQ: queue.Queue = queue.Queue()
+        self.inQ: queue.Queue[Any] = queue.Queue()
         self.outQ = outQ
         self.threadpool_size = threadpool_size
         self.workers: list[threading.Thread] = []

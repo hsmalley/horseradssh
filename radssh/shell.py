@@ -42,6 +42,7 @@ from typing import Any
 import paramiko
 
 from . import config, known_hosts, ssh, version
+from .authmgr import AuthManager
 from .console import RadSSHConsole, ansi_supported, monochrome, user_password
 from .results import normal_completion
 
@@ -69,7 +70,7 @@ except ImportError:
 
 ################################################################################
 
-command_listeners: list = []
+command_listeners: list[Callable[[str], Any]] = []
 
 
 def prepare_sudo(cmdline: str, args: list[str]) -> tuple[str, str | None]:
@@ -473,7 +474,7 @@ more help
     )
 
 
-def _warn_unknown_settings(options: dict, known: dict) -> None:
+def _warn_unknown_settings(options: dict[str, Any], known: dict[str, Any]) -> None:
     """Make a mistyped command line setting visible.
 
     command_line_settings accepts any --keyword=value pair, and a key
@@ -545,7 +546,7 @@ def radssh_shell_main() -> None:
     logger = logging.getLogger("radssh")
 
     # Make an AuthManager to handle user authentication
-    a = ssh.AuthManager(
+    a = AuthManager(
         defaults["username"],
         auth_file=os.path.expanduser(defaults["authfile"]),
         try_auth_none=(defaults["try_auth_none"] == "on"),

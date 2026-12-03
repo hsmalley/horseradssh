@@ -77,4 +77,5 @@ def peer_address(t: Any) -> tuple[Any, Any]:
     connection's far end.
     """
     peer = getattr(t, "radssh_peer", None)
-    return peer if peer is not None else t.getpeername()
+    resolved: tuple[Any, Any] = peer if peer is not None else t.getpeername()
+    return resolved

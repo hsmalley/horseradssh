@@ -20,7 +20,7 @@ import radssh.ssh as ssh
 import radssh.star_commands as star
 from radssh.authmgr import AuthManager
 
-init_data: dict = {}
+init_data: dict[str, Any] = {}
 
 
 class JumpData:

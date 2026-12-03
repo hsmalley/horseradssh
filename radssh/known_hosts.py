@@ -34,8 +34,10 @@ from .console import user_input
 from .ipmatch import peer_address
 
 # Keep a dict of the files we have loaded
-_loaded_files: dict = {}
-_loaded_stats: dict = {}  # filename -> (st_mtime_ns, st_size) at load time
+_loaded_files: dict[str, KnownHosts] = {}
+_loaded_stats: dict[
+    str, tuple[int, int] | None
+] = {}  # filename -> (st_mtime_ns, st_size) at load time
 _lock = threading.RLock()
 unconditional_add = False
 
@@ -133,7 +135,7 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
         keys.extend(user_known_hosts.matching_keys(name, int(port)))
 
         def same_type(entry: Any) -> bool:
-            return entry.key.get_name() == hostkey.get_name()
+            return bool(entry.key.get_name() == hostkey.get_name())
 
         # Pass 1: markers are security decisions and beat everything else.
         # @revoked refuses the key it names even though the line is an exact
@@ -252,7 +254,9 @@ class KnownHosts:
         self._index: defaultdict[str, list[int]] = defaultdict(list)
         self._hashed_hosts: list[tuple[str, int]] = []
         self._wildcards: list[tuple[str, int]] = []
-        self._match_memo: dict = {}  # (hostname, port) -> matching entries
+        self._match_memo: dict[
+            tuple[str, int], list[HostKeyEntry]
+        ] = {}  # (hostname, port) -> matching entries
         self._filename = filename
         if filename is not None:
             self.load(filename)
