@@ -99,7 +99,7 @@ def test_push_reports_every_target_then_cleans_up(script, tmp_path, capsys):
 
     # script_exec default wraps the run; cleanup is a raw rm fan-out
     # (sh, not bash: busybox hosts have no bash - see the settings comment)
-    assert cluster.run_calls == [f'sh -c "{dst} --flag"', f"rm -f {dst}"]
+    assert cluster.run_calls == [f"sh -c '{dst} --flag'", f"rm -f {dst}"]
     # cleanup ran with output suppressed, and last_result is the script
     # run's again afterwards (so *result/log_result still see its output)
     assert cluster.settings_applied == [{"output_mode": "off"}]
@@ -112,7 +112,8 @@ def test_keep_flag_retains_remote_script(script, capsys):
     _push(cluster, None, "--keep", script)
 
     capsys.readouterr()
-    assert cluster.run_calls == [f'sh -c "{cluster.put_calls[0][1]}"']
+    # One token, no quoting needed: sh -c takes it as the script as-is
+    assert cluster.run_calls == [f"sh -c {cluster.put_calls[0][1]}"]
     assert cluster.logged == []
 
 
@@ -160,6 +161,33 @@ def test_disabled_hosts_are_never_targeted(script, capsys):
     out = capsys.readouterr().out
     assert "h2" not in out
     assert "1 hosts: 1 ok, 0 failed, 0 unreachable" in out
+
+
+def test_push_arguments_arrive_in_the_script_verbatim(tmp_path, capsys):
+    # Pre-fix: args were space-joined inside sh -c "..." — "a b" split into
+    # two arguments, $(whoami) evaluated on the remote host, and an
+    # embedded double quote broke the command line. End-to-end proof
+    # through a real sh, exactly as sshd would run the command.
+    import subprocess
+
+    echoargs = tmp_path / "echoargs.sh"
+    echoargs.write_text('#!/bin/sh\nfor a in "$@"; do printf "[%s]\\n" "$a"; done\n')
+    echoargs.chmod(0o755)
+
+    cmd = sftp_plugin._remote_command(str(echoargs), ["a b", "$(whoami)", 'it"s', "it's"])
+    done = subprocess.run(cmd, shell=True, capture_output=True, text=True, check=True)
+
+    assert done.stdout.splitlines() == ["[a b]", "[$(whoami)]", '[it"s]', "[it's]"]
+    capsys.readouterr()
+
+
+def test_remote_command_quotes_the_line_for_the_wrapper(script, capsys):
+    # The wrapper's %s receives the whole line as one quoted token — the
+    # default template itself carries no quotes to fight with
+    cmd = sftp_plugin._remote_command(str(script), ["a b", "$(id)"])
+    assert sftp_plugin.settings["script_exec"] == "sh -c %s"
+    assert cmd.startswith("sh -c '") and cmd.endswith("'")
+    assert "'$(id)'" in cmd  # single-quoted: the remote shell cannot expand it
 
 
 def test_missing_script_reports_and_touches_nothing(capsys):

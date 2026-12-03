@@ -27,7 +27,9 @@ structured in an easy to use fashion.
     the supplied command line arguments. Prints a per-host
     ok/failed/unreachable report (HostResult) with the script's sha256,
     logs output to the session log directory, and removes the remote script
-    unless --keep is given.
+    unless --keep is given. Arguments are shlex-quoted, so spaces and shell
+    metacharacters reach the script literally instead of being split or
+    evaluated by the remote shell.
 
 *propagate host:/path/to/file
     Similar to *sftp, but master copy of the file resides on remote host,
@@ -39,6 +41,7 @@ structured in an easy to use fashion.
 import dataclasses
 import hashlib
 import os
+import shlex
 import stat
 import tempfile
 import uuid
@@ -49,10 +52,26 @@ from radssh.results import HostResult
 # Add a settings dict so user can override plugin rutime parameters
 # sh, not bash: busybox/Alpine hosts (common servers) ship no bash, and a
 # missing interpreter surfaces as exit 127 on every host. Override with
-# plugin.sftp.script_exec in a settings file to restore bashisms.
+# plugin.sftp.script_exec in a settings file to restore bashisms. The %s
+# receives the fully shlex-quoted command line, so the placeholder itself
+# must stay unquoted.
 # Bandit B108: /tmp is the documented default (plugin.sftp.temp_dir) and
 # every push lands under a random per-invocation suffix, never a fixed name.
-settings = {"temp_dir": "/tmp", "script_exec": 'sh -c "%s"'}  # nosec B108
+settings = {"temp_dir": "/tmp", "script_exec": "sh -c %s"}  # nosec B108
+
+
+def _remote_command(dstfile, extra_args):
+    """Assemble the remote command line for a pushed script.
+
+    Each argument is quoted with shlex.join, then the whole line is quoted
+    as one token for the script_exec wrapper — so the remote shell runs the
+    script with the arguments verbatim: spaces stay one argument, and
+    ``$(...)``, backticks, and quotes are delivered, never evaluated.
+    """
+    cmdline = shlex.join([dstfile, *extra_args])
+    if settings["script_exec"]:
+        return settings["script_exec"] % shlex.quote(cmdline)
+    return cmdline
 
 
 def sftp(cluster, logdir, cmd, *args):
@@ -104,9 +123,7 @@ def script_file_runner(cluster, logdir, cmd, *args):
     put_result = cluster.sftp(srcfile, dstfile)
     # No trailing space when the script takes no arguments: this string
     # becomes HostResult.command in the report
-    remote_cmd = dstfile if len(args) == 1 else f"{dstfile} {' '.join(args[1:])}"
-    if settings["script_exec"]:
-        remote_cmd = settings["script_exec"] % remote_cmd
+    remote_cmd = _remote_command(dstfile, args[1:])
     # Execute only where the put landed. Running unconditionally would run a
     # stale - or pre-planted - file on any host whose transfer failed, with
     # the failure visible only in the report printed after the fact.
