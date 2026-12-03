@@ -39,7 +39,7 @@ Columns: setting key, default value, description.
 
 | Setting               | Default                                    | Description                                                                                                                                                                                                                                                                       |
 | --------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `commands.forbidden`  | `telnet,ftp,sftp,vi,vim,ssh`               | Comma-separated command names the shell refuses to run. The check matches the command's basename, stepping past `sudo` and its options (`sudo -u root reboot` matches as `reboot`)—a refusal guard for the operator, not a security boundary                                                                                               |
+| `commands.forbidden`  | `telnet,ftp,sftp,vi,vim,ssh`               | Comma-separated command names the shell refuses to run. The check matches the command's basename, stepping past `sudo` and its options (`sudo -u root reboot` matches as `reboot`)—a refusal guard for the operator, not a security boundary                                      |
 | `commands.restricted` | `rm,reboot,shutdown,halt,poweroff,telinit` | Comma-separated command names the shell runs only after you type `100%` at the STOP prompt. Only the first word is checked, so an alias, a pushed script, or `sh -c '…'` reaches the same command without the prompt: a footgun guard for the operator, never a security boundary |
 
 ## Host key / SSH config
@@ -88,6 +88,8 @@ Anything else in the file is ignored. `ProxyJump` isn't ignored, though—it isn
 | `quota.time`  | `0`     | Abort after this many seconds of silence (`0` = unlimited) |
 | `quota.bytes` | `0`     | Abort after this many bytes of output (`0` = unlimited)    |
 | `quota.lines` | `0`     | Abort after this many lines of output (`0` = unlimited)    |
+
+With `quota.bytes=0` (the default), each host's complete stdout and stderr stays in memory for the whole command: N hosts running a chatty command is the memory cost of the session. Set a bytes cap before running heavy commands across a large fleet.
 
 ## Plugins and auth
 
