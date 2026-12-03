@@ -616,7 +616,13 @@ def dump_auth(sample, show_secrets=False):
     else:
         print("No explicit passwords loaded")
     if sample.default_passwords:
-        shown = repr(sample.default_passwords) if show_secrets else "<hidden>"
+        # str() each value: repr() of the dict printed object addresses, so
+        # --show-secrets revealed nothing for this slot
+        shown = (
+            repr({k: str(v) for k, v in sample.default_passwords.items()})
+            if show_secrets
+            else "<hidden>"
+        )
         print(f"Authfile includes a default password [{shown}]{hint}")
 
 

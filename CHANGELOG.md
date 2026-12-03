@@ -4,6 +4,8 @@ A concise index of what changed, in [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Authfile dump keeps its promise:** `python -m radssh.authmgr --show-secrets` printed `<PlainText object at 0x…>` for the default-password slot instead of the secret it reveals everywhere else. The slot prints the value now.
+
 - **Deprecated API removed:** `AuthManager()` no longer accepts `include_agent`/`include_userkeys`. Both were ignored under a `FutureWarning` since the second review—`ssh_config` (`IdentitiesOnly`/`IdentityFile`) owns that policy—and no caller passed them. Callers still passing either now get a `TypeError`.
 
 - **Shell `--help` that answers:** `-h`/`--help` prints command line help and exits before any config is read, `--version` prints the version, and a mistyped `--setting=value` warns with the closest real setting named instead of being read by nothing. Before this, `--help` fell through as an invalid option into the interactive host prompt and `-h` was dialed as a hostname.
