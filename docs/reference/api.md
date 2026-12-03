@@ -102,8 +102,10 @@ Prompts for a password (fallback when key/agent auth fails).
 ## `radssh.console.RadSSHConsole`
 
 ```python
-RadSSHConsole(q=None, formatter=colorizer, retain_recent=0)
+RadSSHConsole(q=None, formatter=None, retain_recent=0)
 ```
+
+With the default `formatter=None`, the console picks `colorizer` when ANSI escapes will render on stdout (a terminal, `TERM` not `dumb`, `NO_COLOR` unset; Windows additionally requires colorama) and `monochrome` otherwise. An explicit formatter function is used as given.
 
 ### `message(message, label='CONSOLE')` / `progress(s)` / `replay_recent(label)` / `status(message)`
 

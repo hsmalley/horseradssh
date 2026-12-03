@@ -57,8 +57,10 @@ RadSSH does not provide a tty on by default. Two ways to run commands that need 
 - For any other prompt, use the `*tty` plugin, which gives each host an interactive pty session:
 
 ```text
-*tty <command>
+*tty [<host>...]
 ```
+
+`*tty` drops you at each host's remote prompt, where you run the command yourself; with no arguments it visits every enabled host in turn, or pass host names to visit only those.
 
 Or set `auto_tty=on` to launch directly into `*tty` mode when the cluster has a single host.
 

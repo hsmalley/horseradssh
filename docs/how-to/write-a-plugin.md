@@ -66,7 +66,7 @@ star_commands = {"*greet": StarCommand(star_greet, synopsis="Show cluster size")
 
 Save it as `~/radssh_plugins/greet.py`, restart the shell, and run `*greet`.
 
-Give the handler a docstring, or pass `help_text=` to `StarCommand`. The class reads `help_text` first and the handler docstring second; a command with neither has no help text and `*help` reports an error for it.
+Give the handler a docstring, or pass `help_text=` to `StarCommand`. The class reads `help_text` first and the handler docstring second; a command with neither gets the placeholder text "Help not provided and no docstring available" when you ask for `*help`.
 
 ## Passive variables
 

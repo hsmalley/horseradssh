@@ -46,7 +46,7 @@ from radssh.console import RadSSHConsole, monochrome
 cluster = Cluster(hosts, console=RadSSHConsole(formatter=monochrome))
 ```
 
-Defaults to a color-coded console. For every class, method, and signature in this guide, see [Reference → API](../reference/api.md).
+By default the console colorizes when the terminal can render ANSI escapes and falls back to plain text otherwise. For every class, method, and signature in this guide, see [Reference → API](../reference/api.md).
 
 ### AuthManager
 

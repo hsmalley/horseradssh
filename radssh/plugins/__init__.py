@@ -42,6 +42,8 @@ The current (API v1.0) list of arguments passed into a plugin init() call:
  - auth: The shell's AuthManager object
  - plugins: The shell's list object of loaded plugin modules
  - star_commands: The shell's dict object mapping \*command to callable function
+ - shell: The shell() entry function, for plugins that replay or re-run
+   command lines (the VCR *playback plugin uses it this way)
 
 
 Lookup Function
