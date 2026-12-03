@@ -32,6 +32,7 @@ from .console import user_input
 
 # Keep a dict of the files we have loaded
 _loaded_files: dict = {}
+_loaded_stats: dict = {}  # filename -> (st_mtime_ns, st_size) at load time
 _lock = threading.RLock()
 unconditional_add = False
 
@@ -48,10 +49,24 @@ def printable_fingerprint(k):
 
 
 def load(filename):
-    """Load a known_hosts file, if not already loaded"""
+    """Load a known_hosts file, reloading it when the file changed on disk
+
+    The cache used to live for the life of the process, so a key added by
+    another tool - or a revoked line - during a long session never reached
+    verification. The size and mtime signature fixes that: an edited file
+    is re-read on the next lookup, and a file that appears after startup
+    is picked up too. Writes go through add(), which persists before the
+    signature is recomputed, so an accepted key cannot be lost to a reload.
+    """
     filename = os.path.expanduser(filename)
     with _lock:
-        if filename not in _loaded_files:
+        try:
+            st = os.stat(filename)
+            stat_key = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            stat_key = None
+        cached = _loaded_files.get(filename)
+        if cached is None or (stat_key is not None and _loaded_stats.get(filename) != stat_key):
             try:
                 _loaded_files[filename] = KnownHosts(filename)
             except OSError as e:
@@ -60,6 +75,7 @@ def load(filename):
                 )
                 _loaded_files[filename] = KnownHosts()
                 _loaded_files[filename]._filename = filename
+            _loaded_stats[filename] = stat_key
     return _loaded_files[filename]
 
 
@@ -494,7 +510,7 @@ class HostKeyEntry:
         """
         if not line or not line.strip():
             return None
-        fields = line.strip().split(" ")
+        fields = line.strip().split()
         if not fields or fields[0].startswith("#"):
             return None
         if fields[0].startswith("@"):

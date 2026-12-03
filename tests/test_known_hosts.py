@@ -413,3 +413,36 @@ def test_conditional_add_fails_loudly_when_stdin_is_not_a_terminal(monkeypatch):
     assert "StrictHostKeyChecking=yes" in message
     # The prompt never ran: nothing was added on the way to the failure
     assert hosts._lines == []
+
+
+def test_load_reloads_when_the_file_changes(tmp_path):
+    # F7: the cache lived for the life of the process, so a key added by
+    # another tool mid-session never reached verification. The size/mtime
+    # signature reloads it on the next lookup.
+    import os
+
+    import radssh.known_hosts as kh
+
+    path = tmp_path / "known_hosts"
+    first = paramiko.RSAKey.generate(2048)
+    second = paramiko.RSAKey.generate(2048)
+    path.write_text(_line(first, "one.example") + "\n")
+    assert kh.find_first_key("one.example", [str(path)]) is not None
+    assert kh.find_first_key("two.example", [str(path)]) is None
+
+    # Another process appends a key; size alone already differs
+    with open(path, "a") as f:
+        f.write(_line(second, "two.example") + "\n")
+    assert kh.find_first_key("two.example", [str(path)]) is not None
+    # and the reload sees the whole file, not just the new line
+    assert kh.find_first_key("one.example", [str(path)]) is not None
+    assert os.path.exists(path)
+
+
+def test_line_parser_accepts_tabs_and_double_spaces():
+    # F8: split(" ") rejected a tab-separated or double-spaced line as
+    # UnreadableKey, logging an error and silently dropping a real key
+    key = paramiko.RSAKey.generate(2048)
+    line = _line(key)
+    assert HostKeyEntry.from_line(line.replace(" ", "\t")) is not None
+    assert HostKeyEntry.from_line(line.replace(" ", "  ")) is not None

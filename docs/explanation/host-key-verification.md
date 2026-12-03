@@ -58,7 +58,7 @@ What happens to a host whose only pinned key is unreadable:
 
 RadSSH also replaces the negotiated key-type preference list with `ssh-ed25519,ecdsa-sha2-nistp256` (or your `HostKeyAlgorithms` setting) when a host yields no readable entries—`ssh-rsa` is no longer offered, matching OpenSSH 8.8, which disabled SHA-1 host signatures; a legacy host with only RSA keys needs an explicit `HostKeyAlgorithms`. The server therefore offers a key type other than the one you pinned.
 
-To check what a file parses, use the entry point the shell uses—the module-level `load()`, which substitutes an empty table when the file doesn't exist. (`matching_keys` yields one `HostKeyEntry` per matching line, never tuples; the `KnownHosts(...)` constructor itself raises `FileNotFoundError` on a missing file.)
+To check what a file parses, use the entry point the shell uses—the module-level `load()`, which substitutes an empty table when the file doesn't exist and reloads the file when its size or mtime changes, so a key added by another tool during a long session reaches the next verification. (`matching_keys` yields one `HostKeyEntry` per matching line, never tuples; the `KnownHosts(...)` constructor itself raises `FileNotFoundError` on a missing file.)
 
 ```bash
 python -c "from radssh.known_hosts import load; print(list(load('$HOME/.ssh/known_hosts').matching_keys('web1.example.org')))"
