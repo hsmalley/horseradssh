@@ -22,6 +22,7 @@ import fnmatch
 import logging
 import os
 import stat
+import sys
 import threading
 from collections import defaultdict
 
@@ -433,6 +434,17 @@ class KnownHosts:
         # every other thread that only wants to load or look up keys.
         # console_mutex in user_input still serializes the prompts.
         fingerprint = printable_fingerprint(key)
+        if not sys.stdin.isatty():
+            # Headless (redirected stdin): input() would die with a bare
+            # EOFError inside a dispatcher thread, hiding why the connect
+            # failed. Name the host, the key, and the non-interactive fix.
+            raise HostKeyError(
+                f"New {key.get_name()} key for {host} (fingerprint [{fingerprint}]) "
+                "needs confirmation, but stdin is not a terminal. Connect once from a "
+                "terminal to accept it, or set StrictHostKeyChecking=yes with this key "
+                "already in known_hosts (StrictHostKeyChecking=no accepts new keys "
+                "without asking)."
+            )
         reply = ""
         while reply.upper() not in ("Y", "N", "A"):
             reply = user_input(

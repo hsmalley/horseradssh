@@ -72,6 +72,15 @@ cluster = Cluster(hosts, auth=auth)
 
 `run_command` doesn't raise on connection failures; it returns `{host: JobSummary}`. Read outcomes through `cluster.results()`: each `HostResult` carries `status` (`ok` / `failed` / `unreachable`), `return_code`, `detail` (exec_command's completion marker), output as bytes, timings, and `error` text when the job itself raised. The status fails closed—a `force_tty` host always reports return code 0, so `detail` is what tells you how the run ended. The raw `JobSummary.completed` and `job.result.return_code` fields are there when you need the wire types, but `return_code == 0` alone isn't a success test. See [Reference → API](../reference/api.md) for the derivation rules.
 
+## Run without a terminal
+
+Scripted runs (cron, CI, systemd) have no terminal to answer prompts, and this API has two prompts: the host-key confirmation and the interactive password prompt. Prepare for both before you start:
+
+- **Host keys:** a first connection to a new host needs confirmation. Either connect once from a terminal to accept the key, or pre-populate known_hosts and set `stricthostkeychecking` in `ssh_config`: `yes` refuses unknown keys instead of prompting, `no` accepts new keys without asking (weigh that trust trade-off deliberately), and the default `ask` prompts. When stdin isn't a terminal and a prompt would fire, the job fails with an error that names the host, the key fingerprint, and this recipe.
+- **Passwords:** set `batchmode` to `yes` in `ssh_config` to disable interactive password prompts, and supply credentials ahead of time: an auth file entry, `AuthManager.add_password()`, or your key material.
+
+With both prepared, `run_command` never blocks waiting for input: every outcome comes back through `cluster.results()` as the error-handling section describes.
+
 ## Session logs
 
 ```python

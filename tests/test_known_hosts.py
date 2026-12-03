@@ -24,6 +24,13 @@ from radssh.ssh import DEFAULT_HOSTKEY_ALGORITHMS
 HOST = "web1.example.org"
 
 
+class _TtyStub:
+    """stdin that claims to be a terminal (pytest's captured one does not)."""
+
+    def isatty(self):
+        return True
+
+
 def _line(key, host=HOST):
     return f"{host} {key.get_name()} {base64.b64encode(key.asbytes()).decode()}"
 
@@ -126,6 +133,7 @@ def test_conditional_add_does_not_hold_the_lock_while_prompting(monkeypatch):
         return "N"
 
     monkeypatch.setattr(kh, "user_input", fake_prompt)
+    monkeypatch.setattr("sys.stdin", _TtyStub())
     hosts = KnownHosts()
     key = paramiko.RSAKey.generate(2048)
     assert hosts.conditional_add("h.example", key) is False
@@ -273,6 +281,7 @@ def test_verify_transport_key_prompt_mode_declined_by_user(tmp_path, monkeypatch
 
     key = paramiko.RSAKey.generate(2048)
     monkeypatch.setattr(kh, "user_input", lambda prompt: "N")
+    monkeypatch.setattr("sys.stdin", _TtyStub())
     config = _sshconfig(str(tmp_path / "empty"), str(tmp_path / "no_sys_file"), strict="ask")
     with pytest.raises(Exception) as excinfo:
         kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
@@ -284,6 +293,7 @@ def test_verify_transport_key_ask_mode_records_an_accepted_key(tmp_path, monkeyp
 
     key = paramiko.RSAKey.generate(2048)
     monkeypatch.setattr(kh, "user_input", lambda prompt: "Y")
+    monkeypatch.setattr("sys.stdin", _TtyStub())
     user_kh = tmp_path / "known_hosts"
     config = _sshconfig(str(user_kh), str(tmp_path / "no_sys_file"), strict="ask")
     kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
@@ -381,3 +391,25 @@ def test_from_line_rejections_are_not_double_wrapped():
     # The rejection's own reason survives as args[0]; a double-wrap would
     # replace it with "Invalid known_hosts line (...)"
     assert unknown.value.args[0] == "Unsupported key type"
+
+
+def test_conditional_add_fails_loudly_when_stdin_is_not_a_terminal(monkeypatch):
+    # F9: headless (redirected stdin) died inside input() with a bare
+    # EOFError in a dispatcher thread - a failed connect with no hint that
+    # a prompt was the cause. Fail with host, fingerprint, and the fix.
+    import io
+
+    import radssh.known_hosts as kh
+
+    monkeypatch.setattr(kh, "unconditional_add", False)
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))  # isatty() -> False
+    hosts = KnownHosts()
+    key = paramiko.RSAKey.generate(2048)
+    with pytest.raises(kh.HostKeyError) as exc:
+        hosts.conditional_add("newhost.example", key)
+    message = str(exc.value)
+    assert "newhost.example" in message
+    assert kh.printable_fingerprint(key) in message
+    assert "StrictHostKeyChecking=yes" in message
+    # The prompt never ran: nothing was added on the way to the failure
+    assert hosts._lines == []
