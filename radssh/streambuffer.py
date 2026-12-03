@@ -61,6 +61,11 @@ class StreamBuffer:
             data = data.encode(self.encoding, "xmlcharrefreplace")
         if data:
             self.buffer += data
+            # Count on arrival: the flush below only runs when a queue
+            # exists, and ordered/off output modes pass streamQ=None -
+            # line_count (quota.lines) used to stay 0 there and the line
+            # quota never fired outside stream mode
+            self.line_count += data.count(self.delimiter)
             if len(self.buffer) - self.marker > self.blocksize:
                 flush_needed = True
         else:
@@ -76,7 +81,7 @@ class StreamBuffer:
                 # split on delimiter before queueing
                 lines = pending.split(self.delimiter)
                 for x in lines[0:-1]:
-                    self.line_count += 1
+                    # line_count was already credited on arrival
                     try:
                         self.queue.put_nowait((self.tag, x.decode(self.encoding, "replace")))
                     except queue.Full:
@@ -88,10 +93,9 @@ class StreamBuffer:
                 # reader will be responsible for splitting
                 pos = pending.rfind(self.delimiter)
                 if pos >= 0:
-                    # Count through the delimiter at pos, not short of it:
-                    # the queued chunk delivers every line it terminates, so
-                    # pending[:pos] undercounted one line per flush (and one
-                    # dropped-chunk line per queue.Full discard)
+                    # Count through the delimiter at pos for the DISCARDS
+                    # report: the chunk carries every line it terminates
+                    # (line_count itself is credited on arrival now)
                     flushed = pending[: pos + 1].count(self.delimiter)
                     try:
                         self.queue.put_nowait(
@@ -99,7 +103,6 @@ class StreamBuffer:
                         )
                     except queue.Full:
                         self.discards += flushed
-                    self.line_count += flushed
                     self.marker += 1 + pos
 
     def pull(self, size: int = 0) -> bytes:

@@ -918,3 +918,13 @@ def test_log_result_sanitizes_host_labels_in_filenames(tmp_path):
         assert not (tmp_path.parent / "10.0.0.0").exists()
     finally:
         cluster.close_connections()
+
+
+def test_line_quota_fires_without_a_console_queue():
+    # The round-2 review's Critical 3: ordered/off modes submit
+    # exec_command with streamQ=None, line_count never moved, and
+    # quota.lines was silently dead outside stream mode.
+    channel = _FakeChannel(recv_script=[b"l1\nl2\nl3\n"], exit_code=0)
+    quota = ssh.Quota({"quota.lines": 2})
+    result = ssh.exec_command("node1", _FakeTransport(channel), "seq 3", quota, None)
+    assert result.status.startswith("*** Line Limit (2) Reached")

@@ -57,3 +57,13 @@ def test_close_keeps_a_payload_ending_in_the_delimiter():
     # (text queue: invalid bytes arrive replaced, as everywhere else)
     assert q.get_nowait()[1] == payload[:-1].decode("utf-8", "replace")
     assert q.empty()
+
+
+def test_line_count_advances_without_a_queue():
+    # ordered/off output modes pass streamQ=None; counting only at queue
+    # flush left line_count pinned at 0, so quota.lines never fired there
+    sb = StreamBuffer(None, ("h", False), blocksize=4096)
+    sb.push(b"one\ntwo\nthree\n")
+    assert sb.line_count == 3
+    sb.close()
+    assert sb.line_count == 3  # close's partial-line +1 must not double-count
