@@ -249,7 +249,11 @@ def command_line_settings(
                     )
             except ValueError:
                 warnings.warn(
-                    RuntimeWarning(f"Invalid command line option: {arg} (ignored)"), stacklevel=2
+                    RuntimeWarning(
+                        f"Invalid command line option: {arg} (ignored) - "
+                        "command line settings take the form --keyword=value"
+                    ),
+                    stacklevel=2,
                 )
             cmdline_args.remove(arg)
     return settings

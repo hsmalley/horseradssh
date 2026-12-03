@@ -17,12 +17,15 @@ Python wrapper for parallel execution shell
 
 Usage: ```python -m radssh.shell host [...]```
 
+`-h` / `--help` prints command line help and exits without connecting.
+
 Will read settings from /etc/radssh_config, and supplement with ~/.radssh_config.
 Settings may also be provided on the command line, using the form --keyword=value.
 """
 
 import atexit
 import contextlib
+import difflib
 import logging
 import os
 import pprint
@@ -32,11 +35,12 @@ import socket
 import stat
 import sys
 import time
+import warnings
 from typing import Any
 
 import paramiko
 
-from . import config, known_hosts, ssh
+from . import config, known_hosts, ssh, version
 from .console import RadSSHConsole, ansi_supported, monochrome, user_password
 from .results import normal_completion
 
@@ -417,8 +421,83 @@ def _prepare_session_logdir(defaults):
     return logdir
 
 
+def _print_usage() -> None:
+    """Print the shell's command line help.
+
+    Hand-written rather than argparse: every setting is an open-ended
+    --keyword=value pair, so argparse would document none of them without
+    duplicating the whole settings table here. This reads no config and
+    loads no plugins, so --help works even when a settings file is broken.
+    """
+    print(
+        f"""HorseradSSH {version} - a parallel SSH shell
+
+usage: horseradssh [options] [host ...]
+       python -m radssh.shell [options] [host ...]
+
+Connects to each host given, then runs every command line you type on
+all of them in parallel.
+
+hosts
+  Hostname, IP address, or a symbolic name that a loaded plugin resolves
+  for you - a file of addresses, ip's CIDR or glob notation, jumpbox:, a
+  genders query. Run with no hosts to see the loaded lookup plugins and
+  type a list at the prompt instead.
+
+options
+  -h, --help       show this help and exit
+  --version        show the version and exit
+  --setting=value  override one setting for this session, for example
+                     --loglevel=DEBUG --username=root --auto_tty=on
+                   Honored only when user.settings is set (it is by
+                   default). An unknown setting warns instead of being
+                   silently dropped.
+
+more help
+  python -m radssh.config     print the annotated settings template
+  *help                       in the shell: list the shell commands
+  *exit  /  Ctrl-D            leave the shell
+  Every setting, described:
+    https://github.com/hsmalley/horseradssh/blob/main/docs/reference/config-settings.md
+"""
+    )
+
+
+def _warn_unknown_settings(options: dict, known: dict) -> None:
+    """Make a mistyped command line setting visible.
+
+    command_line_settings accepts any --keyword=value pair, and a key
+    that is not a setting is read by nothing: --logglevel=DEBUG would run
+    the session at ERROR without a word. Warn instead, naming the closest
+    real setting when there is one. Namespaced plugin.* keys are exempt:
+    plugins read those out of the settings dict themselves.
+    """
+    for key, value in options.items():
+        if key in known or key.startswith("plugin."):
+            continue
+        close = difflib.get_close_matches(key, list(known), n=1)
+        hint = f" - did you mean --{close[0]}={value}?" if close else ""
+        warnings.warn(
+            RuntimeWarning(
+                f"Unknown command line setting: --{key}={value} "
+                f"(no RadSSH setting by that name){hint}"
+            ),
+            stacklevel=2,
+        )
+
+
 def radssh_shell_main():
     args = sys.argv[1:]
+    # Handled before any config is read: --help must work when the
+    # settings files are broken, and must not create ~/.ssh, load
+    # plugins, or connect to anything. -h used to fall through as a host
+    # and dialed a machine named "-h".
+    if "-h" in args or "--help" in args:
+        _print_usage()
+        return
+    if "--version" in args:
+        print(f"HorseradSSH {version}")
+        return
     # Session boundaries (R14, R26): reset accept-all-keys BEFORE any
     # connection can prompt, and create ~/.ssh here - importing this module
     # must not create directories for API users
@@ -430,6 +509,10 @@ def radssh_shell_main():
     # defaults. command_line_settings consumes args IN PLACE - what it
     # leaves behind is this session's connect list (R23)
     cmdline_options = config.command_line_settings(args, defaults.get("user.settings"))
+    # Checked against the merged settings (not just the embedded
+    # defaults), so a key the user already defines in a config file is
+    # known and a typo'd one is not
+    _warn_unknown_settings(cmdline_options, defaults)
     defaults.update(cmdline_options)
 
     if "socket.timeout" in defaults:
