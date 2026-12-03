@@ -155,3 +155,19 @@ def test_tolerates_missing_keyfile(tmp_path):
     ring = PKCS_OAEP(str(tmp_path / "no_such_key"))
     assert ring.keydata is None
     assert ring.cipher_object is None
+
+
+def test_prompted_passphrase_is_encoded_for_cryptography(tmp_path, monkeypatch):
+    # user_password returns str; cryptography's password= wants bytes and
+    # raises "Cannot convert str instance to a buffer" - so the interactive
+    # passphrase path could prompt, collect a password, and still never load
+    # the key. Pin the encode: prompt returns str, ring loads anyway.
+    private, _public = _write_keys(
+        tmp_path,
+        encryption=serialization.BestAvailableEncryption(b"correct horse"),
+        priv_format=serialization.PrivateFormat.TraditionalOpenSSL,
+        name="id_prompted",
+    )
+    ring = PKCS_OAEP(str(private))
+    monkeypatch.setattr("radssh.pkcs.user_password", lambda _prompt: "correct horse")
+    assert ring.decrypt(ring.encrypt("s3cret")) == "s3cret"

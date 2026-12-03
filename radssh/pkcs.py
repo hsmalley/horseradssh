@@ -47,10 +47,13 @@ try:
     # public key object provides encrypt, but each needs a padding
     # parameter of OAEP that needs to be constructed.
     class PKCS1_OAEP:
-        def __init__(self, setup, oaep_hash):
+        def __init__(self, setup: PKCS_OAEP, oaep_hash: str) -> None:
+            keydata = setup.keydata
+            if keydata is None:
+                raise PKCSError(f"No RSA Key available: [{setup.keyfile}]")
             self.backend = cryptography.hazmat.backends.default_backend()
             if oaep_hash == "sha256":
-                digest = hashes.SHA256()
+                digest: hashes.HashAlgorithm = hashes.SHA256()
             elif oaep_hash == "sha1":
                 # Bandit B303: SHA-1 OAEP is the PyCrypto-era default that
                 # every existing PKCSOAEP authfile line was encrypted with —
@@ -64,11 +67,13 @@ try:
                 algorithm=digest,
                 label=None,
             )
-            if setup.keydata.startswith(b"ssh-rsa"):
-                self.private_key = None
-                self.public_key = load_ssh_public_key(setup.keydata, self.backend)
+            if keydata.startswith(b"ssh-rsa"):
+                self.private_key: Any = None
+                # Any: the union load_ssh_public_key returns includes key
+                # types without encrypt(); this class is RSA-only by contract
+                self.public_key: Any = load_ssh_public_key(keydata, self.backend)
             else:
-                if b"BEGIN OPENSSH PRIVATE KEY" in setup.keydata:
+                if b"BEGIN OPENSSH PRIVATE KEY" in keydata:
                     if load_ssh_private_key is None:
                         raise PKCSError(
                             f"OPENSSH key format requires cryptography >= 40 [{setup.keyfile}]"
@@ -78,22 +83,27 @@ try:
                     load_key = load_pem_private_key
                 try:
                     self.private_key = load_key(
-                        setup.keydata, password=setup.default_passphrase, backend=self.backend
+                        keydata, password=setup.default_passphrase, backend=self.backend
                     )
                 except TypeError:
                     if setup.default_passphrase:
                         # No need to interactively prompt - we failed
                         raise
+                    # user_password returns str; cryptography requires bytes
+                    # (a str raises "Cannot convert str instance to a buffer"),
+                    # so the prompted path never loaded a key until it encoded
                     passphrase = user_password(f"Enter passphrase for [{setup.keyfile}]: ")
                     self.private_key = load_key(
-                        setup.keydata, password=passphrase, backend=self.backend
+                        keydata,
+                        password=passphrase.encode("utf-8"),
+                        backend=self.backend,
                     )
                 self.public_key = self.private_key.public_key()
 
-        def encrypt(self, msg):
+        def encrypt(self, msg: bytes) -> bytes:
             return self.public_key.encrypt(msg, self.oaep)
 
-        def decrypt(self, data):
+        def decrypt(self, data: bytes) -> bytes:
             if not self.private_key:
                 raise PKCSError("Unable to decrypt - No private key")
             return self.private_key.decrypt(data, self.oaep)
@@ -125,16 +135,21 @@ class PKCS_OAEP:
     default).
     """
 
-    def __init__(self, keyfile="~/.ssh/id_rsa", default_passphrase=None, oaep_hash="sha256"):
+    def __init__(
+        self,
+        keyfile: str = "~/.ssh/id_rsa",
+        default_passphrase: bytes | None = None,
+        oaep_hash: str = "sha256",
+    ) -> None:
         self.keyfile = os.path.expanduser(keyfile)
         self.default_passphrase = default_passphrase
         self.oaep_hash = oaep_hash
         try:
             with open(self.keyfile, "rb") as f:
-                self.keydata = f.read()
+                self.keydata: bytes | None = f.read()
             # Peek to see if it looks like a pubkey or private key
             if self.keydata.startswith(b"ssh-rsa "):
-                self.cipher_object = PKCS1_OAEP(self, oaep_hash)
+                self.cipher_object: PKCS1_OAEP | None = PKCS1_OAEP(self, oaep_hash)
             elif (
                 b"BEGIN RSA PRIVATE KEY" in self.keydata
                 or b"BEGIN OPENSSH PRIVATE KEY" in self.keydata
@@ -149,7 +164,7 @@ class PKCS_OAEP:
             self.cipher_object = None
             self.keydata = None
 
-    def _cipher(self):
+    def _cipher(self) -> PKCS1_OAEP:
         """
         Obtain a usable cipher object based on the text representation of the key
         loaded from the file.  Allows defering the possible passphrase prompting
@@ -165,25 +180,25 @@ class PKCS_OAEP:
 
         return self.cipher_object
 
-    def encrypt_binary(self, blob):
+    def encrypt_binary(self, blob: bytes) -> bytes:
         """Encrypt a bytestring, returning ciphertext as binary"""
         try:
             return self._cipher().encrypt(blob)
         except Exception as e:
             raise PKCSError(f"Unable to encrypt - {str(e)}") from e
 
-    def encrypt(self, plaintext):
+    def encrypt(self, plaintext: str) -> str:
         """Encrypt a string, returning base64 encoded ciphertext"""
         return base64.b64encode(self.encrypt_binary(plaintext.encode())).decode()
 
-    def decrypt_binary(self, blob):
+    def decrypt_binary(self, blob: bytes) -> bytes:
         """Decrypt ciphertext passed in binary form back into plaintext"""
         try:
             return self._cipher().decrypt(blob)
         except Exception as e:
             raise PKCSError(f"Unable to decrypt - {str(e)}") from e
 
-    def decrypt(self, ciphertext):
+    def decrypt(self, ciphertext: str) -> str:
         """Decrypt ciphertext passed in as a base64 encoded string back into plaintext"""
         try:
             data = base64.b64decode(ciphertext)
@@ -198,7 +213,7 @@ __all__ = ["PKCSError", "PKCS_OAEP"]
 ##################################################################
 
 
-def main(args):
+def main(args: list[str]) -> None:
     """
     Command line processing: arguments processed in order, beginning in encrypt mode.
     Special arguments:
