@@ -13,8 +13,9 @@
 banner.py
 =========
 
-Use paramiko.Transport.get_banner() API call, introduced in 1.13
-to allow print access to SSH banner text.
+Print each host's SSH banner: the auth banner when the server sends one
+(paramiko's get_banner(), added in 1.13), otherwise the identification string
+every server sends at connect (remote_version) - the one the docs promise.
 """
 
 import paramiko
@@ -28,21 +29,24 @@ if not hasattr(paramiko.Transport, "get_banner"):
 
 def banner(cluster, logdir, cmd, *args):
     cluster.last_result = {}
+    encoding = cluster.defaults["character_encoding"]
     for host, conn in cluster.connections.items():
         if isinstance(conn, paramiko.Transport):
-            banner_text = conn.get_banner()
-            if banner_text is not None:
-                cluster.console.q.put(
-                    (
-                        (host, False),
-                        banner_text.decode(cluster.defaults["character_encoding"], "replace"),
-                    )
-                )
+            # get_banner() is the *auth* banner (a pre-auth message some
+            # servers send); OpenSSH never sends one, so it returns None and
+            # every host reported "No SSH Banner Received". The identification
+            # string each server does send lives in remote_version - that is
+            # the banner the docs promise, so fall back to it.
+            banner_text = conn.get_banner() or conn.remote_version
+            if isinstance(banner_text, bytes):
+                banner_text = banner_text.decode(encoding, "replace")
+            if banner_text:
+                cluster.console.q.put(((host, False), banner_text))
                 result = CommandResult(
                     command="*banner",
                     return_code=0,
                     status="*** Complete ***",
-                    stdout=banner_text,
+                    stdout=banner_text.encode(encoding, "replace"),
                     stderr=b"",
                 )
             else:

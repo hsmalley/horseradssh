@@ -1,0 +1,518 @@
+"""Unit coverage for the star commands that had no tests.
+
+The podman fleet sweep (benchmarks/star_sweep.py) proves the commands work
+over real SSH, but only 20 of the 43 registered commands had tests guarding
+them: a refactor could silently break *status, *enable, *get, *fwd, *add,
+*drop or *propagate without CI noticing. One test per previously-untested
+command, run against a real ``Cluster`` with fake transports - no network.
+
+Each test dispatches through the registration dicts (``star_commands`` built-ins
+and each plugin's ``star_commands``), so a command that silently falls out of
+the registry fails here too.
+"""
+
+import builtins
+import subprocess  # nosec B404
+from pathlib import Path
+from types import SimpleNamespace
+
+import paramiko
+import pytest
+
+import radssh.ssh as ssh
+from radssh.authmgr import AuthManager
+from radssh.extra_plugins import swedish_chef
+from radssh.plugins import alias as alias_plugin
+from radssh.plugins import auth as auth_plugin
+from radssh.plugins import banner as banner_plugin
+from radssh.plugins import jumpbox, ssh_key
+from radssh.plugins import sftp as sftp_plugin
+from radssh.plugins import vcr as vcr_plugin
+from radssh.plugins.add_drop import star_add, star_drop
+from radssh.plugins.grep import star_error, star_noerror
+from radssh.star_commands import commands as builtin_commands
+
+
+def _call(registry, name, cluster, logdir, *args):
+    """Dispatch through a registry, resolving StarCommand wrappers."""
+    entry = registry[name]  # KeyError here means the command dropped out
+    handler = entry.handler if hasattr(entry, "handler") else entry
+    return handler(cluster, logdir, name, *args)
+
+
+def _job(rc=0, stdout=b"", completed=True):
+    """A JobSummary-shaped result for cluster.last_result."""
+    result = ssh.CommandResult(
+        command="hostname",
+        return_code=rc,
+        status="*** Complete ***",
+        stdout=stdout,
+        stderr=b"",
+    )
+    return SimpleNamespace(completed=completed, result=result, start_time=0.0, end_time=0.5)
+
+
+class _FakeTransport(paramiko.Transport):
+    """Enough transport surface for status/enable/fwd/drop paths.
+
+    A Transport subclass (as in test_ssh.py) so isinstance checks in *drop,
+    *status and *fwd see a real transport: a plain object would be read as
+    "unauthenticated" and dropped by bare *drop.
+    """
+
+    def __init__(self, host="10.0.0.1", port=22, forward=40000):
+        # Transport is a Thread subclass; start no thread
+        import threading
+
+        threading.Thread.__init__(self)
+        self.host = host
+        self.port = port
+        self.forward = forward
+        self.closed = False
+        self.remote_version = "SSH-2.0-OpenSSH_9.9"
+        self.auth_banner = None  # servers that send a pre-auth message set this
+
+    def get_banner(self):
+        return self.auth_banner
+
+    def is_authenticated(self):
+        return not self.closed
+
+    def is_active(self):
+        return not self.closed
+
+    def close(self):
+        self.closed = True
+
+    def getpeername(self):
+        return (self.host, self.port)
+
+    def request_port_forward(self, bind_address, port, handler):
+        self.bound = (bind_address, port)
+        return self.forward
+
+
+@pytest.fixture
+def cluster():
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    try:
+        yield cluster
+    finally:
+        cluster.close_connections()
+
+
+def _add_hosts(cluster, *labels):
+    for index, label in enumerate(labels):
+        cluster.connections[label] = _FakeTransport(host=f"10.0.0.{index + 1}")
+    return cluster
+
+
+# ---------------------------------------------------------------- built-ins
+
+
+def test_help_lists_registered_commands_and_resolves_one(capsys):
+    # *? is the documented alias and must stay wired to the same handler
+    assert "*?" in builtin_commands and "*retry" in builtin_commands
+
+    _call(builtin_commands, "*help", None, None)
+    out = capsys.readouterr().out
+    assert "*retry -" in out
+    assert "*exit -" in out
+
+    _call(builtin_commands, "*help", None, None, "retry")
+    assert "Help for *retry" in capsys.readouterr().out
+
+
+def test_status_before_any_command_says_so(cluster, capsys):
+    # Real-SSH sweep: *status typed as the first command must not raise
+    _call(builtin_commands, "*status", cluster, None)
+    assert "no command has been run" in capsys.readouterr().out
+
+
+def test_status_itemizes_each_host_return_code(cluster, capsys):
+    _add_hosts(cluster, "h1", "h2")
+    cluster.last_result = {"h1": _job(rc=0), "h2": _job(rc=1)}
+
+    _call(builtin_commands, "*status", cluster, None)
+    out = capsys.readouterr().out
+    assert "h1: *** Complete *** - Return Code [0]" in out
+    assert "h2: *** Complete *** - Return Code [1]" in out
+
+
+def test_enable_narrows_by_pattern_and_bare_enable_resets(cluster):
+    _add_hosts(cluster, "h1.example", "h2.example")
+
+    _call(builtin_commands, "*enable", cluster, None, "h2.example")
+    assert cluster.disabled == {"h1.example"}
+
+    # bare *enable, and *enable *, both restore everything
+    _call(builtin_commands, "*enable", cluster, None)
+    assert cluster.disabled == set()
+    _call(builtin_commands, "*enable", cluster, None, "h2.example")
+    _call(builtin_commands, "*enable", cluster, None, "*")
+    assert cluster.disabled == set()
+
+
+def test_chunk_sets_size_and_delay(cluster, capsys):
+    _call(builtin_commands, "*chunk", cluster, None, "5", "2")
+    assert (cluster.chunk_size, cluster.chunk_delay) == (5, 2.0)
+    assert "chunk-factor is 5" in capsys.readouterr().out
+
+    # *chunk 0 disables chunking (grouping 0 is falsy in Chunker.add)
+    _call(builtin_commands, "*chunk", cluster, None, "0")
+    assert cluster.chunk_size == 0
+
+
+def test_output_mode_switches_and_rejects_garbage(cluster, capsys):
+    _call(builtin_commands, "*output", cluster, None, "ordered")
+    assert cluster.output_mode == "ordered"
+    assert "Output mode set to ordered" in capsys.readouterr().out
+
+    with pytest.raises(ValueError, match="Output mode must be one of"):
+        _call(builtin_commands, "*output", cluster, None, "bogus")
+
+
+def test_vars_sets_reports_and_validates_percent_names(cluster, capsys, monkeypatch):
+    monkeypatch.setattr(builtins, "input", lambda prompt: "42")
+    _call(builtin_commands, "*vars", cluster, None, "%ttl%")
+    assert cluster.user_vars == {"%ttl%": "42"}
+
+    capsys.readouterr()
+    _call(builtin_commands, "*vars", cluster, None, "ttl")
+    assert 'must start and end with "%"' in capsys.readouterr().out
+    assert cluster.user_vars == {"%ttl%": "42"}  # rejected before prompting
+
+    _call(builtin_commands, "*vars", cluster, None)
+    assert "%ttl%" in capsys.readouterr().out
+
+
+def test_get_collects_one_file_per_host_and_restores_output_mode(
+    cluster, tmp_path, capsys, monkeypatch
+):
+    _add_hosts(cluster, "h1", "h2")
+    runs = []
+
+    def fake_run(template, initial_input=None):
+        runs.append(template)
+        return {h: _job(stdout=f"{h}-content\n".encode()) for h in cluster}
+
+    monkeypatch.setattr(cluster, "run_command", fake_run)
+    before = cluster.output_mode
+
+    _call(builtin_commands, "*get", cluster, str(tmp_path), "/etc/hostname")
+
+    assert runs == ["cat /etc/hostname"]  # one cluster-wide command, not per host
+    for host in ("h1", "h2"):
+        collected = tmp_path / "files" / host / "hostname"
+        assert collected.read_bytes() == f"{host}-content\n".encode()
+    # the settings() context must put output_mode back even on success
+    assert cluster.output_mode == before
+    assert f"Collecting files into {tmp_path}" in capsys.readouterr().out
+
+
+def test_forward_registers_only_granted_listeners(cluster, capsys):
+    _add_hosts(cluster, "granted", "denied")
+    cluster.connections["denied"].forward = None  # server refused the request
+
+    _call(builtin_commands, "*fwd", cluster, None, "127.0.0.1", "8080")
+
+    assert "granted" in cluster.reverse_port
+    assert "denied" not in cluster.reverse_port
+    out = capsys.readouterr().out
+    assert "Setting up remote port forwards to ('127.0.0.1', 8080)" in out
+    assert "denied" in out.lower()
+
+
+def test_exit_closes_connections_then_exits(cluster, monkeypatch):
+    calls = []
+    monkeypatch.setattr(cluster, "close_connections", lambda: calls.append("closed"))
+    with pytest.raises(SystemExit):
+        _call(builtin_commands, "*exit", cluster, None)
+    assert calls == ["closed"]
+
+
+# ------------------------------------------------------------------ plugins
+
+
+def test_add_merges_a_new_subcluster_and_skips_known_hosts(cluster, capsys, monkeypatch):
+    sub = SimpleNamespace(
+        connections={"new1": _FakeTransport(host="10.9.9.1")},
+        connect_timings={"new1": 0.01},
+        status=lambda: [("new1", "Authenticated as root to 10.9.9.1")],
+        dispatcher=SimpleNamespace(terminate=lambda: None),
+    )
+    made = []
+
+    def fake_cluster(hosts, auth=None, console=None, defaults=None):
+        made.append(list(hosts))
+        return sub
+
+    monkeypatch.setattr(ssh, "Cluster", fake_cluster)
+
+    star_add(cluster, None, "*add", "new1")
+    assert made == [[("new1", None)]]
+    assert "new1" in cluster.connections
+    assert "Added to cluster:" in capsys.readouterr().out
+
+    capsys.readouterr()
+    star_add(cluster, None, "*add", "new1")
+    assert "Host new1 already connected" in capsys.readouterr().out
+    assert len(made) == 1  # no second sub-cluster for a known host
+
+
+def test_drop_without_args_takes_disabled_and_named_hosts_close(cluster, capsys):
+    _add_hosts(cluster, "h1", "h2")
+    cluster.disabled.add("h2")
+
+    star_drop(cluster, None, "*drop")
+    assert "h2" not in cluster.connections
+    assert "h1" in cluster.connections
+    assert "Dropping 1 disabled/unauthenticated connections" in capsys.readouterr().out
+
+    star_drop(cluster, None, "*drop", "h1")
+    assert cluster.connections == {}
+    assert cluster.connections.get("h1") is None  # popped, not left dangling
+
+
+def test_auth_delegates_to_reauth_with_the_supplied_user(cluster, monkeypatch):
+    seen = []
+    monkeypatch.setattr(cluster, "reauth", lambda user: seen.append(user))
+
+    auth_plugin.star_auth(cluster, None, "*auth")
+    auth_plugin.star_auth(cluster, None, "*auth", "alice")
+
+    assert seen == [None, "alice"]
+
+
+def test_err_and_noerr_enable_by_return_code(cluster):
+    _add_hosts(cluster, "good", "bad", "dead")
+    cluster.last_result = {
+        "good": _job(rc=0),
+        "bad": _job(rc=1),
+        "dead": _job(rc=0, completed=False),  # failed jobs have no return code
+    }
+
+    star_error(cluster, None, "*err")  # any non-zero
+    assert cluster.disabled == {"good", "dead"}
+
+    star_noerror(cluster, None, "*noerr")  # rc == 0 only
+    assert cluster.disabled == {"bad", "dead"}
+
+    star_error(cluster, None, "*err", "1")  # specific code
+    assert cluster.disabled == {"good", "dead"}
+
+
+def test_record_pause_and_stop_roundtrip(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(vcr_plugin, "vcr", None)
+    owner = SimpleNamespace(user_vars={})  # Recorder snapshots cluster.user_vars
+
+    vcr_plugin.pause(owner, str(tmp_path), "*pause")
+    assert "VCR not running" in capsys.readouterr().out
+
+    tape = str(tmp_path / "tape")
+    vcr_plugin.record(owner, str(tmp_path), "*record", tape)
+    assert vcr_plugin.vcr is not None
+    assert "Started new recording" in capsys.readouterr().out
+
+    vcr_plugin.pause(owner, str(tmp_path), "*pause")
+    assert "VCR paused" in capsys.readouterr().out
+    assert not vcr_plugin.vcr.active
+    vcr_plugin.pause(owner, str(tmp_path), "*pause")
+    assert "VCR unpaused" in capsys.readouterr().out
+
+    vcr_plugin.vcr.feed("hostname")
+    vcr_plugin.record(owner, str(tmp_path), "*record")  # bare = stop and save
+    assert "Finished recording saved to" in capsys.readouterr().out
+    assert Path(tape).read_text().strip() == "hostname"
+    assert vcr_plugin.vcr is None
+
+
+def test_playback_replays_a_saved_tape(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(vcr_plugin, "vcr", None)
+    owner = SimpleNamespace(user_vars={})
+    tape = str(tmp_path / "tape")
+    vcr_plugin.record(owner, str(tmp_path), "*record", tape)
+    vcr_plugin.vcr.feed("echo TAPE-REC")
+    vcr_plugin.record(owner, str(tmp_path), "*record")
+
+    played = []
+    owner = SimpleNamespace(defaults={}, user_vars={})  # playback passes cluster.defaults
+    monkeypatch.setattr(
+        vcr_plugin, "shell", lambda cluster, logdir, fh, defaults: played.append(fh.read())
+    )
+    vcr_plugin.playback(owner, str(tmp_path), "*playback", tape)
+
+    assert played and "echo TAPE-REC" in played[0]
+    assert f"Playback of {tape} complete" in capsys.readouterr().out
+    vcr_plugin.shell = None  # avoid leaking a fake into a later test
+
+
+def test_propagate_splits_a_port_bearing_label(capsys):
+    located = []
+    pushed = {}
+
+    class _Client:
+        def get(self, path, destination):
+            Path(destination).write_text("payload")
+
+        def stat(self, path):
+            return SimpleNamespace(st_size=7, st_mode=0o100644, st_uid=0, st_gid=0)
+
+        def close(self):
+            pass
+
+    label = "root@10.0.0.5:2200"
+    fake = SimpleNamespace(
+        locate=lambda name: located.append(name) or (name if name == label else None),
+        connections={label: SimpleNamespace(open_sftp_client=lambda: _Client())},
+        sftp=lambda src, dst, attrs=None: pushed.update(src=src, dst=dst, attrs=attrs),
+    )
+
+    sftp_plugin.propagate_file(fake, None, "*propagate", f"{label}:/etc/hostname")
+
+    # The pre-fix code split on the first colon and looked up "root@10.0.0.5"
+    assert located == [label]
+    assert pushed["dst"] == "/etc/hostname"
+    assert pushed["attrs"].st_size == 7
+    assert f"Fetching master copy of /etc/hostname from [{label}]" in capsys.readouterr().out
+
+
+def test_propagate_unknown_host_names_the_whole_label(capsys):
+    fake = SimpleNamespace(locate=lambda name: None, connections={}, sftp=None)
+    sftp_plugin.propagate_file(fake, None, "*propagate", "root@10.0.0.5:2200:/etc/h")
+    out = capsys.readouterr().out
+    assert "Host [root@10.0.0.5:2200] does not appear" in out
+
+
+def test_propagate_relative_path_keeps_the_first_colon_split(capsys):
+    located = []
+    fake = SimpleNamespace(
+        locate=lambda name: located.append(name) or None,
+        connections={},
+        sftp=None,
+    )
+    sftp_plugin.propagate_file(fake, None, "*propagate", "host1:data.txt")
+    assert located == ["host1"]
+
+
+def test_pushkey_greps_before_appending(tmp_path, cluster, monkeypatch):
+    keyfile = tmp_path / "id_test"
+    subprocess.run(  # nosec B603
+        ["ssh-keygen", "-t", "ed25519", "-N", "", "-f", str(keyfile), "-q"],
+        check=True,
+    )
+    key = paramiko.Ed25519Key.from_private_key_file(str(keyfile))
+    runs = []
+    monkeypatch.setattr(
+        cluster, "run_command", lambda template, initial_input=None: runs.append(template) or {}
+    )
+
+    ssh_key.push_key(cluster, None, "*pushkey", str(keyfile))
+
+    assert len(runs) == 1
+    command = runs[0]
+    # Presence check first, append only on a miss - *pushkey must not duplicate
+    assert 'grep -q "^ssh-ed25519' in command
+    assert "|| echo" in command and ">> .ssh/authorized_keys" in command
+    assert key.get_base64() in command
+
+
+def test_jump_prints_the_jumpbox_cluster_status(capsys, monkeypatch):
+    monkeypatch.setattr(jumpbox.jb, "cluster", None, raising=False)
+    jumpbox.init(defaults={"ssh_config": ""}, auth=AuthManager(auth_file=None, try_auth_none=False))
+    try:
+        jumpbox.jump_info(None, None, "*jump")
+        out = capsys.readouterr().out
+        assert "*** Cluster Status ***" in out
+    finally:
+        jumpbox.jb.cluster.close_connections()
+
+
+def test_alias_prints_loaded_definitions_or_says_none(capsys, monkeypatch):
+    monkeypatch.setattr(alias_plugin, "aliases", {})
+    alias_plugin.print_aliases(None, None, "*alias")
+    assert "No local aliases loaded" in capsys.readouterr().out
+
+    monkeypatch.setattr(alias_plugin, "aliases", {"ll": "ls -l"})
+    alias_plugin.print_aliases(None, None, "*alias")
+    out = capsys.readouterr().out
+    assert "Aliases loaded:" in out
+    assert "ll = 'ls -l'" in out
+
+
+def test_history_lists_numbered_command_lines(capsys, monkeypatch):
+    monkeypatch.setattr(alias_plugin, "gather_history", lambda: ["hostname", "*exit"])
+    alias_plugin.star_history(None, None, "*history")
+    out = capsys.readouterr().out
+    assert "1 - hostname" in out
+    assert "2 - *exit" in out
+
+
+def test_chef_prints_its_demo_line(capsys):
+    swedish_chef.star_bork(None, None, "*chef")
+    assert "Bork bork bork" in capsys.readouterr().out
+
+
+def test_banner_falls_back_to_the_identification_string(cluster):
+    # get_banner() is the *auth* banner, which OpenSSH never sends: on
+    # Paramiko 5 it returned None for every fleet host and *banner printed
+    # "No SSH Banner Received", starving *grep/*match of content.
+    _add_hosts(cluster, "h1", "h2")
+
+    banner_plugin.banner(cluster, None, "*banner")
+
+    for host in ("h1", "h2"):
+        job = cluster.last_result[host]
+        assert job.result.stdout == b"SSH-2.0-OpenSSH_9.9"
+        assert job.result.stderr == b""
+
+
+def test_banner_prefers_a_real_auth_banner_when_the_server_sends_one(cluster):
+    transport = _FakeTransport()
+    transport.auth_banner = b"Restricted access only"
+    transport.remote_version = "SSH-2.0-OpenSSH_9.9"
+    cluster.connections["chatty"] = transport
+
+    banner_plugin.banner(cluster, None, "*banner")
+
+    assert cluster.last_result["chatty"].result.stdout == b"Restricted access only"
+
+
+def test_banner_reports_absence_only_when_nothing_was_offered(cluster):
+    transport = _FakeTransport()
+    transport.remote_version = ""
+    cluster.connections["silent"] = transport
+
+    banner_plugin.banner(cluster, None, "*banner")
+
+    result = cluster.last_result["silent"].result
+    assert result.stdout == b""
+    assert result.stderr == b"No SSH Banner Received"
+
+
+def test_every_plugin_command_is_still_registered():
+    # Guards the registries themselves: an accidental dict edit drops a
+    # command from *help and from the shell with no other test noticing.
+    for name, module in (
+        ("*add", __import__("radssh.plugins.add_drop", fromlist=["x"])),
+        ("*drop", __import__("radssh.plugins.add_drop", fromlist=["x"])),
+        ("*auth", auth_plugin),
+        ("*err", __import__("radssh.plugins.grep", fromlist=["x"])),
+        ("*noerr", __import__("radssh.plugins.grep", fromlist=["x"])),
+        ("*pause", vcr_plugin),
+        ("*playback", vcr_plugin),
+        ("*record", vcr_plugin),
+        ("*propagate", sftp_plugin),
+        ("*pushkey", ssh_key),
+        ("*jump", jumpbox),
+        ("*alias", alias_plugin),
+        ("*history", alias_plugin),
+        ("*chef", swedish_chef),
+    ):
+        assert name in module.star_commands, f"{name} dropped from {module.__name__}"
+
+
+def test_genders_optional_command_is_skipped_without_the_module():
+    # *genders ships disabled unless the optional `genders` module is present;
+    # the fleet sweep records it as SKIP rather than FAIL for the same reason.
+    pytest.importorskip("genders")

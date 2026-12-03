@@ -46,7 +46,10 @@ from radssh.plugins import StarCommand
 from radssh.results import HostResult
 
 # Add a settings dict so user can override plugin rutime parameters
-settings = {"temp_dir": "/tmp", "script_exec": 'bash -c "%s"'}  # nosec B108
+# sh, not bash: busybox/Alpine hosts (common servers) ship no bash, and a
+# missing interpreter surfaces as exit 127 on every host. Override with
+# plugin.sftp.script_exec in a settings file to restore bashisms.
+settings = {"temp_dir": "/tmp", "script_exec": 'sh -c "%s"'}  # nosec B108
 
 
 def sftp(cluster, logdir, cmd, *args):
@@ -152,7 +155,20 @@ def propagate_file(cluster, logdir, cmd, *args):
     if len(args) != 1:
         print("Usage: *propagate host:/path/to/file")
         return
-    host, path = args[0].split(":", 1)
+    # A label can carry user@host:port, so split on the colon that introduces
+    # the path rather than the first colon in the string: splitting blindly
+    # turned "root@10.0.0.5:2200:/etc/h" into host "root@10.0.0.5", which is
+    # never in the cluster. A relative path has no ":/" and falls back to the
+    # first colon, which is right for a bare hostname.
+    spec = args[0]
+    cut = spec.find(":/")
+    if cut >= 0:
+        host, path = spec[:cut], spec[cut + 1 :]
+    elif ":" in spec:
+        host, path = spec.split(":", 1)
+    else:
+        print("Usage: *propagate host:/path/to/file")
+        return
     source_host = cluster.locate(host)
     if not source_host:
         print(f"Host [{host}] does not appear to be part of current cluster")

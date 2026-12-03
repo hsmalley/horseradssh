@@ -95,7 +95,7 @@ def test_push_reports_every_target_then_cleans_up(script, tmp_path, capsys):
     assert "2 hosts: 1 ok, 1 failed, 0 unreachable" in out
 
     # script_exec default wraps the run; cleanup is a raw rm fan-out
-    assert cluster.run_calls == ['bash -c "/tmp/deploy.sh --flag"', "rm -f /tmp/deploy.sh"]
+    assert cluster.run_calls == ['sh -c "/tmp/deploy.sh --flag"', "rm -f /tmp/deploy.sh"]
     # cleanup ran with output suppressed, and last_result is the script
     # run's again afterwards (so *result/log_result still see its output)
     assert cluster.settings_applied == [{"output_mode": "off"}]
@@ -108,7 +108,7 @@ def test_keep_flag_retains_remote_script(script, capsys):
     _push(cluster, None, "--keep", script)
 
     capsys.readouterr()
-    assert cluster.run_calls == ['bash -c "/tmp/deploy.sh"']
+    assert cluster.run_calls == ['sh -c "/tmp/deploy.sh"']
     assert cluster.logged == []
 
 

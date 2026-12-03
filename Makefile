@@ -3,8 +3,9 @@
 # is fetched by pre-commit into its own cache.
 
 PRE_COMMIT ?= uvx pre-commit
+PYTHON ?= .venv/bin/python
 
-.PHONY: help python setup lint format fix update-hooks
+.PHONY: help python setup lint format fix update-hooks sweep
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -17,6 +18,9 @@ setup: python ## Install the git pre-commit hook (run once per clone)
 
 lint: ## Run every check against the whole tree
 	$(PRE_COMMIT) run --all-files
+
+sweep: ## Run the *command suite against a live podman fleet (real-SSH evidence)
+	$(PYTHON) benchmarks/star_sweep.py
 
 format: ## Apply every formatter and auto-fix to the whole tree
 	$(PRE_COMMIT) run trailing-whitespace --all-files
