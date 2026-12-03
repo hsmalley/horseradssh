@@ -26,11 +26,13 @@ import queue
 import sys
 import threading
 from collections import defaultdict, deque
+from collections.abc import Callable, Iterator
+from typing import Any, TextIO
 
 console_mutex = threading.Lock()
 
 
-def ansi_supported(stream=None):
+def ansi_supported(stream: TextIO | None = None) -> bool:
     """True when ANSI escapes will be rendered, not dumped as literal garbage.
 
     Honors the NO_COLOR convention (https://no-color.org — present and
@@ -45,26 +47,26 @@ def ansi_supported(stream=None):
     return stream.isatty()
 
 
-def user_input(prompt):
+def user_input(prompt: str) -> str:
     with console_mutex:
         answer = input(prompt)
     return answer
 
 
-def user_password(prompt):
+def user_password(prompt: str) -> str:
     with console_mutex:
         answer = getpass.getpass(prompt)
     return answer
 
 
-def monochrome(tag, text):
+def monochrome(tag: tuple[Any, bool], text: str) -> Iterator[str]:
     """Basic Formatter for plain (monochrome) output"""
     label, hilight = tag
     for line in text.split("\n"):
         yield f"[{label}] {line}\n"
 
 
-def colorizer(tag, text):
+def colorizer(tag: tuple[Any, bool], text: str) -> Iterator[str]:
     """Basic ANSI colorized output - host hash value map to 7-color palette, stderr bold"""
     label, hilight = tag
     color = 1 + hash(label) % 7
@@ -83,7 +85,12 @@ class RadSSHConsole:
     colorize output, and use the window/tab title for status messages.
     """
 
-    def __init__(self, q=None, formatter=None, retain_recent=0):
+    def __init__(
+        self,
+        q: queue.Queue[tuple[Any, str]] | None = None,
+        formatter: Callable[[tuple[Any, bool], str], Iterator[str]] | None = None,
+        retain_recent: int = 0,
+    ) -> None:
         if q:
             self.q = q
         else:
@@ -97,13 +104,13 @@ class RadSSHConsole:
         )
         self.background_thread.start()
 
-        def limit_deque():
-            return deque([], retain_recent)
+        def limit_deque() -> deque[str]:
+            return deque[str]([], retain_recent)
 
         self.retain_recent = retain_recent
-        self.recent_history = defaultdict(limit_deque)
+        self.recent_history: defaultdict[str, deque[str]] = defaultdict(limit_deque)
 
-    def quiet(self, enable=True):
+    def quiet(self, enable: bool = True) -> bool:
         """Set (or clear) console quietmode. Returns prior setting."""
         # Wait for queue to drain before taking effect
         self.q.join()
@@ -111,7 +118,7 @@ class RadSSHConsole:
         self.quietmode = enable
         return retval
 
-    def status(self, message):
+    def status(self, message: str) -> None:
         """Set console (titlebar) status message"""
         # The OSC title sequence is only meaningful — and only safe to write —
         # on a terminal that renders it; anywhere else it is file garbage.
@@ -120,23 +127,23 @@ class RadSSHConsole:
             print(f"\x1b]2;{message}\x07", end="")
             sys.stdout.flush()
 
-    def join(self, clear_history=False):
+    def join(self, clear_history: bool = False) -> None:
         self.q.join()
         if clear_history:
             self.recent_history.clear()
 
-    def message(self, message, label="CONSOLE"):
+    def message(self, message: Any, label: str = "CONSOLE") -> None:
         """Main thread can submit CONSOLE messages directly through instance"""
         self.q.put(((label, True), str(message)))
 
-    def progress(self, s):
+    def progress(self, s: str) -> None:
         """For progress-bar like output; no newlines"""
         if not self.quietmode:
             with console_mutex:
                 print(s, end="")
                 sys.stdout.flush()
 
-    def replay_recent(self, label):
+    def replay_recent(self, label: str) -> None:
         """Output the recent lines sent tagged from "label" - Used for Ctrl-C handler"""
         if not self.retain_recent:
             return
@@ -144,11 +151,12 @@ class RadSSHConsole:
         for line in self.recent_history.get(str(label), []):
             print("STALLED: " + line, end="")
 
-    def console_thread(self):
+    def console_thread(self) -> None:
         """Background-able thread to pull from outputQ and format and print to screen"""
         while True:
             got = False
-            tag = text = None
+            tag: Any = None
+            text: str | None = None
             try:
                 tag, text = self.q.get()
                 got = True
