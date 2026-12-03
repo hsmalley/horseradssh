@@ -184,7 +184,7 @@ def script_file_runner(cluster: Any, logdir: str | None, cmd: str, *args: str) -
         # [No Output] placeholder per host for the silent rm.
         saved = cluster.last_result
         with cluster.settings(output_mode="off"):
-            cluster.run_command(f"rm -f {dstfile}")
+            cluster.run_command("rm -f " + shlex.quote(dstfile))
         cluster.last_result = saved
     if logdir:
         cluster.log_result(logdir)

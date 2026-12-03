@@ -265,3 +265,21 @@ def test_both_names_register_the_same_handler():
     assert "*push" in sftp_plugin.star_commands
     assert "*run" in sftp_plugin.star_commands
     assert sftp_plugin.star_commands["*push"].handler is sftp_plugin.star_commands["*run"].handler
+
+
+def test_cleanup_quotes_the_remote_path(script, tmp_path, monkeypatch, capsys):
+    # rm -f {dstfile} went to the remote shell unquoted: a temp_dir with
+    # whitespace or metacharacters was word-split (or worse) by the remote
+    # shell. The path must arrive as exactly one argument.
+    import shlex
+
+    spaced = tmp_path / "sp ace;dir"
+    monkeypatch.setitem(sftp_plugin.settings, "temp_dir", str(spaced))
+    cluster = _FakeCluster(["h1"], put_result={"h1": _ok_job()}, run_result={"h1": _ok_job()})
+    _push(cluster, None, script)
+    capsys.readouterr()
+
+    dst = cluster.put_calls[0][1]
+    rm_call = cluster.run_calls[-1]
+    assert rm_call == "rm -f " + shlex.quote(dst)
+    assert shlex.split(rm_call) == ["rm", "-f", dst]  # one path argument

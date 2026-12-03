@@ -1255,7 +1255,9 @@ class Cluster:
                                     self.console.q.put(
                                         (
                                             (host, False),
-                                            stdout.decode(self.defaults["character_encoding"]),
+                                            stdout.decode(
+                                                self.defaults["character_encoding"], "replace"
+                                            ),
                                         )
                                     )
                                 elif self.ordered_placeholder == "on":
@@ -1264,7 +1266,9 @@ class Cluster:
                                     self.console.q.put(
                                         (
                                             (host, True),
-                                            stderr.decode(self.defaults["character_encoding"]),
+                                            stderr.decode(
+                                                self.defaults["character_encoding"], "replace"
+                                            ),
                                         )
                                     )
                         else:

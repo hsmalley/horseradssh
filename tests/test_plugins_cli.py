@@ -48,7 +48,10 @@ def test_install_plugins_without_arguments(capsys):
     assert "Nothing to install" in capsys.readouterr().out
 
 
-def test_install_plugins_skips_paths_that_are_neither(tmp_path, capsys):
+def test_install_plugins_skips_paths_that_are_neither(tmp_path, monkeypatch, capsys):
+    # install_plugins expands ~/.radssh/plugins: without HOME pinned to
+    # tmp_path this test walks the real home directory of whoever runs it
+    monkeypatch.setenv("HOME", str(tmp_path))
     plugin_cli.install_plugins(str(tmp_path / "ghost"))
     assert "Skipping" in capsys.readouterr().out
 

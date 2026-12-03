@@ -88,13 +88,18 @@ class StreamBuffer:
                 # reader will be responsible for splitting
                 pos = pending.rfind(self.delimiter)
                 if pos >= 0:
+                    # Count through the delimiter at pos, not short of it:
+                    # the queued chunk delivers every line it terminates, so
+                    # pending[:pos] undercounted one line per flush (and one
+                    # dropped-chunk line per queue.Full discard)
+                    flushed = pending[: pos + 1].count(self.delimiter)
                     try:
                         self.queue.put_nowait(
                             (self.tag, pending[:pos].decode(self.encoding, "replace"))
                         )
                     except queue.Full:
-                        self.discards += 1
-                    self.line_count += pending[:pos].count(self.delimiter)
+                        self.discards += flushed
+                    self.line_count += flushed
                     self.marker += 1 + pos
 
     def pull(self, size: int = 0) -> bytes:
