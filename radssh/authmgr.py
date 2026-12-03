@@ -385,6 +385,14 @@ class AuthManager:
 
         # Go by ordering specified in ssh_config, only trying the ones accepted by the remote host
         for auth_type in preferred_auth_types:
+            if auth_success:
+                # An earlier method already authenticated the transport. The
+                # password branch only breaks on its first attempt's success,
+                # not after the default-password or prompt loop succeeds, so
+                # check here rather than trusting every branch to break: a
+                # second auth request on a live session can raise out of
+                # try_auth and report an authenticated host as a failure.
+                break
             if auth_type not in server_authtypes_supported:
                 continue
             if auth_type == "publickey" and sshconfig.get("pubkeyauthentication", "yes") == "yes":
