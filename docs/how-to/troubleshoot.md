@@ -34,7 +34,7 @@ python -m radssh.plugins list
 
 Shows which plugins failed and why. Most failures are missing Python dependencies; some are plugins that don't support the current runtime. If a plugin is unnecessary, disable it with `disable_plugins=`.
 
-## `*tty` hangs
+## `*tty` stops responding
 
 If the connection is a Cisco or Force10 switch, the default `force_tty=Cisco,force10networks` already matches its SSH server banner, and RadSSH runs it through a persistent tty. For any other exec_command-incompatible server, add its SSH server version string to `force_tty`—`*banner` prints the string each host sent. `*vars` reports the session's `%var%` values; for a config setting such as `force_tty`, check your settings file (`~/.radssh_config`) or run `python -m radssh.config` for the template.
 

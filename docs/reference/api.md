@@ -32,7 +32,7 @@ Maps `last_result` through `HostResult.from_job`, returning `{host: HostResult}`
 
 ### `settings(**overrides)`
 
-Context manager that applies temporary overrides and restores the previous values on exit—also when the block raises. Names are cluster attributes (`output_mode`, `ordered_placeholder`, `chunk_size`, `chunk_delay`, ...) or dotted paths into them (`quota.time_limit`, passed as `**{"quota.time_limit": 5}` since it's not a valid keyword). An unknown name raises before anything is applied, so a block never runs against a half-applied override.
+Context manager that applies temporary overrides and restores the previous values on exit—also when the block raises. Names are cluster attributes (`output_mode`, `ordered_placeholder`, `chunk_size`, `chunk_delay`, and others) or dotted paths into them (`quota.time_limit`, passed as `**{"quota.time_limit": 5}` since it's not a valid keyword). An unknown name raises before anything is applied, so a block never runs against a half-applied override.
 
 ```python
 with cluster.settings(output_mode="off"):

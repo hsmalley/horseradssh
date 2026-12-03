@@ -49,7 +49,7 @@ Lines that remain unreadable:
 
 `@revoked` entries are honored: the key they name is refused under any `StrictHostKeyChecking`, matching OpenSSH.
 
-`KnownHosts.load()` logs one line per unreadable entry—`Skipping unloadable key line (<file>:<line>): <line> [<reason>]`—at the `ERROR` level, so the message shows at the default log level. The reason is what `from_line` worked out (`Unsupported key type`, `ssh-dss host keys require Paramiko with DSSKey support`, ...).
+`KnownHosts.load()` logs one line per unreadable entry—`Skipping unloadable key line (<file>:<line>): <line> [<reason>]`—at the `ERROR` level, so the message shows at the default log level. The reason is what `from_line` worked out (`Unsupported key type`, `ssh-dss host keys require Paramiko with DSSKey support`, and others).
 
 What happens to a host whose only pinned key is unreadable:
 

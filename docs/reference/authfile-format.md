@@ -17,7 +17,7 @@ Each accepted shape:
 - Two fields: `password|also_insecure`—default password for every host
 - Three fields: `password|neptune|C0p3rn1cu5`—password for hosts matching `neptune`
 
-The one- and two-field forms both register as default passwords; the three-field form's filter scopes the entry to matching hosts (see `AuthManager.add_password`).
+The one-field and two-field forms both register as default passwords; the three-field form's filter scopes the entry to matching hosts (see `AuthManager.add_password`).
 
 ## Examples
 
