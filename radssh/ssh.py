@@ -569,12 +569,14 @@ class Cluster:
             self.console = RadSSHConsole(outQ)
             self.console.quiet(True)
         # A caller-supplied dict may be partial: fill in anything it omits
-        # so later direct lookups (max_threads, output_mode, ...) cannot KeyError
+        # so later direct lookups (max_threads, output_mode, ...) cannot
+        # KeyError. Fill a copy — setdefault must not write into the dict
+        # the API caller still owns.
         base_settings = config.load_default_settings()
         if defaults:
+            self.defaults = dict(defaults)
             for key, value in base_settings.items():
-                defaults.setdefault(key, value)
-            self.defaults = defaults
+                self.defaults.setdefault(key, value)
         else:
             self.defaults = base_settings
         self.log_out = self.defaults.get("log_out", "out.log").strip()

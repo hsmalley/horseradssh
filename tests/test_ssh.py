@@ -83,14 +83,17 @@ def test_prompt_read_returns_last_nonblank_line():
 
 def test_partial_defaults_are_completed_not_fatal():
     # Pre-fix: a partial dict raised TypeError/KeyError on max_threads and
-    # output_mode, although api.md documents `defaults` as optional/merged
+    # output_mode, although api.md documents `defaults` as optional/merged;
+    # the merge then also wrote every default back into the caller's dict
     settings = {"output_mode": "off", "ssh_config": ""}
     cluster = ssh.Cluster([], defaults=settings)
     try:
-        assert cluster.defaults is settings
+        assert cluster.defaults is not settings  # filled on a copy
         assert cluster.defaults["output_mode"] == "off"
         assert cluster.defaults["max_threads"]
         assert "character_encoding" in cluster.defaults
+        # the caller's dict is left exactly as passed
+        assert settings == {"output_mode": "off", "ssh_config": ""}
     finally:
         cluster.close_connections()
 
