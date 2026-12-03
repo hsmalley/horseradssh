@@ -122,16 +122,24 @@ class StreamBuffer:
         self.pull_marker = position
 
     def close(self) -> None:
-        """Signal end of writes - flushes queue but saves position for further pulls"""
-        if self.buffer and self.buffer[-1:] == self.delimiter:
-            self.buffer = self.buffer[:-1]
+        """Signal end of writes - flushes queue; the raw buffer stays exact.
+
+        CommandResult.stdout feeds *get/*tar writes: a payload ending in
+        the delimiter must KEEP it - stripping a byte corrupts any file
+        whose last byte happens to be 0x0a. The console presentation is
+        unchanged: the final queued chunk drops its trailing delimiter,
+        like every other flushed chunk already does.
+        """
         if self.queue and len(self.buffer) > self.marker:
             self.push(b"")
             if len(self.buffer) > self.marker:
                 # Flush partial last line
                 pending = self.buffer[self.marker :]
-                self.queue.put((self.tag, pending.decode(self.encoding, "replace")))
-                self.line_count += 1
+                if pending.endswith(self.delimiter):
+                    pending = pending[: -len(self.delimiter)]
+                if pending:
+                    self.queue.put((self.tag, pending.decode(self.encoding, "replace")))
+                    self.line_count += 1
         self.marker = len(self.buffer)
         self.active = False
 

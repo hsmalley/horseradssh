@@ -37,13 +37,16 @@ def star_grep(cluster: Any, logdir: str | None, cmdline: str, *args: str) -> Non
         # A failed job's result is the exception, not a CommandResult
         if job and job.completed:
             res = job.result
-            for line_number, line in enumerate(res.stdout.split(b"\n"), 1):
+            # splitlines, not split(b"\n"): stdout keeps its trailing
+            # newline now, and split() would invent a phantom empty final
+            # line (numbered, and matchable by a bare pattern)
+            for line_number, line in enumerate(res.stdout.splitlines(), 1):
                 if pattern in line:
                     print(
                         f"{host} [{int(line_number):d}]: {line.rstrip().decode(cluster.defaults['character_encoding'], 'replace')}"
                     )
             # Do a second pass through stderr, so matching lines can be tagged
-            for line_number, line in enumerate(res.stderr.split(b"\n"), 1):
+            for line_number, line in enumerate(res.stderr.splitlines(), 1):
                 if pattern in line:
                     print(
                         f"{host} [{int(line_number):d}/stderr]: {line.rstrip().decode(cluster.defaults['character_encoding'], 'replace')}"

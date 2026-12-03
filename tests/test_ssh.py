@@ -400,9 +400,12 @@ def test_exec_command_streams_output_and_reads_the_return_code():
 
     assert result.status == "*** Complete ***"
     assert result.return_code == 42
-    # StreamBuffer.close() strips the trailing newline from the buffer
-    assert result.stdout == b"hello"
-    assert result.stderr == b"warn"
+    # close() keeps the raw buffer byte-exact: *get/*tar write
+    # result.stdout to disk, and a stripped trailing newline corrupts any
+    # payload whose last byte is 0x0a. The console queue still receives
+    # the line without its delimiter (see the drained assertion below).
+    assert result.stdout == b"hello\n"
+    assert result.stderr == b"warn\n"
     assert channel.executed == "uptime"
     assert channel.closed
     drained = []
@@ -699,7 +702,7 @@ def test_dropped_transport_mid_command_keeps_partial_output():
     result = ssh.exec_command("node1", _FakeTransport(channel), "long-cmd", ssh.Quota(), None)
     assert result.return_code is None
     assert result.status.startswith("*** Failed:") and "stream died" in result.status
-    assert result.stdout == b"partial line"  # captured before the drop survives
+    assert result.stdout == b"partial line\n"  # byte-exact capture before the drop survives
     assert channel.closed  # finally released the channel
 
 

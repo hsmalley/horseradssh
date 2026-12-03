@@ -41,3 +41,19 @@ def test_discards_count_lines_not_chunks():
     sb.push(b"e\nf\ng\nh\n")  # second chunk is dropped whole
     assert sb.discards == 4
     assert sb.line_count == 8
+
+
+def test_close_keeps_a_payload_ending_in_the_delimiter():
+    # *get/*tar write CommandResult.stdout straight to disk: a binary
+    # payload whose last byte is 0x0a lost that byte in close() and the
+    # archive/file arrived corrupted.
+    q: queue.Queue = queue.Queue()
+    payload = b"\x1f\x8bpacked-bytes\n"
+    sb = StreamBuffer(q, ("h", False), blocksize=4096)
+    sb.push(payload)
+    sb.close()
+    assert sb.buffer == payload  # byte-exact
+    # the console still gets the line without its trailing delimiter
+    # (text queue: invalid bytes arrive replaced, as everywhere else)
+    assert q.get_nowait()[1] == payload[:-1].decode("utf-8", "replace")
+    assert q.empty()

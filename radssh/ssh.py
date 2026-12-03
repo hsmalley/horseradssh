@@ -1461,7 +1461,10 @@ class Cluster:
                     logdir,
                     str(k) + ".log",
                     header if command_header else None,
-                    [v.stdout, b"\n"],
+                    # stdout keeps its trailing newline now (raw buffer);
+                    # add one only when it lacks it, or every host log grows
+                    # a phantom blank line at the end
+                    [v.stdout] if v.stdout.endswith(b"\n") else [v.stdout, b"\n"],
                     encoding,
                 )
                 if v.stderr:
@@ -1473,7 +1476,13 @@ class Cluster:
                             self._tagged_lines(k, v.stderr, encoding),
                             encoding,
                         )
-                    self._append_log(logdir, str(k) + ".stderr", None, [v.stderr, b"\n"], encoding)
+                    self._append_log(
+                        logdir,
+                        str(k) + ".stderr",
+                        None,
+                        [v.stderr] if v.stderr.endswith(b"\n") else [v.stderr, b"\n"],
+                        encoding,
+                    )
             else:
                 lines = str(v).split("\n")
                 if self.log_err:
