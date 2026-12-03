@@ -38,7 +38,7 @@ The Microsoft style guide is applied throughout:
 - Spell out one through nine in prose; use numerals for versions, counts, and measurements.
 - Label uncertainty where a reader would otherwise guess: **Verified**, **Inference**, **Opinion**, **Unknown**. Never present an inference as a verified fact.
 
-The checkable parts of that guide run as a linter on every commit: `.vale.ini` wires [Vale](https://vale.sh) to the Microsoft package, `make lint` runs it (only error-level alerts block; warnings and suggestions are advisory), and `vale docs/ README.md CHANGELOG.md` prints the full report. Domain terms the spell checker must accept live in `styles/config/vocabularies/RadSSH/accept.txt`; the filler this page bans lives beside it in `reject.txt`, where Vale reports every occurrence as an error—so that rule gates `make lint` too. Deviations from the guide need a stated reason in `.vale.ini`.
+The checkable parts of that guide run as a linter on every commit: `.vale.ini` wires [Vale](https://vale.sh) to the Microsoft package for voice and to the [Diataxis package](https://github.com/jdkato/diataxis) for kind—each quadrant's style checks its pages against the job that quadrant claims (a how-to guide that teaches, a tutorial that explains). `make lint` runs it (only error-level alerts block; warnings and suggestions are advisory), and `vale docs/ README.md CHANGELOG.md` prints the full report. Domain terms the spell checker must accept live in `styles/config/vocabularies/RadSSH/accept.txt`; the filler this page bans lives beside it in `reject.txt`, where Vale reports every occurrence as an error—so that rule gates `make lint` too. Deviations from the guide need a stated reason in `.vale.ini`.
 
 ## Legacy material: The Sphinx tree (removed)
 

@@ -1,5 +1,6 @@
 CAs
 Dependabot
+Diataxis
 Kapp
 Mitogen
 (?i)paramiko
