@@ -646,3 +646,11 @@ def test_flow_relays_in_full_and_closes_both_ends():
         for s in (a_peer, b_peer):
             with contextlib.suppress(Exception):
                 s.close()
+
+
+def test_jump_lookup_without_a_target_reports_instead_of_raising(capsys):
+    # rsplit("/", 1) on a bare "jump:bastion" yields one element and
+    # hops[1] raised IndexError - name what the route is missing instead
+    assert jumpbox.lookup("jump:bastion") is None
+    assert "needs a target" in capsys.readouterr().out
+    assert jumpbox.lookup("host1") is None  # not a jump route at all

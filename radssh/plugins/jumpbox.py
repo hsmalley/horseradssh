@@ -67,7 +67,11 @@ def add_jumpbox(host: str) -> None:
     # so the next jump: lookup can retry
     t = None
     try:
-        t = ssh.connection_worker(host, None, init_data["auth"])
+        # ~/.ssh/config applies to the jump too: without it the jump dialed
+        # the bare label on port 22, ignoring User/Port/HostName/
+        # StrictHostKeyChecking the stanza defined
+        sshconfig = jb.cluster.get_ssh_config(host)
+        t = ssh.connection_worker(host, None, init_data["auth"], sshconfig)
         retries = 3
         while not t.is_authenticated() and retries > 0:
             # Try interactive password authentication
@@ -81,7 +85,10 @@ def add_jumpbox(host: str) -> None:
             # in authenticate()), and passing them only warned and did
             # nothing.
             reauth = AuthManager(jb_user, auth_file=None, default_password=jb_passwd)
-            t = ssh.connection_worker(host, None, reauth)
+            previous = t
+            t = ssh.connection_worker(host, None, reauth, sshconfig)
+            # Every failed attempt's transport used to pile up unreleased
+            previous.close()
             retries -= 1
 
     except Exception as e:
@@ -95,6 +102,11 @@ def lookup(name: str) -> Iterator[tuple[str, str, Any]] | None:
     if not name.startswith("jump:"):
         return None
     hops = name[5:].rsplit("/", 1)
+    if len(hops) != 2:
+        # rsplit without a "/" yields one element: hops[1] raised IndexError
+        # instead of naming what the route is missing
+        print(f"Jumpbox route {name!r} needs a target: jump:<bastion>/<host>[,<host> ...]")
+        return None
     add_jumpbox(hops[0])
     return do_jumpbox_connections(hops[0], hops[1].split(","))
 

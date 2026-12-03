@@ -162,10 +162,15 @@ def test_jumpbox_reauth_carries_the_typed_password_without_deprecated_kwargs(mon
     jumpbox.init(defaults={"ssh_config": ""}, auth=AuthManager(auth_file=None, try_auth_none=False))
     try:
         attempts = []
+        closed = []
 
-        def always_unauthenticated(host, transport, auth):
-            attempts.append(auth)
-            return SimpleNamespace(is_authenticated=lambda: False, close=lambda: None)
+        def always_unauthenticated(host, transport, auth, sshconfig=None):
+            attempts.append((auth, sshconfig))
+            # a real failed attempt is a paramiko Transport; close() must run
+            # on the one being replaced by the next attempt
+            return SimpleNamespace(
+                is_authenticated=lambda: False, close=lambda: closed.append(host)
+            )
 
         monkeypatch.setattr(jumpbox.ssh, "connection_worker", always_unauthenticated)
         monkeypatch.setattr("builtins.input", lambda _prompt: "jane")
@@ -178,10 +183,15 @@ def test_jumpbox_reauth_carries_the_typed_password_without_deprecated_kwargs(mon
         # One initial attempt plus three prompted retries, each reauth
         # carrying the password the operator typed
         assert len(attempts) == 4
-        assert all(a.default_user == "jane" for a in attempts[1:])
+        # ~/.ssh/config reaches the jump connection: the stanza's
+        # User/Port/HostName used to be ignored (bare label, port 22)
+        assert all(isinstance(sshconfig, dict) for _auth, sshconfig in attempts)
+        assert all(a.default_user == "jane" for a, _ in attempts[1:])
         # default_password lands in default_passwords (add_password without
         # a filter keeps at most one default)
-        assert all(str(a.default_passwords[None]) == "typed-pw" for a in attempts[1:])
+        assert all(str(a.default_passwords[None]) == "typed-pw" for a, _ in attempts[1:])
+        # the three replaced attempts were closed, not leaked
+        assert closed == ["hop1"] * 3
     finally:
         jumpbox.jb.cluster.close_connections()
 

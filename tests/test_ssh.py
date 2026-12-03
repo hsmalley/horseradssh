@@ -846,3 +846,38 @@ def test_persistent_abort_does_not_report_return_code_zero():
     assert result.return_code is None
     # the session itself must survive the aborted command
     assert not channel.closed
+
+
+def test_tunnel_connections_refuses_an_empty_cluster_and_a_failed_jumpbox():
+    # list(...)[0] on an empty cluster raised IndexError, and a jumpbox
+    # holding the Exception the failed-connect path stores (no
+    # open_channel) raised AttributeError - both instead of "no tunnel"
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    try:
+        assert cluster.tunnel_connections(["a.example"]) is None
+        cluster.connections["bad"] = OSError("failed connect")
+        assert cluster.tunnel_connections(["a.example"], jumpbox="bad") is None
+        assert cluster.tunnel_connections(["a.example"], jumpbox="missing") is None
+    finally:
+        cluster.close_connections()
+
+
+def test_sftp_thread_closes_the_client_even_when_the_put_fails():
+    # open_sftp_client() had no finally: a failed put/chmod leaked the
+    # SFTP client for the life of the transport
+    class _DyingSFTP:
+        def __init__(self):
+            self.closed = False
+
+        def put(self, src, dst):
+            raise OSError("disk full")
+
+        def close(self):
+            self.closed = True
+
+    client = _DyingSFTP()
+    transport = SimpleNamespace(open_sftp_client=lambda: client)
+    attrs = SimpleNamespace(st_mode=0o755, st_uid=0, st_gid=0, st_size=4)
+    with pytest.raises(OSError, match="disk full"):
+        ssh.sftp_thread("h1", transport, "/tmp/src", "dst", attrs)
+    assert client.closed

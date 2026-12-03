@@ -643,11 +643,14 @@ def sftp_thread(
     s = t.open_sftp_client()
     if not dstfile:
         dstfile = srcfile
-    s.put(srcfile, dstfile)
-    s.chmod(dstfile, attrs.st_mode % 4096)
-    with contextlib.suppress(OSError):
-        s.chown(dstfile, attrs.st_uid, attrs.st_gid)
-    s.close()
+    try:
+        s.put(srcfile, dstfile)
+        s.chmod(dstfile, attrs.st_mode % 4096)
+        with contextlib.suppress(OSError):
+            s.chown(dstfile, attrs.st_uid, attrs.st_gid)
+    finally:
+        # close on every path: a failed put/chmod used to leak the client
+        s.close()
     return CommandResult(
         command=f"SFTP {srcfile} -> {dstfile}",
         return_code=0,
@@ -1087,9 +1090,16 @@ class Cluster:
         self, hostlist: Iterable[str], jumpbox: str | None = None
     ) -> Cluster | None:
         """Create a cluster of tunneled connections through a jumpbox"""
-        t = self.connections.get(jumpbox) if jumpbox else list(self.connections.values())[0]
+        if jumpbox:
+            t = self.connections.get(jumpbox)
+        else:
+            # first connection, whatever it is: an empty cluster used to
+            # index [0] of an empty list
+            t = next(iter(self.connections.values()), None)
         tunnel_list = []
-        if not t:
+        # A failed connect parks an Exception here (the Ctrl-C path), and it
+        # has no open_channel - isinstance is the guard, not truthiness
+        if not isinstance(t, paramiko.Transport):
             return None
         for host in hostlist:
             try:
