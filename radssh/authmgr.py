@@ -195,38 +195,16 @@ def _importKey(filename, allow_prompt=True, logger=None):
     return RuntimeError(f"Unrecognized key: {filename} ({summary})")
 
 
-UNUSED_PARAMETER = object()
-
-
 class AuthManager:
     """Manage keys and passwords used for paramiko authentication"""
 
-    # Next major release (2.0) change the API call to no longer support include_agent
-    # and include_userkeys parameters in favor of ssh_config based options to control
-    # exactly the same behavior. Issue a FutureWarning for now if these parameters are used.
     def __init__(
         self,
         default_user=None,
         auth_file="./.radssh_authfile",
-        include_agent=UNUSED_PARAMETER,
-        include_userkeys=UNUSED_PARAMETER,
         default_password=None,
         try_auth_none=True,
     ):
-        if include_agent != UNUSED_PARAMETER:
-            warnings.warn(
-                FutureWarning(
-                    f"AuthManager will no longer support include_agent starting with 2.0: passed value ({include_agent}) ignored"
-                ),
-                stacklevel=2,
-            )
-        if include_userkeys != UNUSED_PARAMETER:
-            warnings.warn(
-                FutureWarning(
-                    f"AuthManager will no longer support include_userkeys starting with 2.0: passed value ({include_userkeys}) ignored"
-                ),
-                stacklevel=2,
-            )
         self.keys = []
         self.passwords = []
         self.default_passwords = {}

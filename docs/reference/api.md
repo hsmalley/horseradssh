@@ -85,14 +85,12 @@ Cleanly disconnect all sessions, then stop the dispatcher's worker threads. The 
 AuthManager(
     default_user=None,
     auth_file="./.radssh_authfile",
-    include_agent=...,
-    include_userkeys=...,
     default_password=None,
     try_auth_none=True,
 )
 ```
 
-> **Note:** The API default `auth_file='./.radssh_authfile'` differs from the shell's `authfile` setting, which defaults to `~/.radssh_auth`. `include_agent` and `include_userkeys` are obsolete parameters—configure OpenSSH via `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`) instead.
+> **Note:** The API default `auth_file='./.radssh_authfile'` differs from the shell's `authfile` setting, which defaults to `~/.radssh_auth`. Agent and user-key inclusion are configured via `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`) instead—the removed `include_agent`/`include_userkeys` parameters never controlled them.
 
 ### `authenticate(T, sshconfig=None)`
 

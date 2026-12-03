@@ -4,6 +4,8 @@ A concise index of what changed, in [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+- **Deprecated API removed:** `AuthManager()` no longer accepts `include_agent`/`include_userkeys`. Both were ignored under a `FutureWarning` since the second review—`ssh_config` (`IdentitiesOnly`/`IdentityFile`) owns that policy—and no caller passed them. Callers still passing either now get a `TypeError`.
+
 - **Shell `--help` that answers:** `-h`/`--help` prints command line help and exits before any config is read, `--version` prints the version, and a mistyped `--setting=value` warns with the closest real setting named instead of being read by nothing. Before this, `--help` fell through as an invalid option into the interactive host prompt and `-h` was dialed as a hostname.
 
 ## [2.0.0] - 2026-12-03
