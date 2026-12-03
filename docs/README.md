@@ -4,14 +4,13 @@ HorseradSSH is a parallel SSH command runner (the import package is `radssh`). I
 
 This documentation is organized with the [Diátaxis](https://diataxis.fr/) framework: the four kinds of documentation you can use independently, so you can stop hunting for "the doc that explains X".
 
-| Page                                            | Diátaxis quadrant                                               | Choose it when…                                                                                    |
-| ----------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| [Tutorials](tutorials/getting-started.md)       | Tutorials                                                       | You are learning RadSSH for the first time, and want a guided, hands-on path to a working session. |
-| [How-to guides](how-to/)                        | How-to guides                                                   | You know RadSSH well enough to know what you want done, and need the recipe.                       |
-| [Reference](reference/)                         | Reference                                                       | You need facts: a command, a setting, a signature, the exact file format.                          |
-| [Explanation](explanation/)                     | Explanation                                                     | You want to understand why things are designed a certain way, or how the parts fit together.       |
-| [Audit](audit.md)                               | Audit: defects with evidence, and the uv-first remediation plan | You want the repo health check: findings, backlog, and what's stale.                               |
-| [Planning](planning/00-vision-and-decisions.md) | Planning: vision, decisions, and the phased roadmap             | You want to know what is planned, why, and what is decided versus open.                            |
+| Page                                            | Diátaxis quadrant                                   | Choose it when…                                                                                    |
+| ----------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| [Tutorials](tutorials/getting-started.md)       | Tutorials                                           | You are learning RadSSH for the first time, and want a guided, hands-on path to a working session. |
+| [How-to guides](how-to/)                        | How-to guides                                       | You know RadSSH well enough to know what you want done, and need the recipe.                       |
+| [Reference](reference/)                         | Reference                                           | You need facts: a command, a setting, a signature, the exact file format.                          |
+| [Explanation](explanation/)                     | Explanation                                         | You want to understand why things are designed a certain way, or how the parts fit together.       |
+| [Planning](planning/00-vision-and-decisions.md) | Planning: vision, decisions, and the phased roadmap | You want to know what is planned, why, and what is decided versus open.                            |
 
 ## Quick orientation
 
@@ -30,7 +29,13 @@ The Microsoft style guide is applied throughout:
 - Use plain English. Avoid unexplained jargon.
 - Keep steps in numbered order; state one action per step.
 - Name the product **HorseradSSH** in titles and first mentions; **RadSSH** is the accepted short form in body text (kept for continuity with the upstream project this forked from); `radssh` is the import package, the module namespace (`python -m radssh.shell`), and the settings-file family (`~/.radssh_config`). Never rename those code identifiers.
-- Keep consistent terminology: **host** = remote machine, **cluster** = the set of hosts in one session, **session** = one `radssh.shell` invocation, **StarCommand** (`*`) = an in-session meta-command.
+- Keep consistent terminology: **host** = remote machine, **cluster** = the set of hosts in one session, **session** = one `radssh.shell` invocation, **StarCommand** (`*`) = an in-session meta-command. Also keep **plugin**, **known_hosts**, **key type**, and **virtual environment** — no synonyms.
+- Avoid filler and Latin: no _simply_, _easily_, _just_, _obviously_, _of course_, _in order to_, _leverage_, or _utilize_ (use _use_). Write _for example_, _that is_, _versus_, _etc._, not _e.g._, _i.e._, _vs._ Use the serial comma.
+- Use instruction verbs: _Run_ not _Execute_; _Enter_ not _Type_; _Install_ not _Get_.
+- Write placeholders in angle brackets (`<host>`, `<venv>`) and say what they mean. Put the literal command in a fenced block with a language label, not in prose.
+- Use normative keywords only with their normative meaning: _must_ (requirement), _may_ (permission), _should_ (recommendation), _can_ (capability).
+- Spell out one through nine in prose; use numerals for versions, counts, and measurements.
+- Label uncertainty where a reader would otherwise guess: **Verified**, **Inference**, **Opinion**, **Unknown**. Never present an inference as a verified fact.
 
 ## Legacy material: the Sphinx tree (removed)
 

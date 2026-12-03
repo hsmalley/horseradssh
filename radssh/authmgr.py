@@ -71,7 +71,7 @@ class RSAES_OAEP_Text:
 
         Constructing this at class-definition time made the authmgr module
         abort at import when the default key was missing or in an
-        unrecognized format (audit finding 17). Deferring moves key problems
+        unrecognized format. Deferring moves key problems
         to the use site. One ring per hash: a sha1 ring cannot decrypt sha256
         ciphertext, or vice versa.
         """
@@ -95,7 +95,7 @@ class RSAES_OAEP_Text:
 
 # Paramiko 4+ dropped DSA private-key support (no DSSKey attribute). Route the
 # DSA fallback through the flow's native failure type so its except-clauses keep
-# working instead of hitting AttributeError (audit finding 3, Phase 0.3).
+# working instead of hitting AttributeError (Phase 0.3).
 _DSSKey = getattr(paramiko, "DSSKey", None)
 
 

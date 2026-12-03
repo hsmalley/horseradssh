@@ -52,8 +52,6 @@ All documentation lives in the [`docs/`](docs/README.md) directory, structured w
 - [Reference](docs/reference/star-commands.md) — exhaustive, dry: commands, settings, CLI, API, authfile format, FAQ.
 - [Explanation](docs/explanation/architecture.md) — the why and the mental model: architecture, design principles, configuration precedence, host-key verification, plugins, roadmap.
 
-A full audit of the current repository — what is good, what is stale, and what to modernize — is in [`docs/audit.md`](docs/audit.md).
-
 ## Project links
 
 - Install: from a source checkout — see the [install guide](docs/how-to/install.md). Not published to PyPI; PyPI's `radssh` package is the unmaintained upstream, frozen at 1.1.2.

@@ -5,8 +5,8 @@ invalid input.
 The contract lives in docs/reference/config-settings.md and
 docs/explanation/configuration-precedence.md; these tests pin it so a
 change to the merge order or a guard breaks the suite instead of a
-running shell. The documented-keys test also guards audit finding 6: a
-key the shell reads that the embedded defaults never provide is a
+running shell. The documented-keys test also guards the pre-fork defect: a
+key the shell reads that the embedded defaults never provide raised a
 startup KeyError.
 
 Tests that call load_settings() isolate HOME and the system settings
@@ -64,7 +64,7 @@ def test_every_documented_setting_has_a_default():
 
 
 def test_auto_tty_present_in_embedded_defaults():
-    # Audit finding 6: the key was missing from the blob entirely, and the
+    # Pre-fix: the key was missing from the blob entirely, and the
     # shell raised KeyError at startup for a documented setting. The value
     # is pinned too — "on" would change startup behavior for everyone.
     settings = config.load_default_settings()

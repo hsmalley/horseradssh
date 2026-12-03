@@ -103,7 +103,8 @@ def test_public_only_key_cannot_decrypt(pem_keys):
 
 
 def test_openssh_format_private_key_roundtrip(tmp_path):
-    # Phase 0.6: ssh-keygen's default format must load (audit finding 17)
+    # Phase 0.6: ssh-keygen's default format must load (the pre-fix import
+    # aborted on it)
     private, _ = _write_keys(
         tmp_path,
         encryption=serialization.NoEncryption(),
@@ -132,7 +133,8 @@ def test_encrypted_openssh_key_with_passphrase(tmp_path):
 
 
 def test_recognizes_and_defers_openssh_format(tmp_path):
-    # ssh-keygen's default format must be recognized (audit finding 17).
+    # ssh-keygen's default format must be recognized (the pre-fix import
+    # rejected it).
     # The body is deliberately bogus: cipher_object stays None precisely
     # because nothing parses the file until first use.
     keyfile = tmp_path / "id_rsa"

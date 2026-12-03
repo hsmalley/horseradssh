@@ -26,13 +26,13 @@ What has changed in 1.3.x, what is deprecated, and where HorseradSSH is headed.
 - Python 2 support removed in 1.3.0. For Python 2, use version 1.1.2.
 - `hostkey.verify` and `hostkey.known_hosts` are obsolete. Use OpenSSH config (`StrictHostKeyChecking`, `UserKnownHostsFile`).
 
-## Modernization status (see `docs/audit.md` and `docs/TODO.md`)
+## Modernization status
 
 - ~~`netaddr` → `ipaddress`~~ Replaced by the stdlib `ipaddress` module.
 - ~~CI pipeline~~ Delivered: GitHub Actions runs ruff, mypy, the pytest suite, a Python 3.14/3.15 x Paramiko 4/5 matrix, a packaging check, and the full pre-commit hook suite on every pull request.
 - ~~Mark `hostkey.py` deprecated~~ Deprecated in 1.1, removed in the fork.
 - ~~Phase 2 remainder~~ Delivered: `*sh` runs `subprocess.run` on an explicit argument list (`$SHELL`, falling back to `bash`), `KnownHosts.save()` writes 0600, and `AuthManager.read_auth_file` refuses a group- or world-accessible authfile on POSIX (warning, then the non-fatal skip a missing file gets).
-- All non-phase items in [TODO](../TODO.md) are now closed. Further feature work follows the sequence in [Planning → 03](../planning/03-features-remediation-and-agents.md); `CHANGELOG.md` indexes `RELEASE_NOTES.md` and its "Unreleased" section is promoted when the first fork release is tagged.
+- All non-phase items are closed; `RELEASE_NOTES.md` carries the record. Further feature work follows the sequence in [Planning → 03](../planning/03-features-remediation-and-agents.md); `CHANGELOG.md` indexes `RELEASE_NOTES.md` and its "Unreleased" section is promoted when the first fork release is tagged.
 
 ## Compatibility notes
 
@@ -42,8 +42,8 @@ What has changed in 1.3.x, what is deprecated, and where HorseradSSH is headed.
 
 ## Modernization plan
 
-The phased plan, with the evidence for each item, is in [Audit](../audit.md) and [Planning → Modernization](../planning/01-modernization.md).
+The phased plan, with the evidence for each item, is in [Planning → Modernization](../planning/01-modernization.md).
 
 ## Next steps
 
-- [Audit](../audit.md) — findings, evidence, and the phased remediation plan
+- [Modernization plan](../planning/01-modernization.md) — the phased plan, delivered, with exit tests

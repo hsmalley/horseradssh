@@ -1,6 +1,6 @@
 """
 Regression tests for Phase 1.6 (docs/planning/01-modernization.md):
-known_hosts must read modern host-key types. Audit evidence 4 fed an
+known_hosts must read modern host-key types. The pre-fix probe fed an
 ssh-ed25519 and an ecdsa-sha2-nistp384 line to matching_keys and got
 nothing back.
 """

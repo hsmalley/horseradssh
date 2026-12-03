@@ -95,7 +95,7 @@ def test_alias_expands_first_word_and_stores_pre_alias_line():
 
 
 def test_history_expansion_guards_do_not_crash():
-    # Audit evidence 8: !$ with empty history and !999 past the end raised
+    # Pre-fix: !$ with empty history and !999 past the end raised
     # IndexError straight out of the listener and killed the session. The
     # expansion must fall through unchanged instead. The autouse fixture has
     # already cleared last_command and the alias table; the !nnn path does not

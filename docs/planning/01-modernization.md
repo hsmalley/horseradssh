@@ -1,8 +1,8 @@
 # Modernization plan
 
-Status: delivered — every phase below shipped; [TODO](../TODO.md) records the completion evidence.
+Status: delivered — every phase below shipped; `RELEASE_NOTES.md` carries the detailed record.
 
-Phase 0-1 of the roadmap: make RadSSH run on a current Python, prove it with tests, and declare what actually works. This adopts the remediation plan already in [the audit](../audit.md) rather than restating its evidence; exit tests are repeated here because they are the definition of done.
+Phase 0-1 of the roadmap: make RadSSH run on a current Python, prove it with tests, and declare what actually works. This adopts the remediation plan from the repository audit rather than restating its evidence; exit tests are repeated here because they are the definition of done.
 
 > **Note:** file paths in the tables are as originally planned. `radssh/core_plugins/…` is `radssh/plugins/…` in the current tree, and `setup.py` and the `install` script no longer exist (Phase 1 replaced them with `pyproject.toml`).
 
@@ -33,19 +33,19 @@ Exit test: on Python 3.14+, `python -m radssh` prints the diagnostic report inst
 | 1.3 | Single package layout: one import path for plugins; remove the build-time copy into `radssh/plugins/`                  | `setup.py:23-33`                |
 | 1.4 | Console script entry points, only after 1.2                                                                            | `pyproject.toml`                |
 | 1.5 | Dev toolchain: `.python-version`, `uv.lock`, dev group with `pytest`, `ruff`, `mypy`                                   | new files                       |
-| 1.6 | Known-hosts key types: `ssh-ed25519`, all `ecdsa-sha2-nistp*`, certificate types (audit finding 5)                     | `radssh/known_hosts.py:383-400` |
+| 1.6 | Known-hosts key types: `ssh-ed25519`, all `ecdsa-sha2-nistp*`, certificate types (pre-fork key-type gap)               | `radssh/known_hosts.py:383-400` |
 | 1.7 | Remove the `install` script; remove the duplicate `README`                                                             | `install`, `README`             |
 
 Exit test: `uv sync && uv run radssh *help` lists plugins in a fresh `uv` environment, and `uv pip install <checkout>` on Python 3.14 resolves a Paramiko version the code supports.
 
 ## Phase 2 — Tests, CI, and the scale baseline
 
-| #   | Change                                                                                               | Why                                                  |
-| --- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| 2.1 | Convert `tests/dispatcher.py` and `tests/pkcs.py` to pytest; add one regression test per Phase 0 fix | The audit exists because nothing caught findings 1-6 |
-| 2.2 | CI matrix: Python 3.14-3.15, Paramiko 4.x and 5.x, `ruff`, `mypy`                                    | Latent failures are scheduled, not hypothetical      |
-| 2.3 | Packaging job: build sdist and wheel, assert the plugin tree ships                                   | Would have caught audit finding 14                   |
-| 2.4 | **Scale baseline benchmark** (done: [baseline.md](baseline.md)) — see below                          | Gate on D4                                           |
+| #   | Change                                                                                               | Why                                                                    |
+| --- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| 2.1 | Convert `tests/dispatcher.py` and `tests/pkcs.py` to pytest; add one regression test per Phase 0 fix | The audit existed because nothing caught the pre-fork critical defects |
+| 2.2 | CI matrix: Python 3.14-3.15, Paramiko 4.x and 5.x, `ruff`, `mypy`                                    | Latent failures are scheduled, not hypothetical                        |
+| 2.3 | Packaging job: build sdist and wheel, assert the plugin tree ships                                   | Would have caught the pre-fork wheel missing the plugin tree           |
+| 2.4 | **Scale baseline benchmark** (done: [baseline.md](baseline.md)) — see below                          | Gate on D4                                                             |
 
 ### Scale baseline benchmark (new work, not in the audit)
 

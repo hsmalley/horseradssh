@@ -2,7 +2,7 @@
 
 Planning record for the RadSSH modernization effort. Dated 2026-12-02. Claims are labeled **Verified** (reproduced or read in this checkout), **Inference** (reasoned from evidence), **Opinion** (a recommendation), **Unknown** (cannot be established here).
 
-The evidence base for current state is [the audit](../audit.md). This document does not repeat it.
+The evidence base for the pre-fork state was the repository audit — every finding closed, the report retired (it remains in git history). This document does not repeat it.
 
 ## Vision
 
@@ -19,7 +19,7 @@ Kubernetes access (node SSH and pod exec, targets discovered via `kubectl`) is a
 | #   | Decision                                                                                                                                                                                                                                                                                                                | Basis                                                                                                    | Status                  |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------- |
 | D1  | Keep the parallel shell as the product's center. No pivot to configuration management.                                                                                                                                                                                                                                  | Session answer 1                                                                                         | Decided                 |
-| D2  | Python 2 removal is complete (1.3.0). The Python work is 3.14+ and Paramiko 4/5 compatibility, not a 2-to-3 port.                                                                                                                                                                                                       | Verified: `docs/explanation/migration-and-roadmap.md`, audit findings 1-3                                | Decided                 |
+| D2  | Python 2 removal is complete (1.3.0). The Python work is 3.14+ and Paramiko 4/5 compatibility, not a 2-to-3 port.                                                                                                                                                                                                       | Verified: `docs/explanation/migration-and-roadmap.md`; the pre-fork `imp` import and dead Paramiko API   | Decided                 |
 | D3  | Fabric is out of scope.                                                                                                                                                                                                                                                                                                 | Opinion: a Paramiko wrapper duplicating RadSSH's existing fan-out; no speed gain. Session did not object | Decided                 |
 | D4  | Replacing Paramiko is permitted, but only behind a transport interface, after a measured baseline.                                                                                                                                                                                                                      | Session answer 4, plus the blast-radius argument below                                                   | Decided with conditions |
 | D5  | Mitogen is a candidate execution backend, not a mandatory transport. Dumb SSH command execution remains the base layer; Paramiko is the fallback backend.                                                                                                                                                               | Verified: Mitogen needs Python on target; session answers 1 and 5; fallback confirmed in session         | Decided                 |
@@ -35,12 +35,12 @@ Kubernetes access (node SSH and pod exec, targets discovered via `kubectl`) is a
 Verified by file reading. Every one of these is Paramiko-shaped and must be reworked or revalidated if the transport changes:
 
 - `radssh/authmgr.py` — key loading, agent, user keys
-- `radssh/known_hosts.py` — host-key policy (audit finding 5: key-type gap)
+- `radssh/known_hosts.py` — host-key policy (pre-fork key-type gap: only `ssh-rsa`, `ssh-dss`, and `nistp256` parsed)
 - `radssh/plugins/jumpbox.py` — proxy connections
 - `radssh/plugins/sftp.py` — file transfer
 - `radssh/plugins/star_tty.py` — interactive pty sessions
 - `radssh/keepalive.py` — transport keepalive
-- `radssh/pkcs.py` — key crypto layer (audit finding 17)
+- `radssh/pkcs.py` — key crypto layer (pre-fork import abort on stock OpenSSH-format keys)
 
 **Inference:** a direct swap rewrites most of the package. The transport interface in [02-transport-evaluation.md](02-transport-evaluation.md) exists to make the swap incremental.
 

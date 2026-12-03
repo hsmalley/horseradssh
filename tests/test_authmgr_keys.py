@@ -91,7 +91,7 @@ def test_missing_file_raises_rather_than_returning(tmp_path):
 
 
 def test_import_survives_stock_modern_key_and_keeps_the_decoder_ring_lazy(tmp_path):
-    # Audit evidence 17, both halves, checked in one fresh interpreter so
+    # Both halves of the import case, checked in one fresh interpreter so
     # the assertions are about import behavior itself rather than about what
     # earlier tests happened to do first (the ring half used to be a bare
     # class-attribute assertion in the running test process, which failed

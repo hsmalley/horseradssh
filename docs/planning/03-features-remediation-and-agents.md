@@ -21,7 +21,7 @@ Phase 3 feature plan, derived from session answer 3: run and push scripts, run c
             +------------------+
 ```
 
-The engine API already half-exists: `Cluster`, `Dispatcher`, `CommandResult`, `JobSummary` in `radssh/ssh.py` and `radssh/dispatcher.py` are the seed. **Verified:** audit finding 19 (`Cluster()` could not be constructed with defaults) and finding 20 (the dispatcher `StopIteration`) are fixed in the current tree, and the result model shipped as `radssh.results.HostResult` (documented in the API reference).
+The engine API already half-exists: `Cluster`, `Dispatcher`, `CommandResult`, `JobSummary` in `radssh/ssh.py` and `radssh/dispatcher.py` are the seed. **Verified:** the pre-fork defects here — `Cluster()` could not be constructed without an `auth` argument, and the dispatcher raised `StopIteration` from a generator — are fixed in the current tree, and the result model shipped as `radssh.results.HostResult` (documented in the API reference).
 
 ## Feature slices
 
@@ -46,15 +46,15 @@ A runbook is a multi-step remediation procedure executed across many hosts. The 
 
 **Unknown (Q2):** the format is undecided. Options:
 
-| Format                          | For                                                              | Against                                                                                                                       |
-| ------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Shell script, steps = lines     | Zero new concepts; works on degraded hosts                       | Weak per-step status; hard to branch on results                                                                               |
-| Declarative YAML/JSON step list | Structured per-step results; agent-friendly; maps to Mitogen RPC | New parser, new failure modes                                                                                                 |
-| Python callables                | Max power; Mitogen-native                                        | Runs agent- or operator-supplied code; eval-class risk (audit finding 9 shows this codebase already has one `eval()` problem) |
+| Format                          | For                                                              | Against                                                                                                                                                    |
+| ------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shell script, steps = lines     | Zero new concepts; works on degraded hosts                       | Weak per-step status; hard to branch on results                                                                                                            |
+| Declarative YAML/JSON step list | Structured per-step results; agent-friendly; maps to Mitogen RPC | New parser, new failure modes                                                                                                                              |
+| Python callables                | Max power; Mitogen-native                                        | Runs agent- or operator-supplied code; eval-class risk (the pre-fork `eval()` on the VCR vars file — now `ast.literal_eval` — shows the risk is real here) |
 
 **Decided (Q2, D9):** declarative YAML step list, where each step is a shell command. Schema and execution semantics are specified in [05-runbook-format.md](05-runbook-format.md). The rationale: every step stays a dumb command, so runbooks run on degraded hosts with no Python; the file is readable by an operator and, later, by an agent; and a Mitogen backend can accelerate the same steps without changing the format.
 
-For the record, the rejected alternatives were a shell script (steps as lines: no per-step status, no resume) and Python callables (runs code from a file — the same risk class as the `eval()` problem in audit finding 9).
+For the record, the rejected alternatives were a shell script (steps as lines: no per-step status, no resume) and Python callables (runs code from a file — the same risk class as the pre-fork `eval()` problem, now fixed).
 
 Runbook execution semantics:
 
