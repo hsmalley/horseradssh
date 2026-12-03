@@ -12,7 +12,6 @@ Open work only. Closed items leave this file: the detailed record lives in [RELE
   - [ ] `authmgr.py`—`Transport.save_banner`, `transport.auth_handler.banner`
 - [ ] **Extend the mypy annotation ratchet.** `results`, `config`, `dispatcher`, `ipmatch`, and `star_commands` require every def annotated (per-module overrides in `pyproject.toml`). Next: `ssh.py`, `shell.py`, then the plugin tree. `--strict` reported 485 errors at the second review.
 - [ ] **Close the named coverage holes.** Overall 66% branch coverage, deliberately ungated (`make coverage`): `shell.py` 41%, `star_tty.py` 22%, `keepalive.py` 53%, `authmgr.py` 66%, `plugins/__main__.py` 41%, and 0% in `plugins/file_lookup.py`, `plugins/formatters.py`.
-- [ ] **Check the Dependabot security-update setting.** Version updates moved to Renovate; whether GitHub security advisories are enabled is a repository setting this tree can't show.
 - [ ] **Decide a nonzero default `quota.bytes`.** It would bound the per-host memory the quotas note describes, but a default cap truncates `*get` and `*tar` of large files, which stream through the same quota - blocked on exempting those two commands or making the cap explicit per command.
 
 Feature sequencing lives in the [planning documents](planning/00-vision-and-decisions.md), each with its own Status line: modernization delivered, the transport spike hasn't run, feature steps 3-5 planned, the runbook schema proposed.
