@@ -12,9 +12,10 @@
 """File and Directory lookups"""
 
 import os
+from collections.abc import Iterable, Iterator
 
 
-def __generator(x):
+def __generator(x: Iterable[str]) -> Iterator[tuple[str, str, None]]:
     for line in x:
         line = line.strip()
         if not line or line[0] in "#.[":
@@ -27,7 +28,7 @@ def __generator(x):
             yield ((" ".join(fields[0:-1]), fields[-1], None))
 
 
-def lookup(name):
+def lookup(name: str) -> Iterator[tuple[str, str, None]] | None:
     """Filenames will be read for hostnames/ips; Directory names will be listed for same"""
     if os.path.isdir(name):
         return __generator(os.listdir(name))

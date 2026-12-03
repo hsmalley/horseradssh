@@ -27,13 +27,13 @@ import radssh
 import radssh.plugins
 
 
-def usage():
+def usage() -> None:
     print("Usage:")
     print("    python -m radssh.plugins list [directory] ...")
     print("    python -m radssh.plugins install [plugin_file|directory] ...")
 
 
-def install(plugin, dest):
+def install(plugin: str, dest: str) -> None:
     """
     Install a single plugin module
     """
@@ -56,7 +56,7 @@ def install(plugin, dest):
         print(repr(e))
 
 
-def install_plugins(*args):
+def install_plugins(*args: str) -> None:
     if not args:
         print("Nothing to install")
         return
@@ -77,10 +77,10 @@ def install_plugins(*args):
             print("Skipping:", x, "(is not directory or file)")
 
 
-def list_plugins(*args):
-    if not args:
-        args = [os.path.dirname(radssh.plugins.__file__)]
-    for d in args:
+def list_plugins(*args: str) -> None:
+    # *args is a tuple; the no-argument default lands in a local
+    dirs = list(args) or [os.path.dirname(radssh.plugins.__file__)]
+    for d in dirs:
         print("Plugins in", d)
         for src in sorted(os.listdir(d)):
             if src.endswith(".py") and not src.startswith("__"):

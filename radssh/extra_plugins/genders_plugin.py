@@ -12,6 +12,8 @@
 """Genders cluster database plugin"""
 
 import logging
+from collections.abc import Iterator
+from typing import Any
 
 try:
     import genders
@@ -24,10 +26,10 @@ except ImportError:
         "genders package not installed; *genders and genders: lookups are disabled"
     )
 
-genders_file = None
+genders_file: str | None = None
 
 
-def init(**kwargs):
+def init(**kwargs: Any) -> None:
     """To get access to shell defaults dict"""
     global genders_file
     db_file = kwargs.get("defaults", {}).get("genders_file", None)
@@ -35,12 +37,12 @@ def init(**kwargs):
         genders_file = db_file
 
 
-def lookup(label):
+def lookup(label: str) -> Iterator[tuple[str, str, None]] | None:
     """Process a genders query to resolve into host list"""
     if genders is None:
-        return
+        return None
     if not label.startswith("genders:"):
-        return
+        return None
     g = genders.Genders(filename=genders_file)
     matches = []
     for host in g.query(label[8:]):
@@ -58,7 +60,7 @@ def lookup(label):
     return iter(matches)
 
 
-def gender_lookup(cluster, logdir, cmd, *args):
+def gender_lookup(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Lookup attributes/values for cluster hosts in genders database"""
     if genders is None:
         print("genders package not installed; *genders is disabled")

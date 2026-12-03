@@ -12,8 +12,10 @@
 """Reauthentication - Provide a 2nd chance connect/auth without needing
 to exit and re-run the shell"""
 
+from typing import Any
 
-def star_auth(cluster, logdir, cmd, *args):
+
+def star_auth(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Attempt another auth to any unauthenticated nodes"""
     user = None if len(args) == 0 else args[0]
     cluster.reauth(user)

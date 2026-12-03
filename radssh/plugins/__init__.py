@@ -92,6 +92,9 @@ import importlib.util
 import os
 import sys
 import warnings
+from collections.abc import Callable
+from types import ModuleType
+from typing import Any
 
 
 class StarCommand:
@@ -106,15 +109,15 @@ class StarCommand:
 
     def __init__(
         self,
-        handler,
-        synopsis=None,
-        help_text=None,
-        auto_help=True,
-        min_args=0,
-        max_args=None,
-        version=None,
-        tab_completion=None,
-    ):
+        handler: Callable[..., Any],
+        synopsis: str | None = None,
+        help_text: str | None = None,
+        auto_help: bool = True,
+        min_args: int = 0,
+        max_args: int | None = None,
+        version: Any = None,
+        tab_completion: Callable[..., Any] | None = None,
+    ) -> None:
         self.handler = handler
         if synopsis:
             self.synopsis = synopsis
@@ -134,8 +137,8 @@ class StarCommand:
         self.version = version
         self.tab_completion = tab_completion
 
-    def __call__(self, cluster, logdir, cmd, *args):
-        def plural(count):
+    def __call__(self, cluster: Any, logdir: str | None, cmd: str, *args: str) -> Any:
+        def plural(count: int) -> str:
             return f"{count} argument" + ("s" if count != 1 else "")
 
         # Bypass calling if auto-help or if argument count out of range
@@ -158,7 +161,7 @@ class StarCommand:
             return self.handler(cluster, logdir, cmd, *args)
 
 
-def load_plugin(src):
+def load_plugin(src: str) -> ModuleType:
     """
     Load a RadSSH Plugin module
     Returns successfully imported module object
@@ -195,12 +198,12 @@ def load_plugin(src):
     return plugin
 
 
-def discover_plugin(src):
+def discover_plugin(src: str) -> tuple[Any, Any, dict[str, Any]]:
     """
     Attempts to load a module. If successful, returns tuple (init, lookup, star_commands).
     If an exception occurs, translate to RuntimeWarning, and return (None, None, {}).
     """
-    star_commands = {}
+    star_commands: dict[str, Any] = {}
     lookup = None
     init = None
     try:

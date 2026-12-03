@@ -18,18 +18,23 @@ import contextlib
 import os
 import readline
 import subprocess  # nosec B404
+from typing import Any
 
 
-def gather_history():
+def gather_history() -> list[str]:
     """Pull history lines as a list"""
     result = []
     for n in range(1, 1 + readline.get_current_history_length()):
         line = readline.get_history_item(n)
-        result.append(line)
+        # get_history_item returns None for an invalid index; a None in the
+        # list would reach command_listener's new_cmd.split() and crash the
+        # shell, so it is never appended
+        if line is not None:
+            result.append(line)
     return result
 
 
-def star_history(cluster, logdir, cmd, *args):
+def star_history(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Print recent RadSSH command line history"""
     hist = gather_history()
     for n, line in enumerate(hist, 1):
@@ -40,7 +45,7 @@ last_command = ""
 aliases: dict[str, str] = {}
 
 
-def init(**kwargs):
+def init(**kwargs: Any) -> None:
     """Use subprocess to get shell to source a likely alias defining file"""
     cmd = None
     if os.path.exists(os.path.expanduser("~/.bash_profile")):
@@ -69,7 +74,7 @@ def init(**kwargs):
             aliases[name] = value.replace("'\\''", "'")
 
 
-def command_listener(cmd):
+def command_listener(cmd: str) -> str | None:
     """Handle alias replacement, along with crude !! and !$"""
     global last_command
     new_cmd = cmd
@@ -105,7 +110,7 @@ def command_listener(cmd):
     return None
 
 
-def print_aliases(cluster, logdir, cmd, *args):
+def print_aliases(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Print loaded shell alias definitions"""
     if aliases:
         print("Aliases loaded:")

@@ -11,6 +11,8 @@
 """Jumpbox support - allow connections to be made through paramiko connections via tunneling"""
 
 import getpass
+from collections.abc import Iterable, Iterator
+from typing import Any
 
 import paramiko
 
@@ -22,18 +24,18 @@ init_data: dict = {}
 
 
 class JumpData:
-    pass
+    cluster: ssh.Cluster
 
 
 jb = JumpData()
 
 
-def init(**kwargs):
+def init(**kwargs: Any) -> None:
     init_data.update(kwargs)
     jb.cluster = ssh.Cluster([], kwargs["auth"], console=None, defaults=kwargs["defaults"])
 
 
-def do_jumpbox_connections(via, dest):
+def do_jumpbox_connections(via: str, dest: Iterable[str]) -> Iterator[tuple[str, str, Any]]:
     k = jb.cluster.locate(via)
     if not k:
         print("Jumpbox", via, "not found")
@@ -55,7 +57,7 @@ def do_jumpbox_connections(via, dest):
             print(repr(e))
 
 
-def add_jumpbox(host):
+def add_jumpbox(host: str) -> None:
     if jb.cluster.locate(host):
         return
     print("Connecting to jumpbox:", host)
@@ -89,7 +91,7 @@ def add_jumpbox(host):
             jb.cluster.connections[host] = t
 
 
-def lookup(name):
+def lookup(name: str) -> Iterator[tuple[str, str, Any]] | None:
     if not name.startswith("jump:"):
         return None
     hops = name[5:].rsplit("/", 1)
@@ -97,7 +99,7 @@ def lookup(name):
     return do_jumpbox_connections(hops[0], hops[1].split(","))
 
 
-def jump_info(cluster, logdir, cmd, *args):
+def jump_info(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     print(jb)
     print(jb.cluster)
     star.star_info(jb.cluster, logdir, cmd, *args)

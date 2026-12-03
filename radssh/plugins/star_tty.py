@@ -24,12 +24,13 @@ from typing import Any
 settings: dict[str, Any] = {"prompt_delay": "5.0", "rc_file": None, "rc_commands": []}
 
 
-def init(**kwargs):
+def init(**kwargs: Any) -> None:
     # If user has set an rc_file, read in the contents
     settings["rc_commands"] = []
-    if settings.get("rc_file"):
+    rc_file = settings.get("rc_file")
+    if rc_file:
         try:
-            with open(os.path.expanduser(settings.get("rc_file"))) as f:
+            with open(os.path.expanduser(rc_file)) as f:
                 for line in f:
                     line = line.strip()
                     if not line.startswith("#"):
@@ -38,7 +39,7 @@ def init(**kwargs):
             pass
 
 
-def posix_shell(chan, encoding="UTF-8"):
+def posix_shell(chan: Any, encoding: str = "UTF-8") -> None:
     partial_buf = b""
     try:
         while True:
@@ -64,7 +65,7 @@ def posix_shell(chan, encoding="UTF-8"):
         print(f"Exception in TTY session\n{e!r}\n")
 
 
-def terminal_size():
+def terminal_size() -> tuple[int, int]:
     """(cols, lines) of the real terminal, 80x24 when there is not one.
 
     fd 0 under piped stdin (cron, CI, an API embed) is not a tty: the
@@ -79,14 +80,16 @@ def terminal_size():
     return w, h
 
 
-def radssh_tty(cluster, logdir, cmd, *args):
+def radssh_tty(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Invoke a TTY single session"""
-    cols, lines = terminal_size()
-    if not args:
-        args = []
+    cols, lines_ = terminal_size()
+    # *args is a tuple; the no-argument path builds the target list in a
+    # local instead (a tuple cannot append)
+    targets = list(args)
+    if not targets:
         for k in cluster:
             if k not in cluster.disabled:
-                args.append(str(k))
+                targets.append(str(k))
 
     oldtty = termios.tcgetattr(sys.stdin)
     old_fcntl = fcntl.fcntl(sys.stdin, fcntl.F_GETFL)
@@ -101,7 +104,7 @@ def radssh_tty(cluster, logdir, cmd, *args):
         except ValueError, KeyError:
             prompt_delay = 5.0
 
-        for x in args:
+        for x in targets:
             if not cluster.locate(x):
                 print(f"Skipping TTY request for {str(x)} (not found)\r")
                 continue
@@ -130,7 +133,7 @@ def radssh_tty(cluster, logdir, cmd, *args):
                     print(f"Skipping TTY request for {str(x)} (not authenticated)\r")
                     continue
                 session = t.open_session()
-                session.get_pty(width=cols, height=lines)
+                session.get_pty(width=cols, height=lines_)
                 if prompt_delay:
                     print(f"Starting TTY session for {str(x)}\r")
                 session.invoke_shell()

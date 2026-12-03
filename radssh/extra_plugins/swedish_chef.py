@@ -17,8 +17,10 @@
 #    cmd - the command line text as a string (unparsed)
 #    *args - the parsed, whitespace delimited arguments from the command line
 
+from typing import Any
 
-def star_bork(cluster, logdir, cmd, *args):
+
+def star_bork(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Swedish Chef *command from plugin"""
     # *commands can read/update the cluster information, create
     # their own logfiles in the logdir, leverage the cluster to run jobs,

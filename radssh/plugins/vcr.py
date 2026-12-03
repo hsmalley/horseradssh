@@ -16,12 +16,13 @@ import atexit
 import os
 import pprint
 import re
+from typing import Any
 
-vcr = None
-shell = None
+vcr: Recorder | None = None
+shell: Any = None
 
 
-def init(**kwargs):
+def init(**kwargs: Any) -> None:
     # VCR needs access to the parent shell for playback
     global shell
     try:
@@ -31,22 +32,22 @@ def init(**kwargs):
 
 
 class Recorder:
-    def __init__(self, filename, vars=None):
+    def __init__(self, filename: str, vars: dict[str, Any] | None = None) -> None:
         if vars is None:
             vars = {}
         self.active = True
-        self.data = []
+        self.data: list[str] = []
         self.filename = filename
         self.vars = vars
 
-    def pause(self):
+    def pause(self) -> None:
         self.active = not self.active
 
-    def feed(self, x):
+    def feed(self, x: str) -> None:
         if self.active:
             self.data.append(x)
 
-    def save(self):
+    def save(self) -> None:
         with open(self.filename, "a") as f:
             f.write("\n".join(self.data))
         if self.vars:
@@ -61,7 +62,7 @@ class Recorder:
                 f.write(pprint.pformat(saved))
 
 
-def command_listener(cmd):
+def command_listener(cmd: str) -> None:
     global vcr
     if vcr:
         args = cmd.split()
@@ -69,7 +70,7 @@ def command_listener(cmd):
             vcr.feed(cmd)
 
 
-def eject():
+def eject() -> None:
     """Register this as an atexit function to save off vcr session when shell terminates"""
     global vcr
     if vcr:
@@ -80,7 +81,7 @@ def eject():
 atexit.register(eject)
 
 
-def record(cluster, logdir, cmd, *args):
+def record(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Begin recording of session commands for later playback"""
     global vcr
     if not args:
@@ -113,7 +114,7 @@ def record(cluster, logdir, cmd, *args):
     )
 
 
-def pause(cluster, logdir, cmd, *args):
+def pause(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Temporary suspend/resume toggle for VCR-like recording"""
     global vcr
     if not vcr:
@@ -126,7 +127,7 @@ def pause(cluster, logdir, cmd, *args):
         print(f"VCR paused ({len(vcr.data):d} lines in buffer)")
 
 
-def playback(cluster, logdir, cmd, *args):
+def playback(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Playback scripted commands from *record save file, or other script file"""
     if len(args) != 1:
         print('Try "*playback <filename>"')

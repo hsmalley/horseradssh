@@ -45,6 +45,8 @@ import shlex
 import stat
 import tempfile
 import uuid
+from collections.abc import Sequence
+from typing import Any
 
 from radssh.plugins import StarCommand
 from radssh.results import HostResult
@@ -60,7 +62,7 @@ from radssh.results import HostResult
 settings = {"temp_dir": "/tmp", "script_exec": "sh -c %s"}  # nosec B108
 
 
-def _remote_command(dstfile, extra_args):
+def _remote_command(dstfile: str, extra_args: Sequence[str]) -> str:
     """Assemble the remote command line for a pushed script.
 
     Each argument is quoted with shlex.join, then the whole line is quoted
@@ -74,14 +76,14 @@ def _remote_command(dstfile, extra_args):
     return cmdline
 
 
-def sftp(cluster, logdir, cmd, *args):
+def sftp(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """SFTP put a local file on cluster nodes"""
     src = args[0]
     dst = args[1] if len(args) > 1 else src
     cluster.sftp(src, dst)
 
 
-def script_file_runner(cluster, logdir, cmd, *args):
+def script_file_runner(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Push a local script to every enabled host and run it
 
     Usage: *push [--keep] /local/script [args...]
@@ -142,7 +144,7 @@ def script_file_runner(cluster, logdir, cmd, *args):
     # unreachable. A failed put outranks whatever the exec reported — a
     # stale copy at the same path must not mask a script that never
     # arrived — so the record is forced to failed with the put error.
-    records = {}
+    records: dict[Any, HostResult] = {}
     for host in targets:
         put_job = put_result.get(host)
         if put_job is None:
@@ -188,7 +190,7 @@ def script_file_runner(cluster, logdir, cmd, *args):
         cluster.log_result(logdir)
 
 
-def propagate_file(cluster, logdir, cmd, *args):
+def propagate_file(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Use SFTP to replicate a file on one remote node to all other nodes"""
     if len(args) != 1:
         print("Usage: *propagate host:/path/to/file")
@@ -232,7 +234,7 @@ def propagate_file(cluster, logdir, cmd, *args):
         os.remove(tempname)
 
 
-def custom_completer(completer, buffer, lead_in, text, state):
+def custom_completer(completer: Any, buffer: str, lead_in: str, text: str, state: int) -> Any:
     words = buffer.split()
     # Shift to local path completion only for the 1st parameter (2nd arg),
     # or the 2nd parameter when a leading --keep shifts everything over

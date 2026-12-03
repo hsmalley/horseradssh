@@ -11,25 +11,28 @@
 
 """Breakdown of unique lines (or words) from last command output"""
 
+from collections.abc import Iterable, Iterator
+from typing import Any
+
 from radssh.results import normal_completion
 
 
 class Histogram:
-    def __init__(self):
-        self.d = {}
+    def __init__(self) -> None:
+        self.d: dict[Any, int] = {}
 
-    def add(self, x):
+    def add(self, x: Iterable[Any]) -> None:
         if not isinstance(x, list):
             x = list(x)
         for y in x:
             self.d[y] = self.d.get(y, 0) + 1
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[tuple[int, Any]]:
         values = [(v, k) for k, v in self.d.items()]
         yield from sorted(values, reverse=True)
 
 
-def lines(cluster, logdir, cmd, *args):
+def lines(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Print line content and count of repeated lines from last command output"""
     if not cluster.last_result:
         print("No results: no command has been run yet")
@@ -47,7 +50,7 @@ def lines(cluster, logdir, cmd, *args):
         print(f"{int(count):6d} - {line.decode(cluster.defaults['character_encoding'], 'replace')}")
 
 
-def words(cluster, logdir, cmd, *args):
+def words(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Print line content and count of repeated words from last command output"""
     if not cluster.last_result:
         print("No results: no command has been run yet")

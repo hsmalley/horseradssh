@@ -18,6 +18,8 @@ Print each host's SSH banner: the auth banner when the server sends one
 every server sends at connect (remote_version) - the one the docs promise.
 """
 
+from typing import Any
+
 import paramiko
 
 from radssh.dispatcher import JobSummary
@@ -27,7 +29,7 @@ if not hasattr(paramiko.Transport, "get_banner"):
     raise RuntimeError("Paramiko >= 1.13 required for get_banner()")
 
 
-def banner(cluster, logdir, cmd, *args):
+def banner(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     cluster.last_result = {}
     encoding = cluster.defaults["character_encoding"]
     for host, conn in cluster.connections.items():

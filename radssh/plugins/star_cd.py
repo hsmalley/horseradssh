@@ -11,11 +11,12 @@
 
 import os
 import shlex
+from typing import Any
 
 settings = {"curr_dir": "~", "paths": ""}
 
 
-def _shell_word(value):
+def _shell_word(value: str) -> str:
     """Quote the whitespace-containing tail of a remote-side path.
 
     Only the portion from the first whitespace on is quoted, so a leading
@@ -31,7 +32,7 @@ def _shell_word(value):
     return value
 
 
-def star_cd(cluster, logdir, cmd, *args):
+def star_cd(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """global chdir (prepends to all cmds)"""
     if not args:
         settings["curr_dir"] = "~"
@@ -47,9 +48,9 @@ def star_cd(cluster, logdir, cmd, *args):
     cluster.user_vars["%curr_dir%"] = settings["curr_dir"]
 
 
-def command_listener(cmd):
+def command_listener(cmd: str) -> str | None:
     if not cmd or cmd[0] == "*":
-        return
+        return None
     new_cmd = cmd
     if settings["paths"]:
         new_cmd = "PATH=$PATH:{}; {}".format(_shell_word(settings["paths"]), new_cmd)
@@ -57,6 +58,7 @@ def command_listener(cmd):
         new_cmd = "cd {}; {}".format(_shell_word(settings["curr_dir"]), new_cmd)
     if new_cmd != cmd:
         return new_cmd
+    return None
 
 
 star_commands = {"*cd": star_cd}

@@ -11,6 +11,9 @@
 
 """IP Lookup Plugin"""
 
+import ipaddress
+from collections.abc import Iterable, Iterator
+
 from radssh.ipmatch import glob_addresses, parse_address, parse_network
 
 # A network bigger than this is refused instead of expanded. A /16 is already
@@ -23,7 +26,9 @@ MAX_NETWORK_HOSTS = 1 << 16
 # Return an iterator if we accept responsibility, or None to pass
 
 
-def lookup(name):
+def lookup(
+    name: str,
+) -> Iterator[tuple[ipaddress.IPv4Address | ipaddress.IPv6Address, str, None]] | None:
     """Handle address, CIDR network, and fourth-octet glob notation"""
     try:
         return __generator([parse_address(name)])
@@ -54,7 +59,9 @@ def lookup(name):
     return None
 
 
-def __generator(x):
+def __generator(
+    x: Iterable[ipaddress.IPv4Address | ipaddress.IPv6Address],
+) -> Iterator[tuple[ipaddress.IPv4Address | ipaddress.IPv6Address, str, None]]:
     """Pass back 3-tuple (label, host, socket) - socket is None to defer actual connection til later"""
     for item in x:
         yield (item, str(item), None)

@@ -11,8 +11,10 @@
 
 """Finding and matching output content, or job return_code"""
 
+from typing import Any
 
-def _pattern_from(cmdline):
+
+def _pattern_from(cmdline: str) -> tuple[str, str]:
     """(command name, argument text) from the typed line.
 
     Deriving beats the old fixed offsets ([6:], [7:], [9:]): those encoded
@@ -23,7 +25,7 @@ def _pattern_from(cmdline):
     return head, rest if sep else ""
 
 
-def star_grep(cluster, logdir, cmdline, *args):
+def star_grep(cluster: Any, logdir: str | None, cmdline: str, *args: str) -> None:
     """Scan (not real grep) for string matches in stdout"""
     if not cluster.last_result:
         print("No results: no command has been run yet")
@@ -48,7 +50,7 @@ def star_grep(cluster, logdir, cmdline, *args):
                     )
 
 
-def star_match(cluster, logdir, cmdline, *args):
+def star_match(cluster: Any, logdir: str | None, cmdline: str, *args: str) -> None:
     """Combine *grep with *enable for hits (*match) or misses (*nomatch)"""
     if not cluster.last_result:
         # Must stop here, not fall through to enable([]): with no results the
@@ -60,12 +62,12 @@ def star_match(cluster, logdir, cmdline, *args):
     if name == "*nomatch":
         pattern = pattern_text.encode(cluster.defaults["character_encoding"])
 
-        def include_host(pattern, buffer):
+        def include_host(pattern: bytes, buffer: bytes) -> bool:
             return pattern not in buffer
     else:
         pattern = pattern_text.encode(cluster.defaults["character_encoding"])
 
-        def include_host(pattern, buffer):
+        def include_host(pattern: bytes, buffer: bytes) -> bool:
             return pattern in buffer
 
     enable_list = []
@@ -78,7 +80,7 @@ def star_match(cluster, logdir, cmdline, *args):
     cluster.enable(enable_list)
 
 
-def star_error(cluster, logdir, cmdline, *args):
+def star_error(cluster: Any, logdir: str | None, cmdline: str, *args: str) -> None:
     """Do a *enable for hosts with specific error code(s), or any non-zero if no list specified"""
 
     enable_hosts = []
@@ -108,9 +110,9 @@ def star_error(cluster, logdir, cmdline, *args):
         print("No hosts had matching error codes. No change to *enable was made")
 
 
-def star_noerror(cluster, logdir, cmdline, *args):
+def star_noerror(cluster: Any, logdir: str | None, cmdline: str, *args: str) -> None:
     """Do a *enable for only the hosts with success return codes from last command"""
-    star_error(cluster, logdir, "*error 0", 0)
+    star_error(cluster, logdir, "*error 0", "0")
 
 
 star_commands = {

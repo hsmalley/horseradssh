@@ -14,11 +14,12 @@
 import getpass
 import os
 import socket
+from typing import Any
 
 from radssh.authmgr import _importKey
 
 
-def push_key(cluster, logdir, cmd, *args):
+def push_key(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Use RadSSH facility to push out a public key into ~/.ssh/authorized_keys"""
     if not args:
         # prompt for key file

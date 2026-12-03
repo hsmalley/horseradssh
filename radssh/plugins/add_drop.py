@@ -13,12 +13,15 @@
 # Give user the ability to add or drop connections from the working
 # set of cluster connections.
 
+from collections.abc import Iterable
+from typing import Any
+
 import paramiko
 
 import radssh.ssh as ssh
 
 
-def star_add(cluster, logdir, cmd, *args):
+def star_add(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Add node connections to the cluster working set"""
     new_hosts = []
     for host in args:
@@ -44,19 +47,21 @@ def star_add(cluster, logdir, cmd, *args):
             print(f"{str(host):>14} : {status}")
 
 
-def star_drop(cluster, logdir, cmd, *args):
+def star_drop(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Drop node connections from the cluster - If hosts not listed, use the currently disabled hosts"""
+    hosts: Iterable[str]
     if args:
         hosts = args
     else:
         # If user didn't specify, implied drop of unauthenticated or disabled connections
-        hosts = {
+        implied = {
             k
             for k, v in cluster.connections.items()
             if not isinstance(v, paramiko.Transport) or not v.is_authenticated()
         }
-        hosts.update(cluster.disabled)
-        print(f"Dropping {len(hosts):d} disabled/unauthenticated connections")
+        implied.update(cluster.disabled)
+        hosts = implied
+        print(f"Dropping {len(implied):d} disabled/unauthenticated connections")
 
     for host in hosts:
         host_key = cluster.locate(host)

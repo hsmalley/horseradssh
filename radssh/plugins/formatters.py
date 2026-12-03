@@ -24,13 +24,15 @@ import fcntl
 import re
 import struct
 import termios
+from collections.abc import Iterator
+from typing import Any
 
 # See: http://misc.flogisoft.com/bash/tip_colors_and_formatting
 # Grab a broad range of colors that avoid the muddled dark on dark contrast
 palette = list(range(20, 230))
 
 
-def ansi256(tag, text):
+def ansi256(tag: tuple[Any, bool], text: str) -> Iterator[str]:
     """ANSI 256 colorized output with semi-restricted palette"""
     label, hilight = tag
     color = palette[hash(label) % len(palette)]
@@ -41,10 +43,10 @@ def ansi256(tag, text):
             yield f"\033[38;5;{int(color)}m[{label}] {line}\033[0m\n"
 
 
-def ansi256_rj(tag, text):
+def ansi256_rj(tag: tuple[Any, bool], text: str) -> Iterator[str]:
     """ANSI 256 colorized output, with host label right-justified"""
     label, hilight = tag
-    height, width = struct.unpack("hh", fcntl.ioctl(0, termios.TIOCGWINSZ, "1234"))
+    height, width = struct.unpack("hh", fcntl.ioctl(0, termios.TIOCGWINSZ, b"1234"))
 
     color = palette[hash(label) % len(palette)]
     for line in text.split("\n"):
@@ -55,7 +57,7 @@ def ansi256_rj(tag, text):
             yield f"\033[38;5;{int(color)}m{wide_line}[{label}]\033[0m\n"
 
 
-def ip_hash(hstr0):
+def ip_hash(hstr0: str) -> int:
     """Improved hashing when dealing with consecutive IP addresses"""
     hstr1 = re.sub("[^0-9]", ".", hstr0)
     hstr2 = hstr1.replace(".", "0")
@@ -64,7 +66,7 @@ def ip_hash(hstr0):
     return hval
 
 
-def ip_colorizer(tag, text):
+def ip_colorizer(tag: tuple[Any, bool], text: str) -> Iterator[str]:
     """Alternative ANSI colorized output - ensure that IP address ranges cycle colors more uniformly"""
     # Copied from standard colorizer, but with a custom hash function
     label, hilight = tag

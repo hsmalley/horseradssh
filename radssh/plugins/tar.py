@@ -21,6 +21,7 @@ where RadSSH can write local files with the stdout buffer content.
 import itertools
 import os
 import shlex
+from typing import Any
 
 from radssh.results import normal_completion
 
@@ -29,7 +30,7 @@ tar_options = {"*tar": "-cv", "*tgz": "-cvz", "*tbz": "-cvj"}
 tar_sequence = itertools.count(1)
 
 
-def tar_command(cluster, logdir, cmd, *args):
+def tar_command(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Gather remote files in bulk as tar/tbz/tgz archive"""
     if not logdir:
         print("*tar needs a session logdir to save into; set logdir in the config")
