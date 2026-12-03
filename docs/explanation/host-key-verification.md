@@ -43,7 +43,7 @@ Lines that remain unreadable:
 - Security-key variants `sk-ecdsa-*` / `sk-ssh-ed25519@openssh.com` (paramiko has no key classes for them)
 - `@cert-authority` entries load, but CA-chain validation is not performed: paramiko exposes no CA-signature API, so verification stays direct fingerprint comparison
 
-`KnownHosts.load()` logs one line per unreadable entry — `Skipping unloadable key line (<file>:<line>): <type> ...` — at the `ERROR` level, so the message shows at the default log level.
+`KnownHosts.load()` logs one line per unreadable entry — `Skipping unloadable key line (<file>:<line>): <line> [<reason>]` — at the `ERROR` level, so the message shows at the default log level. The reason is what `from_line` worked out (`Unsupported key type`, `ssh-dss host keys require Paramiko with DSSKey support`, ...).
 
 What happens to a host whose only pinned key is unreadable:
 
@@ -56,10 +56,10 @@ What happens to a host whose only pinned key is unreadable:
 
 RadSSH also replaces the negotiated key-type preference list with `ssh-ed25519,ecdsa-sha2-nistp256,ssh-rsa` (or your `HostKeyAlgorithms` setting) when a host yields no readable entries. The server therefore offers a key type other than the one you pinned.
 
-To check what a file parses (the method yields one tuple per matching entry, and `None` if the file does not exist):
+To check what a file parses, use the entry point the shell uses — the module-level `load()`, which substitutes an empty table when the file does not exist. (`matching_keys` yields one `HostKeyEntry` per matching line, never tuples; the `KnownHosts(...)` constructor itself raises `FileNotFoundError` on a missing file.)
 
 ```bash
-python -c "from radssh.known_hosts import KnownHosts; print(list(KnownHosts('$HOME/.ssh/known_hosts').matching_keys('web1.example.org')))"
+python -c "from radssh.known_hosts import load; print(list(load('$HOME/.ssh/known_hosts').matching_keys('web1.example.org')))"
 ```
 
 Ed25519 works for _client_ authentication (see `radssh/authmgr.py`). The limitation applies to host keys only. Adding the missing key types is tracked in [Explanation → Migration and roadmap](migration-and-roadmap.md).
