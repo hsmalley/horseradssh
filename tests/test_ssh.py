@@ -165,3 +165,35 @@ def test_log_result_writes_aggregate_and_per_host_files(tmp_path):
         assert not (tmp_path / "alpha.stderr").exists()
     finally:
         cluster.close_connections()
+
+
+def test_run_command_abandons_batch_when_result_polling_keeps_failing():
+    # A results path that raises on every poll can never drain self.pending:
+    # run_command must give up loudly instead of spinning forever. The old
+    # catch-all logged and looped, which turned any persistent bug in the
+    # results path into an infinite hot loop over the console queue.
+    from radssh.console import RadSSHConsole, monochrome
+
+    console = RadSSHConsole(formatter=monochrome)
+    cluster = ssh.Cluster([], console=console, defaults={"ssh_config": ""})
+    try:
+        messages = []
+        cluster.console.q.put = lambda item: messages.append(item)
+        cluster.connections = {"alpha": object()}
+
+        def broken_poll():
+            raise RuntimeError("poll path is broken")
+
+        original_dispatcher = cluster.dispatcher
+        cluster.dispatcher.async_results = broken_poll
+
+        result = cluster.run_command("uptime")
+
+        # Returned instead of hanging, said so on the console, dropped the
+        # uncollectable batch, and swapped in a clean dispatcher
+        assert result == {}
+        assert cluster.pending == {}
+        assert cluster.dispatcher is not original_dispatcher
+        assert any("Abandoned" in text for _tag, text in messages)
+    finally:
+        cluster.close_connections()

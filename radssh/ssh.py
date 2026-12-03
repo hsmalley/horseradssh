@@ -954,6 +954,8 @@ class Cluster:
                         )
                     ] = k
             # Wait for background jobs to complete
+            poll_failures = 0
+            pending_at_last_failure = len(self.pending)
             while self.pending:
                 try:
                     self.console.status(f"Completed on {len(result):d}/{int(total):d} hosts")
@@ -1014,7 +1016,36 @@ class Cluster:
                             (("CONSOLE", True), "To kill: Press <Ctrl-C> again within 2 seconds")
                         )
                 except Exception as e:
+                    # A poll that fails with nothing drained can never empty
+                    # pending, so this loop would spin forever, flooding the
+                    # console. Count consecutive no-progress failures and
+                    # abandon the batch once they add up.
+                    if len(self.pending) == pending_at_last_failure:
+                        poll_failures += 1
+                    else:
+                        # Jobs did drain between failures - progress, not a
+                        # stuck poll; start counting over
+                        poll_failures = 1
+                    pending_at_last_failure = len(self.pending)
                     self.console.q.put((("EXCEPTION", True), f"{str(e)}"))
+                    if poll_failures > 5:
+                        abandoned = len(self.pending)
+                        self.pending.clear()
+                        # Same abandonment update_connections uses for a
+                        # dispatcher it cannot drain: fresh queues and pool,
+                        # so results of the abandoned jobs (already queued, or
+                        # completed later) can never surface in a later batch
+                        self.dispatcher.terminate()
+                        self.dispatcher = Dispatcher(
+                            outQ=queue.Queue(), threadpool_size=self.dispatcher.threadpool_size
+                        )
+                        self.console.q.put(
+                            (
+                                ("EXCEPTION", True),
+                                f"Abandoned {abandoned:d} outstanding jobs - result polling keeps failing",
+                            )
+                        )
+                        break
             self.console.join()
             self.console.status(f"Completed on {len(result):d}/{int(total):d} hosts")
 
