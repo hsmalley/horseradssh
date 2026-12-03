@@ -1,15 +1,36 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
+  "extends": ["config:recommended", ":enablePreCommit"],
+  "dependencyDashboard": true,
   "labels": ["dependencies"],
   "prConcurrentLimit": 5,
-  "enabledManagers": ["pre-commit", "github-actions"],
+  "enabledManagers": ["pre-commit", "github-actions", "pep621", "pyenv"],
+  "rangeStrategy": "update-lockfile",
+  "lockFileMaintenance": { "enabled": true },
   "packageRules": [
     {
       "description": "One grouped PR for routine pre-commit hook bumps",
       "matchManagers": ["pre-commit"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "pre-commit hooks"
+    },
+    {
+      "description": "One grouped PR for routine action bumps; majors stay separate and reviewable",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "github-actions"
+    },
+    {
+      "description": "Python bumps grouped like Dependabot's python-dependencies, so the deliberate overlap produces look-alike PRs",
+      "matchManagers": ["pep621"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "python-dependencies"
+    },
+    {
+      "description": "requires-python is a compatibility claim, not a routine bump - a bot PR would show green CI without moving the test matrix",
+      "matchManagers": ["pep621"],
+      "matchDepTypes": ["requires-python"],
+      "enabled": false
     }
   ]
 }

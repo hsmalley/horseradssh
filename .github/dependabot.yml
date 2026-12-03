@@ -1,8 +1,11 @@
-# Dependabot scope: the pip ecosystem (the Python dependencies declared in
-# pyproject.toml - Renovate is configured here for pre-commit hooks and
-# GitHub Actions only, so the two do not overlap), plus security updates for
-# anything else it supports. Version updates for pre-commit hooks and GitHub
-# Actions are handled by Renovate (renovate.json) to avoid duplicate PRs.
+# Dependabot scope: the pip ecosystem (the floors declared in pyproject.toml)
+# plus security updates for anything it supports. NOTE: this deliberately
+# OVERLAPS Renovate, which is also configured for Python (pep621 + uv.lock -
+# the lockfile-moving updates) on top of pre-commit hooks, GitHub Actions,
+# and .python-version, under a dependency dashboard. Dependabot brings GitHub
+# security advisories; Renovate brings breadth and the dashboard. Group names
+# match on both sides (python-dependencies), so duplicate PRs look alike -
+# close whichever you prefer.
 version: 2
 updates:
   - package-ecosystem: "pip"
