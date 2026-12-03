@@ -8,6 +8,10 @@ name: Real-SSH sweep
 on:
   workflow_dispatch:
 
+# Least privilege: checkout is the only GITHUB_TOKEN use in this workflow
+permissions:
+  contents: read
+
 jobs:
   sweep:
     runs-on: ubuntu-latest
