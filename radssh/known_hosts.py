@@ -266,9 +266,14 @@ class KnownHosts:
                                 self._wildcards.append((h, offset + lineno))
                             else:
                                 self._index[h].append(offset + lineno)
-                except UnreadableKey, TypeError:
+                except (UnreadableKey, TypeError) as e:
+                    # e.args[0] is the worked-out reason ("ssh-dss host keys
+                    # require...", "Unknown certificate type", ...); without it
+                    # the operator sees the line but not why it was rejected
+                    reason = e.args[0] if getattr(e, "args", None) else e
                     logging.getLogger("radssh.keys").error(
-                        f"Skipping unloadable key line ({filename}:{int(lineno + 1):d}): {line}"
+                        f"Skipping unloadable key line ({filename}:{int(lineno + 1):d}): "
+                        f"{line} [{reason}]"
                     )
 
     def save(self, filename=None):

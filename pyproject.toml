@@ -60,6 +60,8 @@ version = { attr = "radssh.version" }
 # ruff format normalizes parenthesized multi-type except clauses to that bare
 # form and will strip hand-added parens. Write multi-type excepts bare (or
 # split them into separate clauses); re-parenthesizing fights the formatter.
+# The exception is `except (A, B) as e:` — binding a name needs the parens,
+# and ruff keeps them there.
 target-version = "py314"
 line-length = 100
 extend-exclude = [
