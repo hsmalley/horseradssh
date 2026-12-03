@@ -654,9 +654,9 @@ def main(argv=None):
         print("Usage: python -m radssh.authmgr [--show-secrets] <authfile> [...]")
     for authfile in argv:
         authfile = os.path.expanduser(authfile)
-        # Empty string by design - this CLI dumps an authfile and holds
-        # no credential of its own
-        sample = AuthManager(os.path.basename(authfile), auth_file=authfile, default_password="")
+        # Bandit B106: empty string by design - this CLI dumps an authfile
+        # and holds no credential of its own
+        sample = AuthManager(os.path.basename(authfile), auth_file=authfile, default_password="")  # nosec B106
         print("\nLoaded authfile:", authfile)
         dump_auth(sample, show_secrets=show_secrets)
 

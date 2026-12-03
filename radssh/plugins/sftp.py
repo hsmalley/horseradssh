@@ -57,7 +57,7 @@ from radssh.results import HostResult
 # must stay unquoted.
 # Bandit B108: /tmp is the documented default (plugin.sftp.temp_dir) and
 # every push lands under a random per-invocation suffix, never a fixed name.
-settings = {"temp_dir": "/tmp", "script_exec": "sh -c %s"}
+settings = {"temp_dir": "/tmp", "script_exec": "sh -c %s"}  # nosec B108
 
 
 def _remote_command(dstfile, extra_args):
