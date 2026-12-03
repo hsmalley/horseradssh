@@ -93,12 +93,12 @@ With `quota.bytes=0` (the default), each host's complete stdout and stderr stays
 
 ## Plugins and auth
 
-| Setting           | Default            | Description                                                                                                                                                                                                |
-| ----------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plugins`         | (none)             | Plugin directories, separated by `;`. The shell appends its own system plugin directory. Directories listed here are imported as code at startup—part of your trusted computing base                       |
-| `disable_plugins` | (none)             | Comma-separated plugin names to skip                                                                                                                                                                       |
-| `authfile`        | `~/.radssh_auth`   | AuthFile path                                                                                                                                                                                              |
-| `user.settings`   | `~/.radssh_config` | Override for the user settings file; blank disables user settings. Keep this file private (`0600`): it names plugin directories that load as code, and unlike the auth file it carries no permission check |
+| Setting           | Default            | Description                                                                                                                                                                                                                                                                                                 |
+| ----------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugins`         | (none)             | Plugin directories, separated by `;`. The shell appends its own system plugin directory. Directories listed here are imported as code at startup—part of your trusted computing base. `python -m radssh.plugins install <file>` copies plugins to `~/.radssh/plugins`; add that directory here to load them |
+| `disable_plugins` | (none)             | Comma-separated plugin names to skip                                                                                                                                                                                                                                                                        |
+| `authfile`        | `~/.radssh_auth`   | AuthFile path                                                                                                                                                                                                                                                                                               |
+| `user.settings`   | `~/.radssh_config` | Override for the user settings file; blank disables user settings. Keep this file private (`0600`): it names plugin directories that load as code, and unlike the auth file it carries no permission check                                                                                                  |
 
 ## Plugin-specific settings
 

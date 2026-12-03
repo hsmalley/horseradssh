@@ -184,3 +184,22 @@ def test_jumpbox_reauth_carries_the_typed_password_without_deprecated_kwargs(mon
         assert all(str(a.default_passwords[None]) == "typed-pw" for a in attempts[1:])
     finally:
         jumpbox.jb.cluster.close_connections()
+
+
+def test_err_with_a_non_numeric_argument_prints_usage(capsys):
+    # R22: int() blew up before the guarded loop and surfaced as
+    # "Invoking *command failed: ValueError" with no usage hint
+    from radssh.plugins.grep import star_error
+
+    star_error(_FakeCluster(), None, "*err", "abc")
+    assert "Usage: *err" in capsys.readouterr().out
+
+
+def test_pattern_comes_from_the_typed_name_not_a_fixed_offset():
+    # R22: cmdline[6:]/[7:]/[9:] encoded each command's name length - a
+    # renamed or aliased handler would silently shift the pattern
+    from radssh.plugins.grep import _pattern_from
+
+    assert _pattern_from("*grep foo  bar") == ("*grep", "foo  bar")
+    assert _pattern_from("*nomatch x y") == ("*nomatch", "x y")
+    assert _pattern_from("*match") == ("*match", "")

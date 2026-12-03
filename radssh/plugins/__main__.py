@@ -21,6 +21,7 @@ Utility program to install or list available plugins.
 import os
 import shutil
 import sys
+import warnings
 
 import radssh
 import radssh.plugins
@@ -36,9 +37,17 @@ def install(plugin, dest):
     """
     Install a single plugin module
     """
-    # Use discover_plugin to test load, and display warnings if plugin has issues
-    # Install anyway (may consider blocking)
-    init, lookup, cmds = radssh.plugins.discover_plugin(plugin)
+    # discover_plugin warns and returns (None, None, {}) for a module it
+    # could not load. The old comment said "Install anyway (may consider
+    # blocking)" - copying broken code onto the startup path was never the
+    # offer (R19): a module that fails discovery is refused, with why.
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        radssh.plugins.discover_plugin(plugin)
+    for warning in caught:
+        if issubclass(warning.category, RuntimeWarning):
+            print(f"Not installing {plugin}: {warning.message}")
+            return
     try:
         shutil.copy(plugin, dest)
         print("Installed plugin:", plugin)
@@ -51,8 +60,13 @@ def install_plugins(*args):
     if not args:
         print("Nothing to install")
         return
-    install_dir = os.path.dirname(radssh.plugins.__file__)
+    # The user's own plugin directory, not site-packages: a uv-managed or
+    # system install is not writable in steady state, and code shipped by
+    # the package should not mix with code added later (R19)
+    install_dir = os.path.expanduser("~/.radssh/plugins")
+    os.makedirs(install_dir, mode=0o700, exist_ok=True)
     print("Installing plugins into", install_dir)
+    print(f'Add "{install_dir}" to the plugins setting to load them at startup')
     for x in args:
         if os.path.isdir(x):
             for plugin in sorted(os.listdir(x)):

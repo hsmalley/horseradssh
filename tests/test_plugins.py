@@ -74,3 +74,28 @@ def test_genders_plugin_loads_without_the_optional_package(capsys):
     gp.gender_lookup(None, None, "*genders")
     assert "genders package not installed" in capsys.readouterr().out
     assert "*genders" in gp.star_commands
+
+
+def test_install_targets_the_user_directory_and_refuses_broken_modules(
+    tmp_path, monkeypatch, capsys
+):
+    # R19: install() copied into site-packages (unwritable under uv in
+    # steady state) and installed modules that failed discovery - the old
+    # comment read "Install anyway (may consider blocking)"
+    import radssh.plugins.__main__ as plugin_cli
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    good = tmp_path / "good_plugin.py"
+    good.write_text("star_commands = {}\n")
+    bad = tmp_path / "bad_plugin.py"
+    bad.write_text("raise RuntimeError('boom')\n")
+
+    plugin_cli.install_plugins(str(good), str(bad))
+
+    target = tmp_path / ".radssh" / "plugins"
+    out = capsys.readouterr().out
+    assert (target / "good_plugin.py").exists()
+    assert not (target / "bad_plugin.py").exists()
+    assert "Not installing" in out and "boom" in out
+    assert "plugins setting" in out  # the enable hint
+    assert oct(target.stat().st_mode)[-3:] == "700"

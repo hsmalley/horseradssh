@@ -15,6 +15,7 @@ import ast
 import atexit
 import os
 import pprint
+import re
 
 vcr = None
 shell = None
@@ -49,8 +50,15 @@ class Recorder:
         with open(self.filename, "a") as f:
             f.write("\n".join(self.data))
         if self.vars:
+            # user_vars fills from input() at % prompts - a %PASSWORD%
+            # landed here verbatim (R24). Redact secret-looking NAMES in
+            # the file; the live dict keeps its real values for the session
+            saved = {
+                k: "<redacted>" if re.search(r"pass|secret|token|key|cred", str(k), re.I) else v
+                for k, v in self.vars.items()
+            }
             with open(self.filename + ".vars", "w") as f:
-                f.write(pprint.pformat(self.vars))
+                f.write(pprint.pformat(saved))
 
 
 def command_listener(cmd):
@@ -100,6 +108,9 @@ def record(cluster, logdir, cmd, *args):
         print(f"Saved existing recording to {vcr.filename} ({len(vcr.data):d} lines)")
     vcr = Recorder(filename, cluster.user_vars)
     print(f"Started new recording to {filename}")
+    print(
+        f"Note: session variables are saved to {filename}.vars with secret-looking names redacted"
+    )
 
 
 def pause(cluster, logdir, cmd, *args):

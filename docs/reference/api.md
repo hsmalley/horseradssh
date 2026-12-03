@@ -14,14 +14,13 @@ Main entry point for programmatic use.
 Cluster(hostlist, auth=None, console=None, mux=None, defaults=None)
 ```
 
-| Argument              | Description                                                                                                                                                                                                             |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hostlist`            | List of `(label, hostname_or_socket)` pairs. Socket may be `None` (connect by hostname).                                                                                                                                |
-| `auth`                | An `AuthManager` for authentication. If omitted, `Cluster` creates one from environment defaults (`config.default_username()`: `$SSH_USER`, `$USER`, `$USERNAME`, then the OS-reported login) and `./.radssh_authfile`. |
-| `console`             | A `RadSSHConsole`. If omitted, RadSSH creates a default color console.                                                                                                                                                  |
-| `mux`                 | Multiplexing configuration dict, populated by `Cluster.multiplex()`. Each mux value is addressable as `<label>:<index>` in command templates.                                                                           |
-| `defaults`            | Optional settings dict. Any key you omit is filled from the built-in defaults, so a partial dict works; keys you supply win. The dict you pass is copied—RadSSH never writes into it.                                   |
-                                                                                                                                                                                        |
+| Argument   | Description                                                                                                                                                                                                             |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hostlist` | List of `(label, hostname_or_socket)` pairs. Socket may be `None` (connect by hostname).                                                                                                                                |
+| `auth`     | An `AuthManager` for authentication. If omitted, `Cluster` creates one from environment defaults (`config.default_username()`: `$SSH_USER`, `$USER`, `$USERNAME`, then the OS-reported login) and `./.radssh_authfile`. |
+| `console`  | A `RadSSHConsole`. If omitted, RadSSH creates a default color console.                                                                                                                                                  |
+| `mux`      | Multiplexing configuration dict, populated by `Cluster.multiplex()`. Each mux value is addressable as `<label>:<index>` in command templates.                                                                           |
+| `defaults` | Optional settings dict. Any key you omit is filled from the built-in defaults, so a partial dict works; keys you supply win. The dict you pass is copied—RadSSH never writes into it.                                   |
 
 ### `run_command(template, initial_input=None)`
 

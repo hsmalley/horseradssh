@@ -267,3 +267,24 @@ def test_record_without_a_logdir_refuses_instead_of_raising(capsys):
     assert started is not None and started.filename == "/tmp/definitely-not-reached.tape"
     vcr_plugin.vcr = None
     started.filename += ".stop"  # keep eject() from writing the tape at exit
+
+
+def test_record_saves_variables_with_secret_names_redacted(tmp_path, capsys):
+    # R24: user_vars fills from input() at % prompts - a %PASSWORD% was
+    # written to <tape>.vars verbatim, and an explicit tape path can land
+    # outside the 0700 session logdir
+    import radssh.plugins.vcr as vcr_plugin
+
+    vcr_plugin.vcr = None
+    cluster = SimpleNamespace(user_vars={"PASSWORD": "s3cret", "PATH": "/bin"})
+    vcr_plugin.record(cluster, str(tmp_path), "*record", "tape.vcr")
+    vcr_plugin.vcr.feed("uptime")
+    vcr_plugin.vcr.save()
+
+    out = capsys.readouterr().out
+    assert ".vars" in out and "redacted" in out
+    vars_text = (tmp_path / "tape.vcr.vars").read_text()
+    assert "s3cret" not in vars_text
+    assert "<redacted>" in vars_text and "/bin" in vars_text
+    assert cluster.user_vars["PASSWORD"] == "s3cret"  # live dict untouched
+    vcr_plugin.vcr = None

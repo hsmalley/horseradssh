@@ -12,13 +12,24 @@
 """Finding and matching output content, or job return_code"""
 
 
+def _pattern_from(cmdline):
+    """(command name, argument text) from the typed line.
+
+    Deriving beats the old fixed offsets ([6:], [7:], [9:]): those encoded
+    each command's name length, so a renamed or aliased handler would
+    silently shift the pattern (R22).
+    """
+    head, sep, rest = cmdline.partition(" ")
+    return head, rest if sep else ""
+
+
 def star_grep(cluster, logdir, cmdline, *args):
     """Scan (not real grep) for string matches in stdout"""
     if not cluster.last_result:
         print("No results: no command has been run yet")
         return
     # Get from cmdline, not args as it might have significant space
-    pattern = cmdline[6:].encode(cluster.defaults["character_encoding"])
+    pattern = _pattern_from(cmdline)[1].encode(cluster.defaults["character_encoding"])
     for host in cluster:
         job = cluster.last_result.get(host)
         # A failed job's result is the exception, not a CommandResult
@@ -45,13 +56,14 @@ def star_match(cluster, logdir, cmdline, *args):
         print("No results: no command has been run yet")
         return
 
-    if cmdline.startswith("*nomatch"):
-        pattern = cmdline[9:].encode(cluster.defaults["character_encoding"])
+    name, pattern_text = _pattern_from(cmdline)
+    if name == "*nomatch":
+        pattern = pattern_text.encode(cluster.defaults["character_encoding"])
 
         def include_host(pattern, buffer):
             return pattern not in buffer
     else:
-        pattern = cmdline[7:].encode(cluster.defaults["character_encoding"])
+        pattern = pattern_text.encode(cluster.defaults["character_encoding"])
 
         def include_host(pattern, buffer):
             return pattern in buffer
@@ -70,7 +82,13 @@ def star_error(cluster, logdir, cmdline, *args):
     """Do a *enable for hosts with specific error code(s), or any non-zero if no list specified"""
 
     enable_hosts = []
-    specific_codes = [int(x) for x in args]
+    try:
+        specific_codes = [int(x) for x in args]
+    except ValueError:
+        # The old int() blew up before the guarded loop, surfacing as
+        # "Invoking *command failed: ValueError" with no usage hint (R22)
+        print("Usage: *err [return code ...] (no arguments: every non-zero host)")
+        return
     for host in cluster:
         try:
             job = cluster.last_result[host]
