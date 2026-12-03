@@ -41,7 +41,7 @@ from .console import RadSSHConsole, user_password
 from .dispatcher import Dispatcher, UnfinishedJobs
 from .ipmatch import glob_addresses, parse_address, parse_network, peer_address
 from .keepalive import KeepAlive, ServerNotResponding
-from .results import HostResult
+from .results import NORMAL_COMPLETIONS, HostResult
 from .streambuffer import StreamBuffer
 
 # Fallback abort event for direct exec_command callers. Cluster.run_command
@@ -429,8 +429,11 @@ def prime_persistent_session(s: Any, stdout: StreamBuffer) -> bytes | None:
 
 def _uses_persistent_session(t: Any) -> bool:
     """True when exec_command will talk to a force_tty persistent session instead of a fresh exec channel"""
+    # list() snapshot: the transport thread opens/closes channels while we
+    # scan, and iterating the live view raises RuntimeError ("dictionary
+    # changed size during iteration") out of every connect-time check
     return isinstance(t, paramiko.Transport) and any(
-        s.get_name() == t.remote_version for s in t._channels.values()
+        s.get_name() == t.remote_version for s in list(t._channels.values())
     )
 
 
@@ -466,19 +469,7 @@ def exec_command(
         # creating a single-use session with exec_command, which gives true process termination (exit_status_ready)
         # and process return code capabilities.
         persistent_session = None
-        for s in t._channels.values():
-            if s.get_name() == t.remote_version:
-                persistent_session = s
-                persist_prompt = prime_persistent_session(s, stdout)
-                s.send(f"{cmd}\n")
-                break
-        else:
-            s = t.open_session()
-            s.set_name(t.name)
-            xcmd = cmd
-            s.exec_command(xcmd)  # nosec B601
-        if initial_input and not persistent_session:
-            s.sendall(initial_input.encode(encoding, "replace"))
+        s: Any = None
         stdout_eof = stderr_eof = False
         quiet_increment = 0.4
         quiet_time: float = 0
@@ -488,13 +479,36 @@ def exec_command(
         # that can run ping()
         keepalive = KeepAlive(t)
         try:
+            # Channel setup belongs INSIDE the try: open_session/exec/send
+            # and prime_persistent_session reach for a transport that died
+            # between the is_authenticated() check and now, and an exception
+            # here used to escape exec_command entirely instead of coming
+            # back as a failed result (and skipped the channel close).
+            # list() the channels: the transport thread mutates the dict we
+            # scan for the persistent session
+            for s in list(t._channels.values()):
+                if s.get_name() == t.remote_version:
+                    persistent_session = s
+                    persist_prompt = prime_persistent_session(s, stdout)
+                    s.send(f"{cmd}\n")
+                    break
+            else:
+                s = t.open_session()
+                s.set_name(t.name)
+                xcmd = cmd
+                s.exec_command(xcmd)  # nosec B601
+            if initial_input and not persistent_session:
+                s.sendall(initial_input.encode(encoding, "replace"))
             while not (stdout_eof and stderr_eof and s.exit_status_ready()):
                 # Read from stdout socket
                 s.settimeout(quiet_increment)
                 try:
                     data = s.recv(16384)
-                    quiet_time = 0
                     if data:
+                        # The idle clock stops only on actual output:
+                        # resetting it before the data check also reset it
+                        # on EOF, pinning quiet_time at 0 forever
+                        quiet_time = 0
                         stdout.push(data)
                         if persistent_session:
                             if persist_prompt and persist_prompt in data:
@@ -504,20 +518,29 @@ def exec_command(
                             if data.strip().endswith(b"--More--"):  # recv() yields bytes
                                 s.sendall(" ")
                     else:
+                        # Channel EOF: recv() now returns b"" immediately and
+                        # will never time out again. Block on status_event
+                        # instead of spinning at 100Hz, and credit the wait
+                        # to quiet_time - otherwise keepalive and the time
+                        # quota never fire while a closed stream spins until
+                        # Ctrl-C. In paramiko exit_status_ready() is
+                        # "closed or status_event.is_set()", so an
+                        # immediately-true wait means the loop exits at the
+                        # next condition check and the credit never matters
                         stdout_eof = True
-                        # Avoid wild CPU-bound thrashing under Python3 GIL
-                        s.status_event.wait(0.01)
+                        s.status_event.wait(quiet_increment)
+                        quiet_time += quiet_increment
                 except TimeoutError:
                     # Push out a (nothing) in case the queue needs to do a time-based dump
                     stdout.push("")
                     quiet_time += quiet_increment
-                    try:
-                        if quiet_time > 5.0:
-                            keepalive.ping()
-                    except ServerNotResponding:
-                        t.close()
-                        process_completion = "*** Server Not Responding ***"
-                        break
+                try:
+                    if quiet_time > 5.0:
+                        keepalive.ping()
+                except ServerNotResponding:
+                    t.close()
+                    process_completion = "*** Server Not Responding ***"
+                    break
                 # Read from stderr socket, non-blocking: paramiko raises
                 # PipeTimeout -> socket.timeout when the buffer is empty, and
                 # returns b"" only when the pipe is genuinely closed — so a
@@ -564,11 +587,23 @@ def exec_command(
             logging.getLogger("radssh").warning("exec_command aborted for %s: %s", host, failure)
         finally:
             keepalive.restore()
-            if not persistent_session:
+            if s is not None and not persistent_session:
                 s.close()
             stdout.close()
             stderr.close()
-        if persistent_session:
+        if (
+            persistent_session
+            and failure is None
+            and return_code is None
+            and any(str(process_completion).startswith(m) for m in NORMAL_COMPLETIONS)
+        ):
+            # A persistent session has no real exit status: report 0 only for
+            # a completion that actually finished (prompt returned, presumed
+            # complete, clean loop exit). The old unconditional assignment
+            # overwrote return_code = None after an abort, quota limit,
+            # server-not-responding, or exception - an aborted run reported
+            # rc 0 to every consumer that trusts the code alone (*grep,
+            # *err, summarize_return_codes callers)
             return_code = 0
         if failure is not None:
             process_completion = f"*** Failed: {failure} ***"
@@ -626,8 +661,9 @@ def close_connection(t: Any, k: str, signoff: str = "") -> None:
     """Close Paramiko transport connections"""
     if isinstance(t, paramiko.Transport):
         if t.is_authenticated():
-            # Scan for persistent session, and sign-off cleanly
-            for s in t._channels.values():
+            # Scan for persistent session, and sign-off cleanly. list()
+            # snapshot: the transport thread mutates _channels while we scan
+            for s in list(t._channels.values()):
                 if s.get_name() == t.remote_version:
                     s.send("\n".join(signoff.split(";")) + "\n")
         t.close()

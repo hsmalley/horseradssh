@@ -741,3 +741,108 @@ def test_exec_command_leaves_no_event_when_there_was_none():
     assert "completion_event" not in transport.__dict__
     ssh.exec_command("node1", transport, "uptime", ssh.Quota(), None)
     assert "completion_event" not in transport.__dict__
+
+
+def test_persistent_session_scan_survives_a_concurrent_channel_change():
+    # The transport thread opens/closes channels while we scan the live
+    # dict view: RuntimeError ("dictionary changed size during iteration")
+    # escaped _uses_persistent_session, exec_command's own scan, and
+    # close_connection's sign-off. The scan must snapshot first.
+    transport = _FakeTransport()
+
+    class _ChurningChannel:
+        def __init__(self):
+            self.churned = False
+
+        def get_name(self):
+            if not self.churned:
+                self.churned = True
+                transport._channels["late"] = object()  # resize mid-scan
+            return "SSH-2.0-CHURN"
+
+    channel = _ChurningChannel()
+    transport._channels["session"] = channel
+    assert ssh._uses_persistent_session(transport) is False
+    assert channel.churned  # the mutation really happened during the scan
+
+
+def test_exec_command_channel_setup_failure_returns_a_failed_result():
+    # open_session/exec ran OUTSIDE the try: a transport that died between
+    # is_authenticated() and now raised straight out of exec_command, and
+    # the dispatcher stored the exception instead of a CommandResult.
+    class _DeadTransport(_FakeTransport):
+        def open_session(self):
+            raise OSError("connection gone")
+
+    result = ssh.exec_command("node1", _DeadTransport(), "uptime", ssh.Quota(), None)
+    assert result.status == "*** Failed: OSError: connection gone ***"
+    assert result.return_code is None
+    assert result.stdout == b""
+
+
+def test_exec_command_eof_before_exit_status_still_enforces_the_time_quota():
+    # Both streams at EOF while exit_status_ready() stays False: recv()
+    # returns b"" immediately and never times out, the old code reset
+    # quiet_time on that b"" too, and the loop spun at 100Hz forever -
+    # quota.time and keepalive never fired. The EOF wait must advance the
+    # idle clock.
+    ssh.user_abort.clear()
+    abort = threading.Event()
+
+    class _HungChannel(_FakeChannel):
+        """Streams closed; exit status never arrives.
+
+        status_event is pre-set so the EOF waits wake instantly and the
+        quota - not wall time - ends the run. After 21 reads without a
+        quota break the channel trips abort: a regressed loop that never
+        advances quiet_time then FAILS the assertion quickly instead of
+        spinning forever (the autouse _no_prompt_delay fixture patches
+        time.sleep process-wide, so a time-based watchdog would fire on
+        the first pass).
+        """
+
+        def __init__(self):
+            super().__init__()
+            self.status_event.set()
+            self.reads = 0
+
+        def recv(self, nbytes):
+            self.reads += 1
+            if self.reads > 21:
+                abort.set()
+            return b""
+
+        def exit_status_ready(self):
+            return False
+
+    result = ssh.exec_command(
+        "node1",
+        _FakeTransport(session=_HungChannel()),
+        "sleep 100",
+        ssh.Quota({"quota.time": 1}),
+        None,
+        abort_event=abort,
+    )
+    assert result.status.startswith("*** Time Limit (1) Reached ***")
+
+
+def test_persistent_abort_does_not_report_return_code_zero():
+    # `if persistent_session: return_code = 0` ran unconditionally after
+    # the loop: an aborted or quota-killed force_tty run reported rc 0 to
+    # every consumer that trusts the code alone (*grep, *err). Only a
+    # completion inside NORMAL_COMPLETIONS earns the 0.
+    ssh.user_abort.clear()
+    channel = _FakeChannel(
+        recv_script=[b"router1#", b"uptime"],
+        name="SSH-2.0-OpenSSH_9.6",  # discovery key: name == transport.remote_version
+    )
+    transport = _FakeTransport(channels={0: channel})
+    abort = threading.Event()
+    abort.set()
+
+    result = ssh.exec_command("node1", transport, "uptime", ssh.Quota(), None, abort_event=abort)
+
+    assert result.status == "*** <Ctrl-C> Abort ***"
+    assert result.return_code is None
+    # the session itself must survive the aborted command
+    assert not channel.closed
