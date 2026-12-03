@@ -424,7 +424,7 @@ def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=N
                             stdout_eof = True
                             process_completion = "*** Returned To Prompt ***"
                             break
-                        if data.strip().endswith("--More--"):
+                        if data.strip().endswith(b"--More--"):  # recv() yields bytes
                             s.sendall(" ")
                 else:
                     stdout_eof = True

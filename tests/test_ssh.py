@@ -403,6 +403,24 @@ def test_exec_command_drives_a_persistent_force_tty_session_to_its_prompt():
     assert b"Start of Exec" in result.stdout
 
 
+def test_force_tty_pager_prompt_is_compared_as_bytes():
+    # Pre-fix: endswith("--More--") on recv()'s bytes raised TypeError, the
+    # dispatcher stored the exception as the job result, and every pager hit
+    # reported a failed host — exactly the case the check exists to handle
+    # (force_tty hosts whose pager survived signon=term length 0)
+    ssh.user_abort.clear()
+    channel = _FakeChannel(
+        recv_script=[b"router1#", b"show ip route --More--", b"router1#"],
+        name="SSH-2.0-OpenSSH_9.6",  # discovery key: name == transport.remote_version
+    )
+    transport = _FakeTransport(channels={0: channel})
+
+    result = ssh.exec_command("node1", transport, "show ip route", ssh.Quota(), None)
+
+    assert " " in channel.sent_all  # pager advanced with a space
+    assert result.status == "*** Returned To Prompt ***"
+
+
 def test_every_radssh_loglevel_value_maps_to_a_paramiko_level():
     # A 1000-host fleet run logged "Unknown LogLevel (CRITICAL)" once per
     # connection: Cluster injects the cluster loglevel into ssh_config when
