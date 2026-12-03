@@ -41,6 +41,7 @@ import hashlib
 import os
 import stat
 import tempfile
+import uuid
 
 from radssh.plugins import StarCommand
 from radssh.results import HostResult
@@ -90,14 +91,32 @@ def script_file_runner(cluster, logdir, cmd, *args):
 
     with open(srcfile, "rb") as f:
         script_hash = hashlib.sha256(f.read()).hexdigest()
-    dstfile = os.path.join(settings["temp_dir"], os.path.basename(srcfile))
+    # Unpredictable destination: /tmp is shared on multi-user hosts, and a
+    # name derived only from the local basename lets anyone there pre-plant a
+    # file (or symlink) at the exact path this push will use. The suffix
+    # cannot be guessed before the push runs, so the put creates the file.
+    dstfile = os.path.join(
+        settings["temp_dir"],
+        f"{os.path.basename(srcfile)}.{uuid.uuid4().hex[:12]}",
+    )
     put_result = cluster.sftp(srcfile, dstfile)
     # No trailing space when the script takes no arguments: this string
     # becomes HostResult.command in the report
     remote_cmd = dstfile if len(args) == 1 else f"{dstfile} {' '.join(args[1:])}"
     if settings["script_exec"]:
         remote_cmd = settings["script_exec"] % remote_cmd
-    run_result = cluster.run_command(remote_cmd)
+    # Execute only where the put landed. Running unconditionally would run a
+    # stale - or pre-planted - file on any host whose transfer failed, with
+    # the failure visible only in the report printed after the fact.
+    failed_put = {
+        host for host in targets if host not in put_result or not put_result[host].completed
+    }
+    saved_disabled = set(cluster.disabled)
+    cluster.disabled.update(failed_put)
+    try:
+        run_result = cluster.run_command(remote_cmd)
+    finally:
+        cluster.disabled = saved_disabled
 
     # One record per targeted host. sftp() silently skips hosts whose
     # transport is unusable (absent from put_result): those are

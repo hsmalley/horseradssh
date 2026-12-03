@@ -8,6 +8,12 @@
 # Usage:
 #   ./benchmarks/sshd_fleet.sh up    [count] [base_port]   # default 1000 22000
 #   ./benchmarks/sshd_fleet.sh down
+#
+# TEST HARNESS ONLY. The container sshd runs StrictModes=no, the harness
+# connects with StrictHostKeyChecking=no and PasswordAuthentication=no, and
+# every key is a throwaway created on first "up" (private key 0600, never in
+# git). All listeners bind 127.0.0.1 on a disposable rootless container.
+# None of this configuration belongs anywhere outside a local benchmark.
 set -euo pipefail
 
 NAME="horseradssh-fleet"

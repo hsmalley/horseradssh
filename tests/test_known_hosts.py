@@ -73,6 +73,9 @@ def test_default_hostkeyalgorithms_prefers_ed25519_and_omits_dss():
     algorithms = DEFAULT_HOSTKEY_ALGORITHMS.split(",")
     assert algorithms[0] == "ssh-ed25519"
     assert "ssh-dss" not in algorithms  # Paramiko 4+ removed DSSKey: never offered
+    # OpenSSH 8.8 disabled SHA-1 host signatures: the TOFU fallback must not
+    # offer the weakest type first. Legacy RSA-only hosts set HostKeyAlgorithms.
+    assert "ssh-rsa" not in algorithms
 
 
 def test_host_certificate_line_matches_plain_key(tmp_path):
@@ -185,6 +188,76 @@ def test_verify_transport_key_rejects_a_conflicting_record(tmp_path):
     assert "conflicting entry" in str(excinfo.value)
 
 
+def test_verify_transport_key_refuses_a_revoked_key(tmp_path):
+    # Security review FIND-01: an @revoked line names a key that must never
+    # be accepted again, however perfect its fingerprint match is. Before
+    # this check the exact match returned "already present" and the
+    # connection proceeded - revocation silently did nothing.
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    recorded = _write_kh(
+        tmp_path / "known_hosts",
+        [f"@revoked h.test {key.get_name()} {key.get_base64()}"],
+    )
+    config = _sshconfig(recorded, str(tmp_path / "no_sys_file"))
+    with pytest.raises(kh.HostKeyError) as excinfo:
+        kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
+    assert "@revoked" in str(excinfo.value)
+
+
+def test_revocation_beats_permissive_strict_mode(tmp_path):
+    # OpenSSH rejects revoked keys under any StrictHostKeyChecking, including
+    # "no": revocation is not a strict-mode feature
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    recorded = _write_kh(
+        tmp_path / "known_hosts",
+        [f"@revoked h.test {key.get_name()} {key.get_base64()}"],
+    )
+    config = _sshconfig(recorded, str(tmp_path / "no_sys_file"), strict="no")
+    with pytest.raises(kh.HostKeyError) as excinfo:
+        kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
+    assert "@revoked" in str(excinfo.value)
+
+
+def test_verify_transport_key_refuses_unsupported_cert_authority(tmp_path):
+    # @cert-authority cannot be validated (paramiko exposes no CA-signature
+    # API), so a matching CA line must refuse loudly instead of letting a
+    # fingerprint comparison stand in for CA validation
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    recorded = _write_kh(
+        tmp_path / "known_hosts",
+        [f"@cert-authority h.test {key.get_name()} {key.get_base64()}"],
+    )
+    config = _sshconfig(recorded, str(tmp_path / "no_sys_file"))
+    with pytest.raises(kh.HostKeyError) as excinfo:
+        kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
+    assert "@cert-authority" in str(excinfo.value)
+
+
+def test_revoked_line_for_another_key_is_not_a_conflict(tmp_path):
+    # A revocation of key A must not reject a different offered key B as a
+    # "conflicting entry": B has no record at all, so strict mode refuses it
+    # as missing - the same path as an empty file
+    import radssh.known_hosts as kh
+
+    revoked = paramiko.RSAKey.generate(2048)
+    offered = paramiko.RSAKey.generate(2048)
+    recorded = _write_kh(
+        tmp_path / "known_hosts",
+        [f"@revoked h.test {revoked.get_name()} {revoked.get_base64()}"],
+    )
+    config = _sshconfig(recorded, str(tmp_path / "no_sys_file"))
+    with pytest.raises(kh.HostKeyError) as excinfo:
+        kh.verify_transport_key(_fake_transport(offered), "h.test", 22, config)
+    assert "Missing known_hosts entry" in str(excinfo.value)
+    assert "conflicting entry" not in str(excinfo.value)
+
+
 def test_verify_transport_key_strict_mode_refuses_a_missing_record(tmp_path):
     import radssh.known_hosts as kh
 
@@ -250,6 +323,52 @@ def test_save_tightens_existing_file_and_keeps_its_lines(tmp_path):
 
     assert stat.S_IMODE(target.stat().st_mode) == 0o600
     assert target.read_text() == original
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+def test_save_leaves_non_regular_file_alone():
+    # Real-world fleet run: UserKnownHostsFile /dev/null (the OpenSSH idiom
+    # for "record nothing") made save() fchmod the device node. That raised
+    # EPERM for a normal user - and connection_worker read it as a host-key
+    # failure and closed the connection, so every host in the fleet dropped.
+    # As root the fchmod would instead have chmod'ed /dev/null itself to 0600.
+    before = stat.S_IMODE(os.stat(os.devnull).st_mode)
+    KnownHosts().save(os.devnull)
+    assert stat.S_IMODE(os.stat(os.devnull).st_mode) == before
+
+
+@pytest.mark.skipif(os.name != "posix", reason="symlinks with permission bits")
+def test_save_follows_a_symlinked_known_hosts(tmp_path):
+    # Deliberate: dotfiles setups symlink known_hosts, and OpenSSH follows
+    # the link too. save() writes through it - the regular-file and ownership
+    # checks run on the opened target - instead of replacing the link with a
+    # regular file (what O_NOFOLLOW + rename would have done).
+    target = tmp_path / "real_known_hosts"
+    link = tmp_path / "known_hosts"
+    original = _ed25519_line()  # fresh random key per call: capture, then compare
+    target.write_text(original + "\n")
+    target.chmod(0o600)
+    link.symlink_to(target)
+    key = paramiko.RSAKey.generate(2048)
+    kh = KnownHosts(str(target))  # load the existing line, so the rewrite must keep it
+    kh.add("other.test", key)
+    kh.save(str(link))
+    assert link.is_symlink()
+    saved = target.read_text()
+    assert original in saved  # original content untouched
+    assert key.get_base64() in saved  # the write went through the link
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+
+
+def test_verify_transport_key_accepts_devnull_user_file(tmp_path):
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    config = _sshconfig(os.devnull, str(tmp_path / "no_sys_file"), strict="no")
+    kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
+    # Nothing is written to /dev/null, but the key stays trusted for this
+    # session - that is what OpenSSH does with the same setting.
+    assert [e.key for e in kh.load(os.devnull).matching_keys("h.test", 22)]
 
 
 def test_from_line_rejections_are_not_double_wrapped():

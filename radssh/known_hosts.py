@@ -21,6 +21,7 @@ import base64
 import fnmatch
 import logging
 import os
+import stat
 import threading
 from collections import defaultdict
 
@@ -102,13 +103,51 @@ def verify_transport_key(t, hostname, port, sshconfig):
 
         Returns True when no record of this key type exists and
         StrictHostKeyChecking allows adding one; raises when a recorded key
-        conflicts, or when strict mode forbids a missing record.
+        is revoked or conflicts, or when strict mode forbids a missing
+        record.
         """
         context = f" (IP {name})" if is_ip else ""
         keys = list(sys_known_hosts.matching_keys(name, int(port)))
         keys.extend(user_known_hosts.matching_keys(name, int(port)))
+
+        def same_type(entry):
+            return entry.key.get_name() == hostkey.get_name()
+
+        # Pass 1: markers are security decisions and beat everything else.
+        # @revoked refuses the key it names even though the line is an exact
+        # match - OpenSSH rejects revoked keys under any StrictHostKeyChecking,
+        # and silently accepting one would defeat the point of revoking it.
+        # @cert-authority cannot be validated at all (paramiko exposes no
+        # CA-signature API), so any same-type CA line refuses the connection
+        # loudly rather than letting a fingerprint comparison stand in for a
+        # CA check that never happens.
         for entry in keys:
-            if entry.key.get_name() != hostkey.get_name():
+            if not same_type(entry):
+                continue
+            if entry.marker == "@revoked" and (
+                entry.key.get_fingerprint() == hostkey.get_fingerprint()
+            ):
+                message = (
+                    f"Host {hostname}{context} key is marked @revoked - "
+                    f"refusing connection [{entry.filename}:{int(entry.lineno):d}]"
+                )
+                logging.getLogger("radssh.keys").error(message)
+                raise HostKeyError(message)
+            if entry.marker == "@cert-authority":
+                message = (
+                    f"Host {hostname}{context} offered a {hostkey.get_name()} key, but "
+                    f"@cert-authority validation is unsupported - refusing connection "
+                    f"[{entry.filename}:{int(entry.lineno):d}]"
+                )
+                logging.getLogger("radssh.keys").error(message)
+                raise HostKeyError(message)
+
+        # Pass 2: plain entries accept on an exact match and reject a recorded
+        # key of the same type that differs (silent key replacement).
+        # Marker lines never take part: a revocation of key A must neither
+        # vouch for nor conflict with a different offered key B.
+        for entry in keys:
+            if not same_type(entry) or entry.marker:
                 continue
             if entry.key.get_fingerprint() == hostkey.get_fingerprint():
                 return False
@@ -286,17 +325,50 @@ class KnownHosts:
         """
         if not filename:
             filename = self._filename
-        # known_hosts decides which host keys are trusted, so nobody else may
-        # be able to write it: created 0600, and an existing file is tightened
-        # to 0600 instead of keeping whatever mode it had.  On Windows the
-        # mode argument is ignored and there is nothing to fchmod.
-        fd = os.open(filename, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
+        logger = logging.getLogger("radssh.keys")
+        # Open first, decide on the descriptor: every check below runs on the
+        # file that was actually opened, so there is no stat/open window in
+        # which the path is swapped for a device node (fchmod of /dev/null
+        # fails EPERM - and as root would chmod the device itself: the
+        # UserKnownHostsFile /dev/null idiom must record nothing, not touch
+        # the node) or for another user's file. Symlinks are followed on
+        # purpose - dotfiles setups routinely symlink known_hosts - and the
+        # ownership check is the guard that keeps a redirected write away
+        # from files we do not own.
+        try:
+            fd = os.open(filename, os.O_WRONLY | os.O_CREAT, 0o600)
+        except OSError as e:
+            # Unwritable location (or O_CREAT on a directory): refuse loudly
+            # rather than dropping the trust update silently
+            logger.error("Unable to write known_hosts %s: %s", filename, e)
+            return
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                # Session-only trust: nothing to record, and no fchmod or
+                # ftruncate against the node
+                return
             if os.name == "posix":
-                os.fchmod(f.fileno(), 0o600)
-            for line in self._lines:
-                if line is not None:
-                    f.write(line + "\n")
+                if st.st_uid != os.geteuid():
+                    logger.error(
+                        "Refusing to write known_hosts %s: owned by uid %d, not %d",
+                        filename,
+                        st.st_uid,
+                        os.geteuid(),
+                    )
+                    return
+                # known_hosts decides which host keys are trusted, so nobody
+                # else may be able to write it: tighten whatever mode it had
+                os.fchmod(fd, 0o600)
+            os.ftruncate(fd, 0)
+            with os.fdopen(fd, "w") as f:
+                fd = None  # ownership of the descriptor moved to the file
+                for line in self._lines:
+                    if line is not None:
+                        f.write(line + "\n")
+        finally:
+            if fd is not None:
+                os.close(fd)
 
     def matching_keys(self, hostname, port=22):
         """
@@ -452,7 +524,9 @@ class HostKeyEntry:
                 # line compares on the same name and fingerprint as the plain
                 # key (and as a cert presented during kex). @cert-authority
                 # CA-chain validation stays unsupported: paramiko exposes no
-                # CA-signature API, so such markers load but are not consulted.
+                # CA-signature API, so such markers load but are refused by
+                # verify_transport_key when they match - a CA line must never
+                # silently pass on a fingerprint comparison.
                 base_type = keytype.removesuffix("-cert-v01@openssh.com")
                 if base_type.startswith("ecdsa-sha2-"):
                     key = paramiko.ECDSAKey(data=base64.b64decode(key), validate_point=False)

@@ -39,6 +39,7 @@ class _FakeCluster:
         self.run_result = run_result if run_result is not None else {}
         self.put_calls = []
         self.run_calls = []
+        self.disabled_during_run = []
         self.logged = []
         self.settings_applied = []
         self.last_result = None
@@ -52,6 +53,7 @@ class _FakeCluster:
 
     def run_command(self, template, initial_input=None):
         self.run_calls.append(template)
+        self.disabled_during_run.append(set(self.disabled))
         # A distinct object per call, so a missing restore of the exec
         # phase's last_result is observable
         self.last_result = SimpleNamespace(call=len(self.run_calls))
@@ -88,14 +90,16 @@ def test_push_reports_every_target_then_cleans_up(script, tmp_path, capsys):
 
     out = capsys.readouterr().out
     digest = hashlib.sha256(script.read_bytes()).hexdigest()[:12]
+    dst = cluster.put_calls[0][1]
     assert f"Pushed {script} (sha256:{digest}," in out
-    assert "-> /tmp/deploy.sh" in out
+    assert f"-> {dst}" in out
     assert "h1: ok [0]" in out
     assert "h2: failed [1]" in out
     assert "2 hosts: 1 ok, 1 failed, 0 unreachable" in out
 
     # script_exec default wraps the run; cleanup is a raw rm fan-out
-    assert cluster.run_calls == ['sh -c "/tmp/deploy.sh --flag"', "rm -f /tmp/deploy.sh"]
+    # (sh, not bash: busybox hosts have no bash - see the settings comment)
+    assert cluster.run_calls == [f'sh -c "{dst} --flag"', f"rm -f {dst}"]
     # cleanup ran with output suppressed, and last_result is the script
     # run's again afterwards (so *result/log_result still see its output)
     assert cluster.settings_applied == [{"output_mode": "off"}]
@@ -108,7 +112,7 @@ def test_keep_flag_retains_remote_script(script, capsys):
     _push(cluster, None, "--keep", script)
 
     capsys.readouterr()
-    assert cluster.run_calls == ['sh -c "/tmp/deploy.sh"']
+    assert cluster.run_calls == [f'sh -c "{cluster.put_calls[0][1]}"']
     assert cluster.logged == []
 
 
@@ -193,7 +197,40 @@ def test_empty_script_exec_setting_runs_the_path_raw(script, monkeypatch, capsys
     _push(cluster, None, script)
 
     capsys.readouterr()
-    assert cluster.run_calls[0] == "/tmp/deploy.sh"
+    assert cluster.run_calls[0] == cluster.put_calls[0][1]
+
+
+def test_push_destination_is_not_the_predictable_basename(script, capsys):
+    # /tmp is shared: a name derived only from the local basename can be
+    # pre-planted by anyone on the target host before the push runs, and a
+    # planted file then executes instead of (or ahead of) the pushed script
+    first = _FakeCluster(["h1"], put_result={"h1": _ok_job()}, run_result={"h1": _ok_job()})
+    second = _FakeCluster(["h1"], put_result={"h1": _ok_job()}, run_result={"h1": _ok_job()})
+    _push(first, None, "--keep", script)
+    _push(second, None, "--keep", script)
+    dst1, dst2 = first.put_calls[0][1], second.put_calls[0][1]
+    assert dst1 != f"/tmp/{script.name}"
+    assert dst1 != dst2
+    assert dst1.startswith("/tmp/") and script.name in dst1
+    capsys.readouterr()
+
+
+def test_failed_put_host_never_executes_the_script(script, capsys):
+    # The fan-out skips the host whose put failed, so a stale or planted
+    # file at that path never runs - only the report says "failed"
+    cluster = _FakeCluster(
+        ["h1", "h2"],
+        put_result={"h1": _ok_job(), "h2": _raised_job(OSError("SFTP denied"))},
+        run_result={"h1": _ok_job(), "h2": _ok_job()},
+    )
+    _push(cluster, None, script)
+
+    assert cluster.disabled_during_run[0] == {"h2"}
+    # The session's enabled set is restored afterwards: the cleanup rm and
+    # everything later see exactly the pre-push state
+    assert cluster.disabled == set()
+    assert cluster.disabled_during_run[1] == set()
+    assert "h2: failed" in capsys.readouterr().out
 
 
 def test_both_names_register_the_same_handler():

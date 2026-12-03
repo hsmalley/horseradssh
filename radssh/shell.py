@@ -333,6 +333,26 @@ class radssh_tab_handler:
 ################################################################################
 
 
+def _prepare_session_logdir(defaults):
+    """Expand the logdir setting and create it private to this user.
+
+    Session artifacts (radssh.log, session.commands, the out/err logs, VCR
+    tapes, *get files) hold fleet output that can include secrets, so
+    everything this session creates is 0600/0700 regardless of the ambient
+    umask - an ordinary 022 would leave them world-readable. The umask stays
+    in force for the life of the process; API users embedding Cluster set
+    their own. Returns the expanded path ("" when logging to stdout only).
+    """
+    logdir = os.path.expanduser(time.strftime(defaults.get("logdir", "")))
+    if logdir:
+        os.umask(0o077)
+        if not os.path.exists(logdir):
+            # makedirs, not mkdir: a configured logdir like tmp/%Y/... has
+            # parents that do not exist yet
+            os.makedirs(logdir)
+    return logdir
+
+
 def radssh_shell_main():
     args = sys.argv[1:]
     defaults = config.load_settings()
@@ -345,12 +365,8 @@ def radssh_shell_main():
 
     # Setup Logging
     logformat = "%(asctime)s %(levelname)-8s [%(name)s:%(thread)08X] %(message)s"
-    logdir = os.path.expanduser(time.strftime(defaults.get("logdir", "")))
+    logdir = _prepare_session_logdir(defaults)
     if logdir:
-        if not os.path.exists(logdir):
-            # makedirs, not mkdir: a configured logdir like tmp/%Y/... has
-            # parents that do not exist yet
-            os.makedirs(logdir)
         logging.basicConfig(filename=os.path.join(logdir, "radssh.log"), format=logformat)
     else:
         logging.basicConfig(format=logformat)

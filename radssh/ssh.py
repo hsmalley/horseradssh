@@ -85,9 +85,13 @@ def is_retryable(exc):
 
 
 # HostKeyAlgorithms fallback when known_hosts holds no key for the host:
-# ed25519 first, then ecdsa, then rsa. Never ssh-dss — Paramiko 4+ removed
-# DSSKey, so offering it would request a key type we cannot verify.
-DEFAULT_HOSTKEY_ALGORITHMS = "ssh-ed25519,ecdsa-sha2-nistp256,ssh-rsa"
+# ed25519 first, then ecdsa. Never ssh-rsa: OpenSSH 8.8 disabled SHA-1 host
+# signatures, and a first-ever (TOFU) record should not start from the
+# weakest type offered - a legacy host with only RSA keys needs an explicit
+# HostKeyAlgorithms setting in ssh_config, same as modern OpenSSH. Never
+# ssh-dss either: Paramiko 4+ removed DSSKey, so offering it would request a
+# key type we cannot verify.
+DEFAULT_HOSTKEY_ALGORITHMS = "ssh-ed25519,ecdsa-sha2-nistp256"
 
 
 def filter_tty_attrs(line):
