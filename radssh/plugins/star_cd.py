@@ -15,11 +15,6 @@ import shlex
 settings = {"curr_dir": "~", "paths": ""}
 
 
-def init(**kwargs):
-    # convert plugin.star_cd.paths from colon-separated string to list
-    settings["path_list"] = settings["paths"].split(":")
-
-
 def _shell_word(value):
     """Quote the whitespace-containing tail of a remote-side path.
 

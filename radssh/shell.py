@@ -330,25 +330,6 @@ class radssh_tab_handler:
 
 
 ################################################################################
-# Workaround for https://github.com/radssh/radssh/issues/32
-# Newer GNU Readline library raise false errno value that the Python
-# wrapper reraises as IOError. https://bugs.python.org/issue10350 not
-# being backported to Python 2.7, so handle it with more code...
-def safe_write_history_file(filename):
-    # To avoid false negative, use stat() to test the file modification times
-    try:
-        readline.write_history_file(filename)
-    except OSError as e:
-        # Ignore this exception if we wrote out the history file recently
-        try:
-            post = os.stat(filename).st_mtime
-            if post > time.time() - 3:
-                logging.debug('Ignoring "%s" writing history file', str(e))
-        except Exception:
-            raise e from None
-
-
-################################################################################
 
 
 def radssh_shell_main():
