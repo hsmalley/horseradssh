@@ -20,10 +20,8 @@ plugin with an arbitrary name, and multiple formatter functions.
 To enable custom formatter, set "shell.console=formatters.ansi256"
 """
 
-import fcntl
 import re
-import struct
-import termios
+import shutil
 from collections.abc import Iterator
 from typing import Any
 
@@ -46,7 +44,11 @@ def ansi256(tag: tuple[Any, bool], text: str) -> Iterator[str]:
 def ansi256_rj(tag: tuple[Any, bool], text: str) -> Iterator[str]:
     """ANSI 256 colorized output, with host label right-justified"""
     label, hilight = tag
-    height, width = struct.unpack("hh", fcntl.ioctl(0, termios.TIOCGWINSZ, b"1234"))
+    # shutil, not a raw ioctl: the old call unpacked 4 bytes (b"1234") from
+    # the 8-byte struct winsize TIOCGWINSZ writes - SystemError (buffer
+    # overflow) on a real terminal with Python 3.14, OSError with a piped
+    # stdin - and neither was caught, so console_thread died on every line.
+    width = shutil.get_terminal_size((80, 24)).columns
 
     color = palette[hash(label) % len(palette)]
     for line in text.split("\n"):

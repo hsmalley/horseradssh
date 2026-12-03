@@ -608,3 +608,41 @@ def test_added_label_resolves_user_and_port_without_a_host_spec(cluster):
     assert with_spec["port"] == "2222"
     assert with_spec["user"] == "bob"
     assert missing == with_spec
+
+
+def test_forwarding_closes_the_channel_when_the_connect_fails(monkeypatch):
+    # Nothing will ever relay on the channel if the destination connect
+    # fails: it used to stay parked on the transport until disconnect
+    import radssh.star_commands as star_cmds
+
+    def refuse(dest):
+        raise ConnectionRefusedError("no route")
+
+    monkeypatch.setattr(star_cmds.socket, "create_connection", refuse)
+    closed = []
+    channel = SimpleNamespace(get_name=lambda: "chan", close=lambda: closed.append(True))
+    star_cmds.forwarding(channel, None, None)
+    assert closed == [True]
+
+
+def test_flow_relays_in_full_and_closes_both_ends():
+    # send() could write a short segment (silent truncation), and any
+    # error mid-relay skipped the closes (leaked socket + channel)
+    import contextlib
+    import socket as socket_mod
+
+    from radssh.star_commands import flow
+
+    a, a_peer = socket_mod.socketpair()
+    b, b_peer = socket_mod.socketpair()
+    try:
+        a_peer.sendall(b"segment bytes")
+        a_peer.close()  # EOF after the data: flow drains, then breaks
+        flow(a, b)
+        assert b_peer.recv(100) == b"segment bytes"  # delivered in full
+        assert a.fileno() == -1  # both ends closed on the way out
+        assert b.fileno() == -1
+    finally:
+        for s in (a_peer, b_peer):
+            with contextlib.suppress(Exception):
+                s.close()

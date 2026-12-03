@@ -22,6 +22,7 @@ This dict can be extended via plugins. This module provides the core
 collection of *commands.
 """
 
+import contextlib
 import logging
 import os
 import pprint
@@ -244,31 +245,49 @@ def forwarding(channel: Any, origin: Any, server: Any) -> None:
     # different thread. Otherwise we deadlock :(
     try:
         s = socket.create_connection(forwarding_dest)
-        bk = threading.Thread(
-            target=flow, args=(s, channel), name=f"RemoteTunnel_{channel.get_name()}"
-        )
-        bk.start()
     except Exception as e:
         print("Remote forward failed:", repr(e))
+        # Nothing will ever relay on this channel: close it instead of
+        # leaving it parked on the transport until the connection drops
+        with contextlib.suppress(Exception):
+            channel.close()
+        return
+    bk = threading.Thread(
+        target=flow,
+        args=(s, channel),
+        name=f"RemoteTunnel_{channel.get_name()}",
+        # daemon: an open relay parked in select() must not block
+        # interpreter shutdown - the socket closing with the process is
+        # the teardown
+        daemon=True,
+    )
+    bk.start()
 
 
 def flow(s1: Any, s2: Any) -> None:
-    while True:
-        r, w, x = select.select([s1, s2], [], [], 5.0)
-        if s1 in r:
-            data = s1.recv(4096)
-            if data:
-                s2.send(data)
-            else:
-                break
-        if s2 in r:
-            data = s2.recv(4096)
-            if data:
-                s1.send(data)
-            else:
-                break
-    s1.close()
-    s2.close()
+    try:
+        while True:
+            r, w, x = select.select([s1, s2], [], [], 5.0)
+            if s1 in r:
+                data = s1.recv(4096)
+                if data:
+                    # sendall: send() may write fewer bytes than handed to
+                    # it, silently truncating the tail of a tunnel segment
+                    s2.sendall(data)
+                else:
+                    break
+            if s2 in r:
+                data = s2.recv(4096)
+                if data:
+                    s1.sendall(data)
+                else:
+                    break
+    finally:
+        # Both ends close no matter which side raised: an error mid-relay
+        # used to skip the closes and leak the socket and the channel
+        for end in (s1, s2):
+            with contextlib.suppress(Exception):
+                end.close()
 
 
 def star_forward(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:

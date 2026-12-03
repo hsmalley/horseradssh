@@ -1,6 +1,6 @@
 """Console formatter plugin: palette colors, IP color cycling, right-justify."""
 
-import struct
+import os
 
 from radssh.plugins import formatters
 
@@ -25,15 +25,24 @@ def test_ansi256_palette_stays_in_range():
 
 def test_ansi256_rj_right_justifies_the_label(monkeypatch):
     monkeypatch.setattr(
-        formatters.fcntl,
-        "ioctl",
-        lambda fd, req, buf: struct.pack("hh", 10, 40),
+        formatters.shutil,
+        "get_terminal_size",
+        lambda fallback: os.terminal_size((40, 10)),
     )
     lines = list(formatters.ansi256_rj(("web", False), "x"))
     (line,) = lines
     # text padded so [label] sits at column width
     assert line.rstrip("\n").endswith("[web]\033[0m")
     assert "x".ljust(40 - len("web") - 2) in line
+
+
+def test_ansi256_rj_survives_a_piped_stdin():
+    # The old fcntl.ioctl path raised OSError when fd 0 was not a terminal
+    # (and SystemError from its 4-byte buffer on a real one), killing
+    # console_thread on every formatted line. Under pytest stdin is
+    # captured: this must simply produce output.
+    (line,) = list(formatters.ansi256_rj(("web", False), "x"))
+    assert "[web]" in line
 
 
 def test_ip_hash_walks_consecutive_addresses_smoothly():
