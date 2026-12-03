@@ -343,6 +343,29 @@ def test_exec_command_streams_output_and_reads_the_return_code():
     assert drained == [(("node1", False), "hello"), (("node1", True), "warn")]
 
 
+def test_exec_command_reads_stderr_without_a_timeout_when_the_buffer_is_empty():
+    # Pre-fix: settimeout(0.1) before every recv_stderr() slept 0.1s per
+    # loop iteration whenever stderr had nothing — capping stdout at ~160
+    # KB/s per host, so a 10 MB *get paid ~64s of pure sleep. EOF detection
+    # must still work: paramiko returns b"" for a closed pipe even at 0.0
+    ssh.user_abort.clear()
+    channel = _FakeChannel(recv_script=[b"hello\n"])
+    timeouts = []
+    original_settimeout = channel.settimeout
+
+    def spy(timeout):
+        timeouts.append(timeout)
+        original_settimeout(timeout)
+
+    channel.settimeout = spy
+
+    result = ssh.exec_command("node1", _FakeTransport(channel), "uptime", ssh.Quota(), None)
+
+    assert result.status == "*** Complete ***"  # stderr EOF still observed
+    assert 0.0 in timeouts  # the non-blocking stderr read
+    assert 0.1 not in timeouts  # the per-iteration sleep tax
+
+
 def test_exec_command_enforces_the_byte_quota():
     ssh.user_abort.clear()
     channel = _FakeChannel(recv_script=[b"x" * 100])

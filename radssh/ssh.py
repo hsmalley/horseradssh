@@ -441,9 +441,13 @@ def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=N
                     t.close()
                     process_completion = "*** Server Not Responding ***"
                     break
-            # Read from stderr socket, altered timeout
+            # Read from stderr socket, non-blocking: paramiko raises
+            # PipeTimeout -> socket.timeout when the buffer is empty, and
+            # returns b"" only when the pipe is genuinely closed — so a
+            # positive timeout here would tax every 16KB of stdout with a
+            # 0.1s sleep (~160 KB/s cap per host) while stderr stays silent
             try:
-                s.settimeout(0.1)
+                s.settimeout(0.0)
                 data = s.recv_stderr(4096)
                 if data:
                     stderr.push(data)
