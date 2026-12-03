@@ -20,6 +20,7 @@ import hashlib
 import logging
 import os
 import queue
+import random
 import re
 import shlex
 import socket
@@ -64,6 +65,24 @@ sshconfig_loglevels = {
     "DEBUG2": logging.DEBUG,
     "DEBUG3": logging.DEBUG,
 }
+
+
+def is_retryable(exc):
+    """True when another connect attempt could plausibly succeed.
+
+    Only the transient classes: the peer or the network went away mid-handshake
+    (EOF, reset, refused, timeout, banner-level SSHException). Credential
+    rejections and host key failures are excluded on purpose - retrying those
+    hides a real problem while hammering the server, and at fleet scale a retry
+    storm is its own outage. A name that does not resolve (socket.gaierror) is
+    also excluded: retrying DNS failures mostly just repeats the typo.
+    """
+    if isinstance(exc, (known_hosts.HostKeyError, paramiko.AuthenticationException)):
+        return False
+    if isinstance(exc, (ConnectionError, TimeoutError, EOFError)):
+        return True
+    return isinstance(exc, paramiko.SSHException)
+
 
 # HostKeyAlgorithms fallback when known_hosts holds no key for the host:
 # ed25519 first, then ecdsa, then rsa. Never ssh-dss — Paramiko 4+ removed
@@ -253,7 +272,9 @@ def connection_worker(host, conn, auth, sshconfig=None):
         t = paramiko.Transport(conn)
         port = t.getpeername()[1]
         t.name = host
-        hostname = host
+        # Prefer the ssh_config hostname for host key verification: for a label
+        # like "user@host:port" the raw label is not a known_hosts name.
+        hostname = sshconfig.get("hostname", host)
     t.set_log_channel(f"radssh.paramiko.transport.{host}")
     # Assign the ssh_config LogLevel to the paramiko.transport logger
     loglevel = sshconfig.get("loglevel", "INFO")
@@ -287,14 +308,19 @@ def connection_worker(host, conn, auth, sshconfig=None):
             known_hosts.verify_transport_key(t, verify_host, int(port), sshconfig)
 
     except Exception as e:
-        logging.getLogger("radssh").error(
-            "Unable to verify host key for %s\n%s", verify_host, repr(e)
-        )
-        print("Unable to verify host key for", verify_host)
-        print(repr(e))
+        # Deliberately re-raised: the dispatcher records the job as failed with
+        # this exception as the reason, so *info and connection summaries can
+        # say what happened. Closing the transport and returning it instead -
+        # as this used to - reported every handshake death as an unexplained
+        # "dropped" connection, and a banner EOF arrived labelled "Unable to
+        # verify host key", which sent the diagnosis in the wrong direction.
         t.close()
-        print(f"Connection to {str(hostname)} closed.")
-        return t
+        logger = logging.getLogger("radssh.connection")
+        if isinstance(e, known_hosts.HostKeyError):
+            logger.error("Host key verification failed for %s: %s", host, e)
+        else:
+            logger.error("SSH handshake with %s failed: %r", host, e)
+        raise
     # After connection and passing host key verification, now try to authenticate
     auth.authenticate(t, sshconfig)
     return t
@@ -510,6 +536,7 @@ class Cluster:
         self, hostlist, auth=None, console=None, mux=None, defaults=None, commandline_options=None
     ):
         """Create a Cluster object from a list of host entries"""
+        hostlist = list(hostlist)  # generators would be consumed by the connect loop
         if commandline_options is None:
             commandline_options = {}
         if defaults is None:
@@ -547,6 +574,9 @@ class Cluster:
         self.pending = {}
         self.uuid = uuid.uuid1()
         self.connections = {}
+        # Original (label, conn) pairs, kept so reconnects reuse the addressing
+        # the session started with instead of re-deriving it from the label
+        self.host_specs = dict(hostlist)
         self.connect_timings = {}
         self.mux = {}
         self.reverse_port = {}
@@ -598,6 +628,9 @@ class Cluster:
                     self.dispatcher.submit(connection_worker, label, conn, self.auth, conn_config)
                 ] = label
         self.update_connections()
+        # Transient connect failures (reset/EOF while a fleet is still booting)
+        # get bounded, jittered second chances before the session starts
+        self._retry_failed_connects()
         # Start remainder of dispatcher threads
         self.dispatcher.start_threads(len(self.connections))
 
@@ -670,6 +703,13 @@ class Cluster:
                                         self.console.message(str(banner), "SIGNON")
                                     # Issue a final empty line to trigger a fresh prompt
                                     tty.send("\n")
+                        elif not transport.is_active():
+                            # Not an auth problem: the transport died first
+                            # (banner/kex), so report it as a connect failure
+                            self.console.progress("X")
+                            logging.getLogger("radssh.connection").warning(
+                                f"Connection to {host} closed during SSH handshake"
+                            )
                         else:
                             self.console.progress("O")
                             logging.getLogger("radssh.connection").warning(
@@ -710,52 +750,151 @@ class Cluster:
         self.console.progress("\n")
         self.console.status("Ready")
 
+    def unhealthy_connections(self, transient_only=False):
+        """Labels whose connection is not established, or is no longer live.
+
+        transient_only narrows the set to failures another attempt could fix,
+        so callers do not hammer hosts that rejected our credentials or whose
+        host key conflicts - those need a human (or *auth), not a retry.
+        """
+        bad = []
+        for label, transport in self.connections.items():
+            if isinstance(transport, paramiko.Transport):
+                if transport.is_active() and transport.is_authenticated():
+                    continue
+                # Live but unauthenticated is a credential problem; a dead
+                # transport lost the handshake, which is worth another attempt
+                if transient_only and transport.is_active():
+                    continue
+            elif transient_only and not is_retryable(transport):
+                continue
+            bad.append(label)
+        return bad
+
+    def _submit_connects(self, labels, auth):
+        """Queue a fresh connection_worker job per label, using its original spec."""
+        for label in labels:
+            spec = self.host_specs.get(label)
+            stale = self.connections.pop(label, None)
+            if isinstance(stale, paramiko.Transport):
+                stale.close()
+            self.pending[
+                self.dispatcher.submit(
+                    connection_worker, label, spec, auth, self.get_ssh_config(label, spec)
+                )
+            ] = label
+
+    def _retry_failed_connects(self):
+        """Bounded, jittered second chances for transient connect failures.
+
+        Mass failures land in the same instant - a fleet still booting, a load
+        balancer flipping - so the wait is exponential and jittered. Retrying
+        in lockstep replays the very storm that caused the failure.
+        """
+        attempts = int(self.defaults.get("connect.retries", 0))
+        delay = float(self.defaults.get("connect.retry_delay", 0.0))
+        for attempt in range(1, attempts + 1):
+            targets = self.unhealthy_connections(transient_only=True)
+            if not targets:
+                return
+            if delay > 0:
+                time.sleep(delay * (2 ** (attempt - 1)) * random.uniform(0.5, 1.5))  # nosec B311
+            self.console.message(
+                f"Retrying {len(targets)} connection(s) - attempt {attempt} of {attempts}",
+                "RETRY",
+            )
+            self._submit_connects(targets, self.auth)
+            self.update_connections()
+
+    def retry(self):
+        """Reconnect hosts that are down for reasons another attempt can fix.
+
+        Credentials and host keys are untouched by design: *auth is the command
+        for those. Returns counts for the caller to report.
+        """
+        targets = self.unhealthy_connections(transient_only=True)
+        blocked = [h for h in self.unhealthy_connections() if h not in set(targets)]
+        if targets:
+            self.console.message(f"Reconnecting {len(targets)} host(s)", "RETRY")
+            self._submit_connects(targets, self.auth)
+            self.update_connections()
+        remaining = set(targets) & set(self.unhealthy_connections())
+        return {
+            "attempted": len(targets),
+            "recovered": len(targets) - len(remaining),
+            "still_down": len(remaining),
+            "blocked": len(blocked),
+        }
+
+    def failure_reasons(self):
+        """Reason class -> count for hosts that never came up.
+
+        "12 nodes failed to connect" is not actionable at fleet scale: knowing
+        they were EOFErrors versus refused connections decides whether the
+        fleet is still booting or actually down.
+        """
+        counts = {}
+        for transport in self.connections.values():
+            if isinstance(transport, paramiko.Transport):
+                if transport.is_active() and transport.is_authenticated():
+                    continue
+                name = "NotAuthenticated" if transport.is_active() else "ConnectionClosed"
+            else:
+                name = type(transport).__name__
+            counts[name] = counts.get(name, 0) + 1
+        return counts
+
+    def _resolve_hostname(self, hostname):
+        """hostname as-is, or the first domains-search variant that resolves."""
+        try:
+            socket.getaddrinfo(hostname, None)
+            return hostname
+        except socket.gaierror:
+            if "." in hostname:
+                return hostname
+            for suffix in self.defaults.get("domains", "").split():
+                fqdn = f"{hostname}.{suffix}"
+                try:
+                    socket.getaddrinfo(fqdn, None)
+                    self.console.message(f"{hostname} -> {fqdn}", "FQDN")
+                    return fqdn
+                except socket.gaierror:
+                    continue
+            return hostname
+
     def reauth(self, user):
         """Attempt to reconnect and reauthenticate to any hosts in the cluster that are not already properly established"""
         if not user or user == self.auth.default_user:
             # Not switching users, we know the existing auth won't work
-            retry = AuthManager(self.auth.default_user, auth_file=None, try_auth_none=False)
+            new_auth = AuthManager(self.auth.default_user, auth_file=None, try_auth_none=False)
         else:
             # Give the option of reusing the existing auth options with new user
             alternate_password = user_password(
                 f"Please enter a password for ({user}) or leave blank to retry auth options with new user:"
             )
             if alternate_password:
-                retry = AuthManager(user, auth_file=None, default_password=alternate_password)
+                new_auth = AuthManager(user, auth_file=None, default_password=alternate_password)
             else:
-                retry = self.auth
+                new_auth = self.auth
             self.auth.default_user = user
 
         for k, t in self.connections.items():
             if isinstance(t, paramiko.Transport) and t.is_authenticated():
                 continue
-            if isinstance(t, paramiko.Transport) and t.is_active():
+            if isinstance(t, paramiko.Transport):
                 t.close()
             self.console.message(str(k), "RECONNECT")
-            conn = None
-            try:
-                conn = socket.create_connection(
-                    (str(k), 22), timeout=float(self.defaults.get("socket.timeout", 2.0))
-                )
-            except socket.gaierror as e:
-                if "." not in k and e.args == (-2, "Name or service not known"):
-                    # Try extended domain searches
-                    for suffix in self.defaults.get("domains", "").split():
-                        fqdn = f"{k}.{suffix}"
-                        try:
-                            conn = socket.create_connection(
-                                (fqdn, 22), timeout=float(self.defaults.get("socket.timeout", 2.0))
-                            )
-                            self.console.message(f"{k} -> {fqdn}", "FQDN")
-                            break
-                        except OSError:
-                            pass
-            except Exception as e:
-                self.console.message(f"{str(k)} - {str(e)}", "EXCEPTION")
-            # For Reauth, do not pass sshconfig options since we're just trying to force a password authentication
-            # self.pending[self.dispatcher.submit(connection_worker, k, conn, retry, self.sshconfig.lookup(str(k)))] = k
+            # Address the host the way the session originally did: the label
+            # carries user@host:port and the original conn spec may too. The
+            # old code dialed str(k):22, which cannot work for anything except
+            # a bare hostname on the default port.
+            conn_config = self.get_ssh_config(k, self.host_specs.get(k))
+            hostname = self._resolve_hostname(str(conn_config.get("hostname", k)))
+            # Reauth forces the password path: no identity files, so a key that
+            # already failed is not simply offered again
+            conn_config["identityfile"] = []
             self.pending[
-                self.dispatcher.submit(connection_worker, k, conn, retry, {"identityfile": []})
+                self.dispatcher.submit(connection_worker, k, hostname, new_auth, conn_config)
             ] = k
         self.update_connections()
 

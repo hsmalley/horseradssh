@@ -1,0 +1,280 @@
+"""Connect retry, its boundaries, and the error reporting behind it.
+
+Two failures that look identical on a summary line are not the same problem.
+A fleet still booting drops the handshake mid-kex (EOF/reset) and deserves
+another attempt; a conflicting host key or a rejected credential is a decision
+that a retry would only hide while hammering the server. These tests pin the
+classification, the bounded retry loop, the *retry command, and the reporting
+change that lets a caller tell the two apart in the first place.
+
+Evidence: a cold 1000-host fleet failed 915-952 connects inside one second
+with EOFError, and *auth could not reconnect them because it dialled str(k):22.
+"""
+
+import queue
+import socket
+import threading
+import time
+from types import SimpleNamespace
+
+import paramiko
+import pytest
+
+import radssh.ssh as ssh
+from radssh.known_hosts import HostKeyError
+from radssh.star_commands import star_retry
+from tests.test_ssh import _FakeChannel, _FakeTransport
+
+
+def _defaults(extra=None):
+    """Cluster defaults for tests: no ssh_config file, no retry sleeps."""
+    base = {"ssh_config": ""}
+    base.update({"connect.retries": 0, "connect.retry_delay": 0})
+    base.update(extra or {})
+    return base
+
+
+class _LiveTransport(_FakeTransport):
+    """Authenticated transport that survives Cluster bookkeeping.
+
+    paramiko's close()/set_keepalive()/is_active() reach for socket state the
+    socketless fake never had, and Cluster calls all three.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.active = True
+
+    def is_active(self):
+        return True
+
+    def set_keepalive(self, interval):
+        self.keepalive = interval
+
+    def close(self):
+        self.active = False
+
+
+class _SaturatedQueue:
+    """Console queue that is always full; records the blocking puts.
+
+    Models StreamBuffer's view of a console that cannot keep up: put_nowait()
+    is what drops output, put() is what must still land.
+    """
+
+    def __init__(self):
+        self.blocking = []
+
+    def put_nowait(self, item):
+        raise queue.Full
+
+    def put(self, item):
+        self.blocking.append(item)
+
+
+@pytest.mark.parametrize(
+    ("exc", "retryable"),
+    [
+        (ConnectionResetError(104, "Connection reset by peer"), True),
+        (ConnectionRefusedError(111, "Connection refused"), True),
+        (TimeoutError(), True),
+        (EOFError(), True),
+        (paramiko.ssh_exception.SSHException("Error reading SSH protocol banner"), True),
+        # Decisions, not hiccups: never retried
+        (paramiko.AuthenticationException("denied"), False),
+        (HostKeyError("conflicting entry"), False),
+        (socket.gaierror(-2, "Name or service not known"), False),
+        (RuntimeError("Failed to connect/Ctrl-C"), False),
+    ],
+)
+def test_is_retryable_draws_the_line(exc, retryable):
+    # AuthenticationException subclasses SSHException, so the exclusions have
+    # to be checked before the banner-level catch-all
+    assert ssh.is_retryable(exc) is retryable
+
+
+def test_transient_failures_are_retried_until_they_succeed(monkeypatch):
+    attempts = {}
+    to_fail = {"alpha": 2, "beta": 1}
+
+    def worker(host, conn, auth, sshconfig=None):
+        attempts[host] = attempts.get(host, 0) + 1
+        if to_fail.get(host, 0):
+            to_fail[host] -= 1
+            raise ConnectionResetError(104, "Connection reset by peer")
+        return _LiveTransport()
+
+    monkeypatch.setattr(ssh, "connection_worker", worker)
+    cluster = ssh.Cluster(
+        [("alpha", "alpha.example"), ("beta", "beta.example")],
+        defaults=_defaults({"connect.retries": 3, "connect.retry_delay": 0}),
+    )
+    try:
+        # Two failures and one failure respectively, then success: 3 and 2 calls
+        assert attempts == {"alpha": 3, "beta": 2}
+        assert cluster.unhealthy_connections() == []
+        assert isinstance(cluster.connections["alpha"], paramiko.Transport)
+    finally:
+        cluster.close_connections()
+
+
+def test_non_transient_failures_get_exactly_one_attempt(monkeypatch):
+    def worker(host, conn, auth, sshconfig=None):
+        if host == "hostkey":
+            raise HostKeyError("conflicting entry")
+        raise paramiko.AuthenticationException("denied")
+
+    monkeypatch.setattr(ssh, "connection_worker", worker)
+    cluster = ssh.Cluster(
+        [("hostkey", "h1.example"), ("badauth", "h2.example")],
+        defaults=_defaults({"connect.retries": 3, "connect.retry_delay": 0}),
+    )
+    try:
+        # Retrying credentials or a conflicting key would hide the real problem
+        reasons = cluster.failure_reasons()
+        assert reasons == {"HostKeyError": 1, "AuthenticationException": 1}
+        # ...and neither is a retry candidate
+        assert cluster.unhealthy_connections(transient_only=True) == []
+    finally:
+        cluster.close_connections()
+
+
+def test_retry_recovers_down_hosts_and_reports_the_blocked_ones(monkeypatch, capsys):
+    def down(host, conn, auth, sshconfig=None):
+        if host == "locked":
+            raise HostKeyError("conflicting entry")
+        raise ConnectionResetError(104, "Connection reset by peer")
+
+    monkeypatch.setattr(ssh, "connection_worker", down)
+    cluster = ssh.Cluster(
+        [("alpha", "a.example"), ("beta", "b.example"), ("locked", "l.example")],
+        defaults=_defaults(),
+    )
+    try:
+        assert sorted(cluster.unhealthy_connections()) == ["alpha", "beta", "locked"]
+        # Transient-only view: the host key problem is not a retry candidate
+        assert sorted(cluster.unhealthy_connections(transient_only=True)) == ["alpha", "beta"]
+
+        def up(host, conn, auth, sshconfig=None):
+            if host == "locked":
+                raise HostKeyError("conflicting entry")
+            return _LiveTransport()
+
+        monkeypatch.setattr(ssh, "connection_worker", up)
+        star_retry(cluster, None, "*retry")
+        out = capsys.readouterr().out
+        assert "Retried 2 host(s): 2 recovered, 0 still down" in out
+        assert "1 host(s) not retried (credentials or host key)" in out
+        assert cluster.unhealthy_connections(transient_only=True) == []
+        assert cluster.failure_reasons() == {"HostKeyError": 1}
+    finally:
+        cluster.close_connections()
+
+
+def test_retry_star_command_is_registered():
+    from radssh import star_commands
+
+    assert "*retry" in star_commands.commands
+    assert star_commands.commands["*retry"].max_args == 0
+
+
+def test_reauth_dials_the_original_address_not_the_label_on_port_22(monkeypatch):
+    # *auth used socket.create_connection((str(k), 22)), so a label like
+    # root@10.0.0.7:2200 was dialled as a hostname on port 22 - it could never
+    # reconnect anything but a bare hostname on the default port.
+    seen = []
+
+    def worker(host, conn, auth, sshconfig=None):
+        seen.append((conn, dict(sshconfig or {})))
+        raise ConnectionResetError(104, "Connection reset by peer")
+
+    monkeypatch.setattr(ssh, "connection_worker", worker)
+    label = "root@10.0.0.7:2200"
+    cluster = ssh.Cluster([(label, None)], defaults=_defaults())
+    try:
+        cluster.reauth(None)
+        # Two calls: the original connect (conn=None) and the reconnect
+        assert len(seen) == 2
+        conn, sshconfig = seen[1]
+        assert conn == "10.0.0.7", "reconnect must dial the real host, not the label"
+        assert sshconfig["port"] == "2200"
+        assert sshconfig["user"] == "root"
+        # *auth keeps its password-path intent: no identity files offered again
+        assert sshconfig["identityfile"] == []
+    finally:
+        cluster.close_connections()
+
+
+def test_connection_worker_raises_when_the_peer_dies_mid_handshake():
+    # The old code logged "Unable to verify host key" and returned a closed
+    # transport, which the summary called "dropped" - no reason, wrong label.
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    port = server.getsockname()[1]
+
+    def accept_then_close():
+        try:
+            conn, _ = server.accept()
+            conn.close()
+        finally:
+            server.close()
+
+    threading.Thread(target=accept_then_close, daemon=True).start()
+
+    sshconfig = {
+        "hostname": "127.0.0.1",
+        "port": str(port),
+        "loglevel": "CRITICAL",
+        "stricthostkeychecking": "no",
+        "userknownhostsfile": "/dev/null",
+    }
+    old_timeout = socket.getdefaulttimeout()
+    socket.setdefaulttimeout(10)
+    try:
+        with pytest.raises(Exception) as excinfo:
+            ssh.connection_worker(
+                "h1", "127.0.0.1", SimpleNamespace(default_user="root"), sshconfig
+            )
+    finally:
+        socket.setdefaulttimeout(old_timeout)
+
+    # Raised (so the dispatcher records the reason) and classified transient,
+    # so the connect-time retry loop is allowed a second attempt
+    assert ssh.is_retryable(excinfo.value), repr(excinfo.value)
+
+
+def test_dropped_output_is_reported_on_the_console_queue():
+    # A saturated console queue silently discarded whole blocks of output; the
+    # user now gets an inline notice, delivered by the blocking put that the
+    # discarded lines could not use.
+    ssh.user_abort.clear()
+    payload = b"".join(b"payload-line-%d\n" % i for i in range(400))  # > 2048 byte flush
+    channel = _FakeChannel(recv_script=[payload])
+    saturated = _SaturatedQueue()
+
+    result = ssh.exec_command("node1", _FakeTransport(channel), "seq", ssh.Quota(), saturated)
+
+    assert "discards" in result.status, result.status
+    notices = [text for _tag, text in saturated.blocking if "console queue full" in text]
+    assert notices, saturated.blocking
+    assert "lines of output dropped" in notices[0]
+
+
+def test_fast_results_do_not_trigger_a_phantom_stall(monkeypatch):
+    # update_connections polls async_results(5). A result read in the window
+    # before inQ.task_done() used to raise UnfinishedJobs and wait out the full
+    # 5s for work that had already finished - instant connects took 5+ seconds
+    # and the console reported a STALLED job that was done. Every retry round
+    # calls this path, so the stall compounded.
+    monkeypatch.setattr(ssh, "connection_worker", lambda *args, **kwargs: _LiveTransport())
+    hosts = [(f"h{i}", f"h{i}.example") for i in range(3)]
+
+    start = time.monotonic()
+    cluster = ssh.Cluster(hosts, defaults=_defaults())
+    try:
+        assert cluster.unhealthy_connections() == []
+        elapsed = time.monotonic() - start
+        assert elapsed < 2.0, f"update_connections stalled {elapsed:.1f}s on finished jobs"
+    finally:
+        cluster.close_connections()

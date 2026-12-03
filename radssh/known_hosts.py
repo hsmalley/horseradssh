@@ -118,7 +118,7 @@ def verify_transport_key(t, hostname, port, sshconfig):
                 f"conflicting entry [{entry.filename}:{int(entry.lineno):d}]"
             )
             logging.getLogger("radssh.keys").warning(message)
-            raise Exception(message)
+            raise HostKeyError(message)
         # No record of this key type for the name
         if sshconfig.get("stricthostkeychecking", "ask") == "yes":
             found = f"IP {name} ({hostname})" if is_ip else hostname
@@ -126,8 +126,8 @@ def verify_transport_key(t, hostname, port, sshconfig):
                 f"No host key found for {found} and StrictHostKeyChecking=yes"
             )
             if is_ip:
-                raise Exception(f"Missing known_hosts entry for IP: {name} ({hostname})")
-            raise Exception(f"Missing known_hosts entry for: {hostname}")
+                raise HostKeyError(f"Missing known_hosts entry for IP: {name} ({hostname})")
+            raise HostKeyError(f"Missing known_hosts entry for: {hostname}")
         return True
 
     add_host_entry = check_record(hostname)
@@ -160,11 +160,11 @@ def verify_transport_key(t, hostname, port, sshconfig):
         # Each hashed entry must be added independently
         for keyval in entries:
             if not add_key(keyval, hostkey, True):
-                raise Exception(f"Declined host key for {keyval} - aborting connection")
+                raise HostKeyError(f"Declined host key for {keyval} - aborting connection")
     else:
         # Add host and IP entry as a single line
         if not add_key(",".join(entries), hostkey, False):
-            raise Exception(
+            raise HostKeyError(
                 "Declined host key for {} - aborting connection".format(",".join(entries))
             )
 
@@ -377,6 +377,15 @@ class KnownHosts:
 
 class UnreadableKey(Exception):
     pass
+
+
+class HostKeyError(Exception):
+    """Host key verification refused the connection.
+
+    Deliberately distinct from the transport-level failures (EOF, reset,
+    timeout) that another attempt could fix: a conflicting or missing key is
+    a security decision, so callers must not retry it away.
+    """
 
 
 class HostKeyEntry:

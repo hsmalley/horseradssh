@@ -533,6 +533,15 @@ def radssh_shell_main():
                 print(f"    {int(failed_auth):d} nodes failed authentication")
             if dropped:
                 print(f"    {int(dropped):d} dropped connections")
+            # A count alone is not actionable at fleet scale: refused means
+            # down, EOF mid-kex means still booting or overloaded
+            reasons = cluster.failure_reasons()
+            if reasons:
+                detail = ", ".join(
+                    f"{name} x{count}"
+                    for name, count in sorted(reasons.items(), key=lambda item: -item[1])
+                )
+                print(f"    Reasons: {detail}")
             print('    Use "*info" for connection details.')
 
     # Cluster size of one with auto_tty enabled - auto-invoke *tty

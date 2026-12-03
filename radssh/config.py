@@ -51,6 +51,13 @@ show_altered_commands=off
 auto_tty=off
 
 max_threads=120
+# Automatic re-attempts for connect failures another attempt could fix
+# (reset, EOF, refused, timeout). Host key and credential failures are never
+# retried; the wait grows exponentially and is jittered so a mass failure does
+# not retry in lockstep. Set connect.retries=0 to disable.
+connect.retries=3
+# Base seconds between connect attempts (multiplied per attempt)
+connect.retry_delay=0.5
 # Automatically save log files into date/time-stamped local directory
 logdir=session_%Y%m%d_%H%M%S
 # Log all normal output to given filename in logdir. Set empty to turn off

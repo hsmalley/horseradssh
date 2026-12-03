@@ -130,6 +130,12 @@ def measure(count, opts):
             "log_err": "",
         }
     )
+    # A/B runs: --set connect.retries=0 measures the no-retry behaviour
+    for setting in opts.settings:
+        key, sep, value = setting.partition("=")
+        if not sep:
+            raise ValueError(f"--set wants KEY=VALUE, got {setting!r}")
+        defaults[key] = value
 
     # labels carry user@host:port so all N connections target distinct listeners
     hosts = [(f"{opts.user}@127.0.0.1:{opts.base_port + i}", None) for i in range(count)]
@@ -222,7 +228,8 @@ def orchestrator_main(opts):
                 opts.user,
                 "--command",
                 opts.command,
-            ],
+            ]
+            + [arg for setting in opts.settings for arg in ("--set", setting)],
             capture_output=True,
             text=True,
             timeout=opts.timeout,
@@ -250,6 +257,14 @@ def main():
     parser.add_argument("--work-dir", default="/tmp/horseradssh-bench/work")  # nosec B108
     parser.add_argument("--user", default="root")
     parser.add_argument("--command", default="hostname")
+    parser.add_argument(
+        "--set",
+        dest="settings",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="override a radssh setting for this run (repeatable)",
+    )
     parser.add_argument("--timeout", type=float, default=600.0)
     opts = parser.parse_args()
     Path(opts.work_dir).mkdir(parents=True, exist_ok=True)

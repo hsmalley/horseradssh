@@ -356,6 +356,25 @@ def star_chunk(cluster, logdir, cmdline, *args):
     )
 
 
+def star_retry(cluster, logdir, cmdline, *args):
+    """Reconnect hosts that are down for reasons another attempt can fix"""
+    report = cluster.retry()
+    if report["attempted"]:
+        print(
+            f"Retried {report['attempted']} host(s): "
+            f"{report['recovered']} recovered, {report['still_down']} still down"
+        )
+        if report["still_down"]:
+            print('Still down - run "*retry" again, or "*info" for per-host detail')
+    else:
+        print("No hosts eligible for retry")
+    if report["blocked"]:
+        print(
+            f"{report['blocked']} host(s) not retried (credentials or host key): "
+            'see "*info", or "*auth" to change credentials'
+        )
+
+
 def star_exit(cluster, logdir, cmdline, *args):
     """Exit from shell"""
     cluster.close_connections()
@@ -376,6 +395,7 @@ commands = {
     "*fwd": StarCommand(star_forward, max_args=2),
     "*vars": StarCommand(star_vars, max_args=1),
     "*chunk": StarCommand(star_chunk, max_args=2),
+    "*retry": StarCommand(star_retry, max_args=0),
     "*exit": StarCommand(star_exit, max_args=0),
 }
 
