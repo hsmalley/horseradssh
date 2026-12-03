@@ -18,6 +18,8 @@ thresholds.
 """
 
 import queue
+from collections.abc import Iterator
+from typing import Any
 
 
 class StreamBuffer:
@@ -25,13 +27,13 @@ class StreamBuffer:
 
     def __init__(
         self,
-        queue=None,
-        tag=None,
-        delimiter=b"\n",
-        blocksize=1024,
-        presplit=False,
-        encoding="utf-8",
-    ):
+        queue: queue.Queue[tuple[Any, str]] | None = None,
+        tag: str | tuple[str, bool] | None = None,
+        delimiter: bytes = b"\n",
+        blocksize: int = 1024,
+        presplit: bool = False,
+        encoding: str = "utf-8",
+    ) -> None:
         if tag:
             self.tag = tag
         else:
@@ -49,7 +51,7 @@ class StreamBuffer:
         self.pre_split = presplit
         self.encoding = encoding
 
-    def push(self, data):
+    def push(self, data: bytes | str) -> None:
         """Appends data to buffer, and adds records (lines of text) to queue"""
         if not self.active:
             raise EOFError
@@ -95,7 +97,7 @@ class StreamBuffer:
                     self.line_count += pending[:pos].count(self.delimiter)
                     self.marker += 1 + pos
 
-    def pull(self, size=0):
+    def pull(self, size: int = 0) -> bytes:
         """Non-queue access to accumulated data as bytes"""
         if not self.active and self.pull_marker == len(self.buffer):
             raise EOFError
@@ -107,14 +109,14 @@ class StreamBuffer:
         self.pull_marker += size
         return data[:size]
 
-    def rewind(self, position=0):
+    def rewind(self, position: int = 0) -> None:
         if position < 0 or position > len(self.buffer):
             raise ValueError(
                 f"Invalid rewind position {int(position):d}: only range [0:{len(self.buffer):d}] exists"
             )
         self.pull_marker = position
 
-    def close(self):
+    def close(self) -> None:
         """Signal end of writes - flushes queue but saves position for further pulls"""
         if self.buffer and self.buffer[-1:] == self.delimiter:
             self.buffer = self.buffer[:-1]
@@ -128,16 +130,16 @@ class StreamBuffer:
         self.marker = len(self.buffer)
         self.active = False
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[str]:
         """Yield lines of text from accumulated bytes in buffer"""
         for x in self.buffer.split(self.delimiter):
             yield x.decode(self.encoding, "replace")
 
-    def __len__(self):
+    def __len__(self) -> int:
         """Count of bytes (not characters) in buffer"""
         return len(self.buffer)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"<{self.__class__.__name__}-{self.tag}>"
 
 
