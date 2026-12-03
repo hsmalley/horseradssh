@@ -11,7 +11,18 @@
 
 """Genders cluster database plugin"""
 
-import genders
+import logging
+
+try:
+    import genders
+except ImportError:
+    # Optional package. Without it the plugin loads as a no-op instead of
+    # failing load_plugin with ModuleNotFoundError - which logged an ERROR
+    # line at every startup of a default install
+    genders = None
+    logging.getLogger("radssh").info(
+        "genders package not installed; *genders and genders: lookups are disabled"
+    )
 
 genders_file = None
 
@@ -26,6 +37,8 @@ def init(**kwargs):
 
 def lookup(label):
     """Process a genders query to resolve into host list"""
+    if genders is None:
+        return
     if not label.startswith("genders:"):
         return
     g = genders.Genders(filename=genders_file)
@@ -47,6 +60,9 @@ def lookup(label):
 
 def gender_lookup(cluster, logdir, cmd, *args):
     """Lookup attributes/values for cluster hosts in genders database"""
+    if genders is None:
+        print("genders package not installed; *genders is disabled")
+        return
     if not args:
         args = cluster
     g = genders.Genders(filename=genders_file)
@@ -74,4 +90,4 @@ if __name__ == "__main__":
     import sys
 
     for x in sys.argv[1:]:
-        print(x, list(lookup(x)))
+        print(x, list(lookup(x) or []))

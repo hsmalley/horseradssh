@@ -59,3 +59,18 @@ def test_load_plugin_rejects_non_python_file(tmp_path):
     not_python.write_text("not python")
     with pytest.raises(RuntimeError):
         load_plugin(str(not_python))
+
+
+def test_genders_plugin_loads_without_the_optional_package(capsys):
+    # F13: module-scope `import genders` failed load_plugin with
+    # ModuleNotFoundError, logged at ERROR on every startup of a default
+    # install. The package is not a dependency, so gp.genders is None here;
+    # the plugin must import, no-op, and keep its star command registered.
+    import radssh.extra_plugins.genders_plugin as gp
+
+    assert gp.genders is None
+    assert gp.lookup("genders:everything") is None
+    assert gp.lookup("plain-query") is None
+    gp.gender_lookup(None, None, "*genders")
+    assert "genders package not installed" in capsys.readouterr().out
+    assert "*genders" in gp.star_commands
