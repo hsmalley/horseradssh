@@ -18,7 +18,7 @@ Requires Python 3.14 or newer and Paramiko 4 or 5 (verified on Python 3.14.10 wi
 python -m radssh.shell huey dewey louie
 ```
 
-First run prompts for the password for the local user (or uses your SSH agent/keys), connects, and shows a `RadSSH $` prompt. Commands run on the hosts as you type them:
+First run authenticates with your SSH agent or keys and, if those do not work, prompts for the local user's password; then it connects and shows a `RadSSH $` prompt. Commands run on the hosts as you type them:
 
 ```text
 RadSSH $ hostname
