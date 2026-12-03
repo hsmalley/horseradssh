@@ -11,7 +11,7 @@ Container for one command's outcome; `run_command` jobs return it as `job.result
 Main entry point for programmatic use.
 
 ```python
-Cluster(hostlist, auth=None, console=None, mux=None, defaults=None, commandline_options=None)
+Cluster(hostlist, auth=None, console=None, mux=None, defaults=None)
 ```
 
 | Argument              | Description                                                                                                                                                                                                             |
@@ -21,7 +21,7 @@ Cluster(hostlist, auth=None, console=None, mux=None, defaults=None, commandline_
 | `console`             | A `RadSSHConsole`. If omitted, RadSSH creates a default color console.                                                                                                                                                  |
 | `mux`                 | Multiplexing configuration dict, populated by `Cluster.multiplex()`. Each mux value is addressable as `<label>:<index>` in command templates.                                                                           |
 | `defaults`            | Optional settings dict. Any key you omit is filled from the built-in defaults, so a partial dict works; keys you supply win. The dict you pass is copied—RadSSH never writes into it.                                   |
-| `commandline_options` | Optional `--keyword=value` dict.                                                                                                                                                                                        |
+                                                                                                                                                                                        |
 
 ### `run_command(template, initial_input=None)`
 

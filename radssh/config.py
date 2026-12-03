@@ -221,7 +221,13 @@ def load_default_settings() -> dict[str, str]:
 def command_line_settings(
     cmdline_args: list[str] | None = None, permitted: bool = True
 ) -> dict[str, str]:
-    '''Load settings from command line args of the form "--keyword=value"'''
+    """Load settings from command line args of the form "--keyword=value"
+
+    Mutates cmdline_args in place: consumed --keyword=value entries are
+    removed from the list, and radssh_shell_main uses what remains as
+    the connect list (R23). Callers that need their list intact must
+    pass a copy.
+    """
     if cmdline_args is None:
         cmdline_args = []
     settings = {}

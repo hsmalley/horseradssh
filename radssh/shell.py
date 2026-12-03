@@ -426,7 +426,9 @@ def radssh_shell_main():
     with contextlib.suppress(OSError):
         os.mkdir(os.path.expanduser("~/.ssh"), 0o700)
     defaults = config.load_settings()
-    # Keep command line options separately, for reuse in sshconfig defaults
+    # Keep command line options separately, for reuse in sshconfig
+    # defaults. command_line_settings consumes args IN PLACE - what it
+    # leaves behind is this session's connect list (R23)
     cmdline_options = config.command_line_settings(args, defaults.get("user.settings"))
     defaults.update(cmdline_options)
 
