@@ -518,3 +518,65 @@ def test_parsed_entries_reuse_until_the_table_changes(tmp_path, monkeypatch):
     hosts.add("two.example", key2)
     found = list(hosts.matching_keys("two.example"))
     assert found and calls  # invalidation: the new entry parses and matches
+
+
+def test_add_reload_add_does_not_lose_keys(tmp_path):
+    # add() persisted but never refreshed the recorded file signature, so
+    # the next load() saw its own write as an external edit, forked a SECOND
+    # cached KnownHosts, and the two instances' saves truncated each other:
+    # kh1.add -> load -> kh2.add -> kh1.add left only [host1, host3] on disk.
+    import radssh.known_hosts as kh
+
+    path = str(tmp_path / "known_hosts")
+    key = paramiko.RSAKey.generate(2048)
+    kh1 = kh.load(path)
+    kh1.add("host1.example", key)
+    kh2 = kh.load(path)
+    assert kh2 is kh1, "a session's own write must not fork the cache"
+    kh2.add("host2.example", key)
+    kh1.add("host3.example", key)
+    hosts = sorted(line.split()[0] for line in Path(path).read_text().splitlines() if line.strip())
+    assert hosts == ["host1.example", "host2.example", "host3.example"]
+
+
+def test_save_preserves_lines_written_by_another_tool(tmp_path):
+    # Another tool appends a key between our load and our save: the
+    # truncate-then-write used to erase the line this instance never saw.
+    path = tmp_path / "known_hosts"
+    path.write_text("")
+    key = paramiko.RSAKey.generate(2048)
+    hosts = KnownHosts(str(path))
+    hosts.add("mine.example", key)
+    with open(path, "a") as f:
+        f.write(_line(key, "external.example") + "\n")
+    hosts.add("mine2.example", key)
+    names = {line.split()[0] for line in path.read_text().splitlines() if line.strip()}
+    assert names == {"mine.example", "external.example", "mine2.example"}
+
+
+def test_save_respects_an_externally_removed_line(tmp_path):
+    # The flip side of the merge: if another tool removed a line (a
+    # revocation), save() must not resurrect it from our stale copy.
+    path = tmp_path / "known_hosts"
+    path.write_text("")
+    key = paramiko.RSAKey.generate(2048)
+    hosts = KnownHosts(str(path))
+    hosts.add("gone.example", key)
+    path.write_text("")  # external tool empties the file
+    hosts.add("stay.example", key)
+    names = {line.split()[0] for line in path.read_text().splitlines() if line.strip()}
+    assert names == {"stay.example"}
+
+
+def test_load_stops_caching_a_deleted_file(tmp_path):
+    # stat_key None used to count as "unchanged", so a known_hosts deleted
+    # mid-session kept vouching for its keys forever.
+    import radssh.known_hosts as kh
+
+    path = tmp_path / "known_hosts"
+    key = paramiko.RSAKey.generate(2048)
+    path.write_text(_line(key, "bye.example") + "\n")
+    assert kh.find_first_key("bye.example", [str(path)]) is not None
+    path.unlink()
+    assert len(kh.load(str(path))._lines) == 0
+    assert kh.find_first_key("bye.example", [str(path)]) is None

@@ -60,8 +60,12 @@ def load(filename: str) -> KnownHosts:
     another tool - or a revoked line - during a long session never reached
     verification. The size and mtime signature fixes that: an edited file
     is re-read on the next lookup, and a file that appears after startup
-    is picked up too. Writes go through add(), which persists before the
-    signature is recomputed, so an accepted key cannot be lost to a reload.
+    is picked up too - and so is a file that DELETED: stat_key is None no
+    longer counts as "unchanged", because a vanished known_hosts must stop
+    vouching for anything. Writes go through add()/save(), which refresh
+    the recorded signature after persisting, so a session's own write can
+    never look like an external edit (which used to fork a second cached
+    copy whose later save silently erased keys this one had just added).
     """
     filename = os.path.expanduser(filename)
     with _lock:
@@ -71,7 +75,7 @@ def load(filename: str) -> KnownHosts:
         except OSError:
             stat_key = None
         cached = _loaded_files.get(filename)
-        if cached is None or (stat_key is not None and _loaded_stats.get(filename) != stat_key):
+        if cached is None or _loaded_stats.get(filename) != stat_key:
             try:
                 _loaded_files[filename] = KnownHosts(filename)
             except OSError as e:
@@ -258,6 +262,13 @@ class KnownHosts:
             tuple[str, int], list[HostKeyEntry]
         ] = {}  # (hostname, port) -> matching entries
         self._filename = filename
+        # Disk signature of the content this instance is based on, refreshed
+        # by load() and after every successful save(). save() compares it to
+        # the live file to detect an external writer.
+        self._loaded_stat: tuple[int, int] | None = None
+        # Lines add() has appended but save() has not yet persisted - the
+        # only content a stale-file rebuild must re-apply on top of disk.
+        self._added: list[str] = []
         if filename is not None:
             self.load(filename)
 
@@ -283,11 +294,11 @@ class KnownHosts:
                 hostname = paramiko.HostKeys.hash_host(hostname)
             else:
                 plain_name = None
-            # Append the line before any index entry points at it.
-            # matching_keys() reads _lines[lineno] without taking _lock, so an
-            # index pointing past the end of _lines (this append had not run
-            # yet) would raise IndexError inside a concurrent host-key lookup.
-            self._lines.append(f"{hostname} {keytype} {keyval}")
+            # Append the line before any index entry points at it: an index
+            # pointing past the end of _lines would raise IndexError in a
+            # concurrent host-key lookup.
+            new_line = f"{hostname} {keytype} {keyval}"
+            self._lines.append(new_line)
             if plain_name is not None:
                 self._index[plain_name].append(lineno)
             elif hostname.startswith("|"):
@@ -295,6 +306,9 @@ class KnownHosts:
             else:
                 self._index[hostname].append(lineno)
             self._match_memo.clear()
+            # Remembered until save() persists it: if the file changed under
+            # us, save() rebuilds from disk and must re-apply this line.
+            self._added.append(new_line)
             if self._filename:
                 self.save()
         logging.getLogger("radssh.keys").info(
@@ -316,38 +330,50 @@ class KnownHosts:
         of the loaded files, in order.
         """
         self._match_memo.clear()  # lines and indexes are about to change
-        offset = len(self._lines)
-        with open(filename) as f:
-            for lineno, line in enumerate(f):
-                self._lines.append(line.rstrip("\n"))
-                try:
-                    e = HostKeyEntry.from_line(line, lineno)
-                    if e is not None:
-                        # Just construct the host index entries during load
-                        # Identify as hashed entry, negation, wildcard, or regular
-                        # Keep the index by the source lineno (plus offset, if
-                        # loading multiple files), as the matching needs the
-                        # whole line for negation logic, and to pick up the
-                        # optional @marker...
-                        for h in e.hostnames or []:
-                            if h.startswith("|"):
-                                self._hashed_hosts.append((h, offset + lineno))
-                            elif h.startswith("!"):
-                                # negation - do not index
-                                continue
-                            elif "*" in h or "?" in h:
-                                self._wildcards.append((h, offset + lineno))
-                            else:
-                                self._index[h].append(offset + lineno)
-                except (UnreadableKey, TypeError) as e:
-                    # e.args[0] is the worked-out reason ("ssh-dss host keys
-                    # require...", "Unknown certificate type", ...); without it
-                    # the operator sees the line but not why it was rejected
-                    reason = e.args[0] if getattr(e, "args", None) else e
-                    logging.getLogger("radssh.keys").error(
-                        f"Skipping unloadable key line ({filename}:{int(lineno + 1):d}): "
-                        f"{line} [{reason}]"
-                    )
+        with _lock:
+            # Stat BEFORE reading: recording the signature the file had
+            # before the read can only over-report staleness (a rebuild from
+            # disk that converges), while recording after the read could
+            # capture a newer signature than the content held here - which
+            # would hide a real external write from the next save().
+            try:
+                st = os.stat(filename)
+                self._loaded_stat = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                self._loaded_stat = None
+            offset = len(self._lines)
+            with open(filename) as f:
+                for lineno, line in enumerate(f):
+                    self._lines.append(line.rstrip("\n"))
+                    try:
+                        e = HostKeyEntry.from_line(line, lineno)
+                        if e is not None:
+                            self._index_entry(e, offset + lineno)
+                    except (UnreadableKey, TypeError) as e:
+                        # e.args[0] is the worked-out reason ("ssh-dss host keys
+                        # require...", "Unknown certificate type", ...); without it
+                        # the operator sees the line but not why it was rejected
+                        reason = e.args[0] if getattr(e, "args", None) else e
+                        logging.getLogger("radssh.keys").error(
+                            f"Skipping unloadable key line ({filename}:{int(lineno + 1):d}): "
+                            f"{line} [{reason}]"
+                        )
+
+    def _index_entry(self, e: HostKeyEntry, lineno: int) -> None:
+        """Index one parsed entry by source lineno: hashed entry, negation,
+        wildcard, or regular name. Negations stay unindexed - matching needs
+        the whole line for negation logic and the optional @marker.
+        """
+        for h in e.hostnames or []:
+            if h.startswith("|"):
+                self._hashed_hosts.append((h, lineno))
+            elif h.startswith("!"):
+                # negation - do not index
+                continue
+            elif "*" in h or "?" in h:
+                self._wildcards.append((h, lineno))
+            else:
+                self._index[h].append(lineno)
 
     def save(self, filename: str | None = None) -> None:
         """
@@ -365,6 +391,41 @@ class KnownHosts:
             # raise TypeError on None - report it like the other refusals
             logger.error("No known_hosts filename to save to")
             return
+        with _lock:
+            self._save_locked(filename, logger)
+
+    def _save_locked(self, filename: str, logger: logging.Logger) -> None:
+        """save() body, called with _lock held (RLock: add() nests here).
+
+        Before truncating, reconcile with the file on disk: if another tool
+        wrote since this instance last read or wrote it, disk wins and only
+        this session's not-yet-saved lines are re-applied on top. Without
+        this, ftruncate below would erase keys this instance never saw.
+        """
+        try:
+            st = os.stat(filename)
+            disk_sig = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            disk_sig = None
+        if disk_sig is not None and disk_sig != self._loaded_stat:
+            try:
+                fresh = KnownHosts(filename)
+            except OSError:
+                fresh = None  # unreadable now: keep memory, write what we have
+            if fresh is not None:
+                for pending in self._added:
+                    if pending not in fresh._lines:
+                        fresh._lines.append(pending)
+                        lineno = len(fresh._lines) - 1
+                        entry = HostKeyEntry.from_line(pending, lineno)
+                        if entry is not None:
+                            fresh._index_entry(entry, lineno)
+                self._lines = fresh._lines
+                self._index = fresh._index
+                self._hashed_hosts = fresh._hashed_hosts
+                self._wildcards = fresh._wildcards
+                self._match_memo = {}
+                self._loaded_stat = fresh._loaded_stat
         # Open first, decide on the descriptor: every check below runs on the
         # file that was actually opened, so there is no stat/open window in
         # which the path is swapped for a device node (fchmod of /dev/null
@@ -406,6 +467,18 @@ class KnownHosts:
                 for line in self._lines:
                     if line is not None:
                         f.write(line + "\n")
+            # Everything add() just made is on disk now. Recording the
+            # post-write signature HERE is what keeps the next load() from
+            # seeing this session's own write as an external edit - the old
+            # miss forked a second cached KnownHosts whose later save
+            # truncated this instance's keys away.
+            self._added.clear()
+            try:
+                st = os.stat(filename)
+                self._loaded_stat = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                self._loaded_stat = None
+            _loaded_stats[filename] = self._loaded_stat
         finally:
             if fd is not None:
                 os.close(fd)
@@ -428,25 +501,29 @@ class KnownHosts:
         if hostname and port != 22:
             hostname = f"[{hostname}]:{int(port):d}"
         memo_key = (hostname, port)
-        if memo_key in self._match_memo:
-            yield from self._match_memo[memo_key]
-            return
-        results = []
-        for lineno in self._index.get(hostname, ()):
-            e = HostKeyEntry.from_line(self._lines[lineno], lineno, self._filename)
-            if e and not e.negated(hostname):
-                results.append(e)
-        for h, lineno in self._hashed_hosts:
-            if h.startswith("|1|") and paramiko.HostKeys.hash_host(hostname, h) == h:
-                e = HostKeyEntry.from_line(self._lines[lineno], lineno, self._filename)
-                if e:
-                    results.append(e)
-        for pattern, lineno in self._wildcards:
-            if HostKeyEntry.wildcard_match(hostname, pattern):
-                e = HostKeyEntry.from_line(self._lines[lineno], lineno, self._filename)
-                if e and not e.negated(hostname):
-                    results.append(e)
-        self._match_memo[memo_key] = results
+        # Build (or fetch) the full result list under _lock, then yield
+        # outside it: holding the lock across yields would keep it held
+        # while a caller sits on a half-consumed generator (find_first_key
+        # takes one item and drops the rest).
+        with _lock:
+            results = self._match_memo.get(memo_key)
+            if results is None:
+                results = []
+                for lineno in self._index.get(hostname, ()):
+                    e = HostKeyEntry.from_line(self._lines[lineno], lineno, self._filename)
+                    if e and not e.negated(hostname):
+                        results.append(e)
+                for h, lineno in self._hashed_hosts:
+                    if h.startswith("|1|") and paramiko.HostKeys.hash_host(hostname, h) == h:
+                        e = HostKeyEntry.from_line(self._lines[lineno], lineno, self._filename)
+                        if e:
+                            results.append(e)
+                for pattern, lineno in self._wildcards:
+                    if HostKeyEntry.wildcard_match(hostname, pattern):
+                        e = HostKeyEntry.from_line(self._lines[lineno], lineno, self._filename)
+                        if e and not e.negated(hostname):
+                            results.append(e)
+                self._match_memo[memo_key] = results
         yield from results
 
     def check(self, hostname: str, key: Any) -> bool:
@@ -470,11 +547,13 @@ class KnownHosts:
         """
         Remove all host keys from the dictionary.
         """
-        self._lines = []
-        self._index = defaultdict(list)
-        self._hashed_hosts = []
-        self._wildcards = []
-        self._match_memo.clear()
+        with _lock:
+            self._lines = []
+            self._index = defaultdict(list)
+            self._hashed_hosts = []
+            self._wildcards = []
+            self._match_memo.clear()
+            self._added = []
 
     def conditional_add(self, host: str, key: Any, hash_hostname: bool = False) -> bool:
         """
