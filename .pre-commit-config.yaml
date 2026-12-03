@@ -29,6 +29,15 @@ repos:
         # in the PKCS and authmgr-keys tests) - none contain an actual key.
         exclude: '(^radssh/pkcs\.py$|^docs/planning/01-modernization\.md$|^tests/test_pkcs\.py$|^tests/test_authmgr_keys\.py$)'
 
+  # Secret scanning beyond detect-private-key's PEM-only check: tokens, API
+  # keys, high-entropy strings in any format. Test fixtures with key-shaped
+  # material are fingerprinted in .gitleaksignore (like the exclude above,
+  # reviewed per finding - never bulk-suppressed).
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
   # Prettier is pinned directly instead of using pre-commit/mirrors-prettier:
   # that mirror's newest stable tag is v3.1.0 (2023) and newer tags are 4.0
   # alphas. Bump the version below to update (prettier@3.10.1 is current).
@@ -87,15 +96,17 @@ repos:
   # AGENTS.md). Vale exits non-zero only for error-level alerts, so the
   # hook gates on errors; warnings and suggestions stay advisory for
   # manual `vale docs/` runs. The first hook fetches the style package
-  # (network); the vocabulary under styles/config/ is committed, the
-  # downloaded package is not. Go builds the binary, like actionlint.
+  # (network), best-effort: `|| true` lets an offline commit fall back to
+  # the already-synced styles instead of blocking; the vocabulary under
+  # styles/config/ is committed, the downloaded package is not. Go builds
+  # the binary, like actionlint.
   - repo: https://github.com/vale-cli/vale
     rev: v3.29.0
     hooks:
       - id: vale
         name: vale sync
+        entry: sh -c 'vale sync --plain-progress || true' --
         pass_filenames: false
-        args: [sync]
       - id: vale
         name: vale
         files: \.(md|mdx)$
