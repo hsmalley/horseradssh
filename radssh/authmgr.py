@@ -25,6 +25,7 @@ import warnings
 
 import paramiko
 
+from .config import default_username
 from .console import user_password
 from .ipmatch import glob_contains, parse_address, parse_network
 from .pkcs import PKCS_OAEP
@@ -226,7 +227,10 @@ class AuthManager:
         if default_user:
             self.default_user = default_user
         else:
-            self.default_user = os.environ.get("SSH_USER", os.environ["USER"])
+            # Shared with config.load_default_settings: os.environ["USER"]
+            # raised KeyError wherever the variable is absent — cron,
+            # systemd units, containers, CI runners, and Windows
+            self.default_user = default_username()
 
         self.agent_connection = paramiko.Agent()
 

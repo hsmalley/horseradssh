@@ -10,6 +10,32 @@ from radssh.authmgr import AuthManager
 posix_only = pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
 
 
+def _clear_login_env(monkeypatch):
+    for name in ("SSH_USER", "USER", "USERNAME", "LOGNAME"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_default_user_resolves_without_user_in_the_environment(monkeypatch):
+    # Pre-fix: os.environ["USER"] raised KeyError here, so Cluster(auth=None)
+    # crashed in cron, systemd units, containers, CI runners, and on Windows
+    # (where the variable is USERNAME) — the documented API path
+    _clear_login_env(monkeypatch)
+    manager = AuthManager(auth_file=None, try_auth_none=False)
+    # getpass falls back to the password database; only if that fails too
+    # does the old settings chain's "default" stand
+    assert manager.default_user
+
+
+def test_default_user_keeps_the_documented_env_precedence(monkeypatch):
+    _clear_login_env(monkeypatch)
+    monkeypatch.setenv("USERNAME", "from_username")
+    assert AuthManager(auth_file=None, try_auth_none=False).default_user == "from_username"
+    monkeypatch.setenv("USER", "from_user")
+    assert AuthManager(auth_file=None, try_auth_none=False).default_user == "from_user"
+    monkeypatch.setenv("SSH_USER", "from_ssh_user")
+    assert AuthManager(auth_file=None, try_auth_none=False).default_user == "from_ssh_user"
+
+
 def test_read_auth_file_expands_home(tmp_path, monkeypatch):
     # Pre-fix: open("~/.radssh_auth") ran unexpanded, the OSError was
     # swallowed, and the authfile silently loaded nothing - while every doc

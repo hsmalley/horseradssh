@@ -11,6 +11,7 @@
 
 """Configuration file module"""
 
+import getpass
 import os
 import sys
 import warnings
@@ -87,7 +88,8 @@ quota.lines=0
 quota.bytes=0
 
 # Connection & Authentication Options
-# Username defaults to $SSH_USER (or $USER) if not set here
+# Username defaults via default_username(): $SSH_USER, $USER, $USERNAME,
+# then the OS-reported login (getpass), then "default"
 # username=root
 # Supplemental authentication file for more keys and/or passwords
 authfile=~/.radssh_auth
@@ -179,6 +181,25 @@ def obsoleted_check(d, filename=None):
             d.pop(k)
 
 
+def default_username():
+    """Resolve the default login name for the shell and AuthManager alike.
+
+    Documented precedence — $SSH_USER, $USER, $USERNAME — then the OS
+    (getpass checks LOGNAME, LNAME, and the password database), so a
+    cron job, systemd unit, container, or Windows session without $USER
+    still resolves instead of raising KeyError. "default" is the last
+    resort, unchanged from the old settings chain.
+    """
+    for name in ("SSH_USER", "USER", "USERNAME"):
+        user = os.environ.get(name)
+        if user:
+            return user
+    try:
+        return getpass.getuser()
+    except OSError:
+        return "default"
+
+
 def load_default_settings():
     """Load just the default settings, ignoring system and user settings files"""
     # Start with the default_config settings from the module
@@ -187,9 +208,7 @@ def load_default_settings():
     # Fill default username and character encodings from derived values
     # not in the default_config template string.
     if "username" not in settings:
-        settings["username"] = os.environ.get(
-            "SSH_USER", os.environ.get("USER", os.environ.get("USERNAME", "default"))
-        )
+        settings["username"] = default_username()
     if "character_encoding" not in settings:
         if sys.stdout.encoding:
             settings["character_encoding"] = sys.stdout.encoding

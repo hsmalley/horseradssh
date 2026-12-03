@@ -98,6 +98,19 @@ def test_partial_defaults_are_completed_not_fatal():
         cluster.close_connections()
 
 
+def test_cluster_without_auth_builds_when_the_environment_has_no_user(monkeypatch):
+    # Pre-fix: Cluster(auth=None) constructs AuthManager(), which read
+    # os.environ["USER"] directly and raised KeyError on cron/systemd/
+    # container/Windows environments — the documented no-auth API path
+    for name in ("SSH_USER", "USER", "USERNAME", "LOGNAME"):
+        monkeypatch.delenv(name, raising=False)
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    try:
+        assert cluster.auth.default_user
+    finally:
+        cluster.close_connections()
+
+
 def test_ssh_config_is_parsed_when_defaults_are_omitted(monkeypatch, tmp_path):
     # Pre-fix: the gate tested the local `defaults` argument, which is {}
     # when omitted, so API callers never loaded the ssh_config file
