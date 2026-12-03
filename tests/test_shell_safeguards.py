@@ -83,3 +83,27 @@ def test_playback_lines_are_still_enforced(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert 'STOP! "reboot"' in out
     assert run_calls == []
+
+
+def test_sudo_options_do_not_hide_the_command(monkeypatch, capsys):
+    # R3: the guard read only args[1], so `sudo -u root reboot` checked
+    # "-u" and never reached the restricted-command prompt
+    run_calls = _run_shell(monkeypatch, ["sudo -u root reboot", ""], restricted="reboot")
+    out = capsys.readouterr().out
+    assert 'STOP! "reboot"' in out
+    assert run_calls == []
+
+
+def test_sudo_bare_flags_do_not_eat_the_command(monkeypatch, capsys):
+    # -n takes no value: the scan must skip it alone and still find rm
+    run_calls = _run_shell(monkeypatch, ["sudo -n rm -rf /", ""], restricted="rm")
+    out = capsys.readouterr().out
+    assert 'STOP! "rm"' in out
+    assert run_calls == []
+
+
+def test_sudo_with_a_safe_command_still_runs(monkeypatch, capsys):
+    # the scan resolves ls; nothing matches, so the line dispatches
+    run_calls = _run_shell(monkeypatch, ["sudo -u root ls"], restricted="reboot")
+    capsys.readouterr()
+    assert run_calls == ["cd /var; sudo -u root ls"]

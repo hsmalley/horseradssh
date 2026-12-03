@@ -126,6 +126,36 @@ def _session_complete():
     raise SystemExit(0)
 
 
+# sudo options that take a separate value (Linux sudo(8)); glued forms
+# like -uroot start with "-" and fall through as flags. An option missing
+# from this set errs toward over-prompting, never under-prompting.
+_SUDO_VALUE_OPTIONS = frozenset({"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-r", "-U"})
+
+
+def _safeguard_target(args):
+    """Resolve the command the forbidden/restricted lists should match.
+
+    Steps past `sudo` and its options: `sudo -u root reboot` resolves to
+    `reboot`. The old second-token check resolved `-u`, so any
+    option-bearing sudo line skipped the restricted-command prompt.
+    """
+    tokens = args
+    if os.path.basename(args[0]) == "sudo":
+        tokens = args[1:]
+        i = 0
+        while i < len(tokens) and tokens[i].startswith("-") and tokens[i] != "--":
+            if tokens[i] in _SUDO_VALUE_OPTIONS and i + 1 < len(tokens):
+                i += 2
+            else:
+                i += 1
+        if tokens[i : i + 1] == ["--"]:
+            i += 1
+        tokens = tokens[i:]
+        if not tokens:
+            return os.path.basename(args[0])  # bare `sudo`: match the verb
+    return os.path.basename(tokens[0])
+
+
 def shell(cluster, logdir=None, playbackfile=None, defaults=None):
     """Very basic interactive shell"""
     if not defaults:
@@ -168,10 +198,7 @@ def shell(cluster, logdir=None, playbackfile=None, defaults=None):
             # listener rewrite in effect (see raw_cmd above)
             safeguard_args = raw_cmd.split()
             if safeguard_args:
-                if os.path.basename(safeguard_args[0]) == "sudo" and len(safeguard_args) > 1:
-                    initial_command = os.path.basename(safeguard_args[1])
-                else:
-                    initial_command = os.path.basename(safeguard_args[0])
+                initial_command = _safeguard_target(safeguard_args)
                 if initial_command in defaults["commands.forbidden"].split(","):
                     print(f"You really don't want to run {initial_command} without a TTY, do you?")
                     continue
@@ -288,6 +315,10 @@ class radssh_tab_handler:
             for choice in self.star.commands:
                 if choice.startswith(lead_in):
                     self.completion_choices.append(choice + " ")
+        if state >= len(self.completion_choices):
+            # Readline's last Tab press walks one past the list; the path
+            # completers append a None sentinel for this, star never did
+            return None
         # Discrepancy with readline/libedit and handling of leading *
         if self.using_libedit:
             return self.completion_choices[state]
@@ -317,6 +348,11 @@ class radssh_tab_handler:
                     s.listdir(parent),
                     lambda path: _sftp_is_dir(s, path),
                 )
+            except OSError, TypeError:
+                # A parent that does not exist yet (an absolute path under
+                # construction) is the common case: no choices beats an
+                # IOError traceback printed into the prompt
+                pass
             finally:
                 # One SFTP client per TAB press; close it or the session
                 # accumulates channels until the server runs out
@@ -328,9 +364,11 @@ class radssh_tab_handler:
         if state == 0:
             self.completion_choices.clear()
             parent = os.path.dirname(lead_in) or "./"
-            self._add_path_choices(
-                parent, os.path.basename(lead_in), os.listdir(parent), os.path.isdir
-            )
+            try:
+                names = os.listdir(parent)
+            except OSError, TypeError:
+                names = []
+            self._add_path_choices(parent, os.path.basename(lead_in), names, os.path.isdir)
             self.completion_choices.append(None)
         return self.completion_choices[state]
 
