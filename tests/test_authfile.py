@@ -1,6 +1,13 @@
-"""AuthFile loading: path handling."""
+"""AuthFile loading: path handling and permission checks."""
+
+import os
+import warnings
+
+import pytest
 
 from radssh.authmgr import AuthManager
+
+posix_only = pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
 
 
 def test_read_auth_file_expands_home(tmp_path, monkeypatch):
@@ -9,7 +16,9 @@ def test_read_auth_file_expands_home(tmp_path, monkeypatch):
     # shows auth_file="~/.radssh_auth"
     home = tmp_path / "home"
     home.mkdir()
-    (home / ".radssh_auth").write_text("password|neptune|s3cret\n")
+    auth = home / ".radssh_auth"
+    auth.write_text("password|neptune|s3cret\n")
+    auth.chmod(0o600)  # read_auth_file refuses group/other access
     monkeypatch.setenv("HOME", str(home))
 
     manager = AuthManager(default_user="u", auth_file="~/.radssh_auth", try_auth_none=False)
@@ -24,3 +33,38 @@ def test_read_auth_file_missing_file_stays_quiet(tmp_path, monkeypatch):
     manager = AuthManager(default_user="u", auth_file="~/.no_such_authfile", try_auth_none=False)
     assert manager.passwords == []
     assert manager.keys == []
+
+
+@posix_only
+@pytest.mark.parametrize("mode", [0o644, 0o640], ids=["world", "group"])
+def test_read_auth_file_refuses_reachable_by_others(tmp_path, monkeypatch, mode):
+    # Pre-fix: the authfile was opened unconditionally, so one left at an
+    # editor's default 0644 handed its plaintext passwords to every account
+    # on the box. The refusal is non-fatal, like a missing file - it names
+    # the mode and the fix instead of failing silently.
+    home = tmp_path / "home"
+    home.mkdir()
+    auth = home / ".radssh_auth"
+    auth.write_text("password|neptune|s3cret\n")
+    auth.chmod(mode)
+    monkeypatch.setenv("HOME", str(home))
+
+    with pytest.warns(RuntimeWarning, match=r"chmod 600 .*\.radssh_auth"):
+        manager = AuthManager(default_user="u", auth_file="~/.radssh_auth", try_auth_none=False)
+    assert manager.passwords == []
+    assert manager.keys == []
+
+
+@posix_only
+def test_read_auth_file_loads_owner_only_file(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    auth = home / ".radssh_auth"
+    auth.write_text("password|neptune|s3cret\n")
+    auth.chmod(0o600)
+    monkeypatch.setenv("HOME", str(home))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        manager = AuthManager(default_user="u", auth_file="~/.radssh_auth", try_auth_none=False)
+    assert len(manager.passwords) == 1

@@ -31,7 +31,8 @@ What has changed in 1.3.x, what is deprecated, and where HorseradSSH is headed.
 - ~~`netaddr` → `ipaddress`~~ Replaced by the stdlib `ipaddress` module.
 - ~~CI pipeline~~ Delivered: GitHub Actions runs ruff, mypy, the pytest suite, a Python 3.14/3.15 x Paramiko 4/5 matrix, a packaging check, and the full pre-commit hook suite on every pull request.
 - ~~Mark `hostkey.py` deprecated~~ Deprecated in 1.1, removed in the fork.
-- Still open: the "Phase 2 remainder" items in [TODO](../TODO.md) — `subprocess.run` for `*sh`, restrictive permissions on `KnownHosts.save()`, and a permission check before opening the auth file.
+- ~~Phase 2 remainder~~ Delivered: `*sh` runs `subprocess.run` on an explicit argument list (`$SHELL`, falling back to `bash`), `KnownHosts.save()` writes 0600, and `AuthManager.read_auth_file` refuses a group- or world-accessible authfile on POSIX (warning, then the non-fatal skip a missing file gets).
+- Still open: the non-phase items in [TODO](../TODO.md) — context managers for Cluster settings, ANSI gating, GSSAPI, interactive input (`SUDO_ASKPASS`), API executors, the `install` script, and promoting the Unreleased notes to a `CHANGELOG.md`.
 
 ## Compatibility notes
 

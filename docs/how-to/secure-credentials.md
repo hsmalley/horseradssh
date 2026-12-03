@@ -56,6 +56,12 @@ keyfile|db*|/home/mysqldba/admin/id_ed25519
 
 The path defaults to `~/.radssh_auth` and is set via `authfile=` in the config. See [Reference → AuthFile format](../reference/authfile-format.md).
 
+On POSIX, keep it owner-only — an editor leaves a new file at `0644`, and RadSSH refuses to load an auth file that group or others can reach:
+
+```bash
+chmod 600 ~/.radssh_auth
+```
+
 ## Audit the AuthFile
 
 > **Warning:** `python -m radssh.authmgr <file>` prints every stored password in cleartext to the terminal. Run it only where nobody can read your screen, and clear your scrollback afterward.

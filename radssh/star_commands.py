@@ -27,6 +27,7 @@ import os
 import pprint
 import select
 import socket
+import subprocess  # nosec B404
 import sys
 import threading
 import traceback
@@ -211,14 +212,17 @@ def star_get(cluster, logdir, cmdline, *args):
 
 def star_shell(cluster, logdir, cmdline, *args):
     """Drop into a local shell - exit subshell to return with session intact"""
-    connections = []
-    for k in cluster:
-        if k not in cluster.disabled:
-            connections.append(str(k))
+    connections = " ".join(str(k) for k in cluster if k not in cluster.disabled)
 
-    os.putenv("RADSSH_CONNECTIONS", " ".join(connections))
-    # Fixed literal command (subshell wrapper), no interpolation of input
-    os.system('PS1="(RadSSH subshell) $ " bash')  # nosec
+    # Explicit argument list: nothing is handed to a shell to parse, and the
+    # subshell is $SHELL (falling back to bash) rather than /bin/sh's choice.
+    # PS1 rides in the environment, which is how the old
+    # os.system('PS1="..." bash') reached the prompt. RADSSH_CONNECTIONS is
+    # scoped to the child, so it no longer leaks into our own environment.
+    subprocess.run(  # nosec B603
+        [os.environ.get("SHELL") or "bash"],
+        env=dict(os.environ, PS1="(RadSSH subshell) $ ", RADSSH_CONNECTIONS=connections),
+    )
 
 
 def forwarding(channel, origin, server):

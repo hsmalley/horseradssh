@@ -234,10 +234,30 @@ class AuthManager:
             self.read_auth_file(auth_file)
 
     def read_auth_file(self, auth_file):
-        """Read in settings from an authfile. See docs for example format."""
+        """
+        Read in settings from an authfile. See docs for example format.
+        On POSIX, refuses to load an authfile that group or others can reach:
+        it may hold plaintext passwords, so it is loaded or skipped, never
+        half-trusted. Skipped is non-fatal, the same as a missing file.
+        """
         # Callers pass the setting value verbatim (docs show ~/...), so expand
         # it here; the shell already expands before calling, which is a no-op
         auth_file = os.path.expanduser(auth_file)
+        # Windows has no permission bits worth checking here (its ACLs do not
+        # surface through st_mode), so the check is POSIX-only.
+        if os.name == "posix":
+            try:
+                mode = os.stat(auth_file).st_mode
+            except OSError:
+                mode = None  # missing file: open() below stays quiet as before
+            if mode is not None and mode & 0o077:
+                message = (
+                    f"Auth file {auth_file} has mode {mode & 0o7777:04o} (group or other "
+                    f"access); not loading it. Fix with: chmod 600 {auth_file}"
+                )
+                warnings.warn(RuntimeWarning(message), stacklevel=2)
+                self.logger.error(message)
+                return
         try:
             with open(auth_file) as f:
                 for line_no, line in enumerate(f, 1):

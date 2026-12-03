@@ -13,6 +13,7 @@ Use this guide to diagnose common failure modes.
 
 - RadSSH uses keys first, then passwords. Check your `~/.ssh/config` for `IdentityFile`, `IdentitiesOnly`, `User`.
 - Confirm the `authfile` path is correct: `~/.radssh_auth` (set via `authfile=` in config).
+- On POSIX, check its permissions: an auth file group or others can reach is not loaded at all (the warning names the mode — fix it with `chmod 600 ~/.radssh_auth`).
 - Try `*auth` inside the shell — it re-attempts authentication for hosts that are not already authenticated. Add a username: `*auth root`.
 
 ## Host key rejected

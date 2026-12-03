@@ -270,11 +270,18 @@ class KnownHosts:
         or modified after load will appear at the end of the file.  Original
         lines will be preserved (format and comments).  If multiple files
         were loaded, the saved file will be the concatenation of the loaded
-        source files.
+        source files.  The file is written 0600 (owner read/write only).
         """
         if not filename:
             filename = self._filename
-        with open(filename, "w") as f:
+        # known_hosts decides which host keys are trusted, so nobody else may
+        # be able to write it: created 0600, and an existing file is tightened
+        # to 0600 instead of keeping whatever mode it had.  On Windows the
+        # mode argument is ignored and there is nothing to fchmod.
+        fd = os.open(filename, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            if os.name == "posix":
+                os.fchmod(f.fileno(), 0o600)
             for line in self._lines:
                 if line is not None:
                     f.write(line + "\n")

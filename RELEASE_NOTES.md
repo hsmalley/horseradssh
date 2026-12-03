@@ -12,6 +12,9 @@ Code and documentation work on top of the 1.3.0 baseline. The documentation pass
 - **Plugin and thread hygiene:** `*add` shares the session console and shuts down its temporary thread pool, `*tunnel` keeps the session settings, tab completion closes its SFTP client, `*propagate` cleans up its temp file, `*sftp`/`*run` validate their arguments, and `KnownHosts.conditional_add` no longer holds the module lock while prompting.
 - **Cluster API:** partial or omitted `defaults` are filled from the built-in settings, `ssh_config` loads for API callers the same way it does for the shell, the thread pool is floored at one, and `AuthManager(auth_file="~/...")` expands the path instead of silently loading nothing.
 - **Console and dispatcher:** deprecated threading APIs are replaced, the console thread pairs `task_done` with a successful `get`, and the host-key prompt path was extracted for testing.
+- **Auth file permissions:** `AuthManager.read_auth_file` refuses to load an auth file that group or others can reach (POSIX only — Windows ACLs do not surface as permission bits), warning with the mode and the `chmod 600` fix before skipping it, the same non-fatal path as a missing file.
+- **`KnownHosts.save()` writes 0600:** known_hosts decides which host keys are trusted, so an existing file is tightened to 0600 instead of keeping the mode it was created with.
+- **`*sh` drops `os.system`:** the subshell is `$SHELL` (falling back to `bash`) spawned by `subprocess.run` on an explicit argument list, and `RADSSH_CONNECTIONS` is scoped to that child instead of leaking into RadSSH's own environment through `os.putenv`.
 - **Diagnostic:** `python -m radssh` survives a `distro` release that drops `linux_distribution()`.
 - **CI:** the full pre-commit suite (markdownlint, prettier, bandit, shellcheck, editorconfig-checker) runs in CI, and pull requests no longer build twice.
 

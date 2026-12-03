@@ -6,7 +6,9 @@ nothing back.
 """
 
 import base64
+import os
 import shutil
+import stat
 import struct
 import subprocess
 from pathlib import Path
@@ -222,3 +224,26 @@ def test_verify_transport_key_strict_mode_checks_the_ip_too(tmp_path):
     with pytest.raises(Exception) as excinfo:
         kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
     assert "Missing known_hosts entry for IP: 198.51.100.4 (h.test)" in str(excinfo.value)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+def test_save_creates_owner_only_file(tmp_path):
+    target = tmp_path / "known_hosts"
+    KnownHosts().save(str(target))
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+def test_save_tightens_existing_file_and_keeps_its_lines(tmp_path):
+    # Audit 2.5: save() wrote with the process umask, so a 0644 known_hosts
+    # stayed group/world - and anyone who can write it can mint a trusted
+    # host key. The lines must survive the rewrite untouched.
+    target = tmp_path / "known_hosts"
+    original = _ed25519_line() + "\n"
+    target.write_text(original)
+    target.chmod(0o644)
+
+    KnownHosts(str(target)).save()
+
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    assert target.read_text() == original
