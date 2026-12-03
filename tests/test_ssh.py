@@ -928,3 +928,24 @@ def test_line_quota_fires_without_a_console_queue():
     quota = ssh.Quota({"quota.lines": 2})
     result = ssh.exec_command("node1", _FakeTransport(channel), "seq 3", quota, None)
     assert result.status.startswith("*** Line Limit (2) Reached")
+
+
+def test_chunked_run_stops_launching_chunks_after_the_two_press_abort():
+    # The two-press Ctrl-C sets user_abort with `# break` commented out;
+    # the chunk loop then slept chunk_delay and SUBMITTED the next chunk's
+    # remote commands - the hosts ran a command the operator had aborted
+    # - only to abort reading their output (round-2 review, Major 4).
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    try:
+        cluster.user_abort.set()  # the second Ctrl-C already happened
+        for h in ("h1", "h2", "h3"):
+            cluster.connections[h] = _FakeTransport(
+                _FakeChannel(recv_script=[b"ok\n"], exit_code=0)
+            )
+        cluster.chunk_size = 1
+        cluster.chunk_delay = 0
+        result = cluster.run_command("uptime")
+        assert list(result) == ["h1"]  # chunks 2 and 3 never submitted
+    finally:
+        cluster.user_abort.clear()
+        cluster.close_connections()

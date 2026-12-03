@@ -1393,6 +1393,13 @@ class Cluster:
                         break
             self.console.join()
             self.console.status(f"Completed on {len(result):d}/{int(total):d} hosts")
+            if self.user_abort.is_set():
+                # The two-press abort is set: Chunker.__iter__ would sleep
+                # chunk_delay and submit the NEXT chunk's remote commands
+                # anyway - the hosts would run them and the batch would
+                # abort reading their output immediately. Stop here; the
+                # flag clears after the loop.
+                break
 
         self.console.status("Ready")
         # join(True) here causes the last_lines buffer to be cleared
