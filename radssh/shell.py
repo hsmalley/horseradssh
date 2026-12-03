@@ -36,7 +36,7 @@ from typing import Any
 import paramiko
 
 from . import config, ssh
-from .console import RadSSHConsole, monochrome
+from .console import RadSSHConsole, ansi_supported, monochrome
 
 # star is the star_commands module, or a NullStarCommands fallback instance
 star: Any
@@ -66,6 +66,9 @@ if sys.platform.startswith("win"):
         import colorama
 
         colorama.initialise.init()
+        from . import console as console_module
+
+        console_module.colorama_active = True
     except Exception as e:
         print("Unable to support ANSI escape sequences via colorama module")
         print(e)
@@ -494,9 +497,13 @@ def radssh_shell_main():
             logger.error("Plugin formatter not found for shell.console formatter %s", console_name)
         except Exception as e:
             logger.error("Exception on console formatter %s: %r", console_name, e)
-    # Fallback to a standard console if plugin provided one did not load
+    # Fallback to a standard console if plugin provided one did not load.
+    # An explicit module.function formatter is the user's own choice and is
+    # used as given; the default "color" path degrades to plain output when
+    # the terminal cannot render escapes (no tty, TERM=dumb, NO_COLOR,
+    # or Windows without colorama).
     if console is None:
-        if not sys.stdout.isatty() or console_name == "monochrome":
+        if console_name == "monochrome" or not ansi_supported():
             console = RadSSHConsole(formatter=monochrome, retain_recent=job_buffer)
         else:
             console = RadSSHConsole(retain_recent=job_buffer)

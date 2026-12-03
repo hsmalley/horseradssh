@@ -21,12 +21,37 @@ stderr (highlight) or not.
 """
 
 import getpass
+import os
 import queue
 import sys
 import threading
 from collections import defaultdict, deque
 
 console_mutex = threading.Lock()
+
+# Set by radssh.shell once colorama has wrapped stdout on Windows. Without
+# it, escapes written on Windows would reach the console untranslated.
+colorama_active = False
+
+
+def ansi_supported(stream=None):
+    """True when ANSI escapes will be rendered, not dumped as literal garbage.
+
+    Honors the NO_COLOR convention (https://no-color.org — present and
+    non-empty) and TERM=dumb, and requires a terminal. On Windows, also
+    requires that colorama has been initialized.
+    """
+    if stream is None:
+        stream = sys.stdout
+    if os.environ.get("NO_COLOR"):
+        return False
+    if os.environ.get("TERM", "") == "dumb":
+        return False
+    if not stream.isatty():
+        return False
+    if sys.platform.startswith("win"):
+        return colorama_active
+    return True
 
 
 def user_input(prompt):
@@ -67,11 +92,13 @@ class RadSSHConsole:
     colorize output, and use the window/tab title for status messages.
     """
 
-    def __init__(self, q=None, formatter=colorizer, retain_recent=0):
+    def __init__(self, q=None, formatter=None, retain_recent=0):
         if q:
             self.q = q
         else:
             self.q = queue.Queue(300)
+        if formatter is None:
+            formatter = colorizer if ansi_supported() else monochrome
         self.formatter = formatter
         self.quietmode = False
         self.background_thread = threading.Thread(
@@ -95,7 +122,9 @@ class RadSSHConsole:
 
     def status(self, message):
         """Set console (titlebar) status message"""
-        if not self.quietmode:
+        # The OSC title sequence is only meaningful — and only safe to write —
+        # on a terminal that renders it; anywhere else it is file garbage.
+        if not self.quietmode and ansi_supported():
             # Jam into window title bar
             print(f"\x1b]2;{message}\x07", end="")
             sys.stdout.flush()

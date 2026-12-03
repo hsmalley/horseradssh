@@ -24,7 +24,7 @@ The audit ([audit.md](audit.md)) groups the remaining work into phases. The item
 - [x] Replace the `install` shell script with documented `uv` commands — removed in Phase 1; `docs/how-to/install.md` documents `uv venv && uv pip install .`, `uv sync`, and `uv tool install .`.
 - [x] Reduce dependencies: port `netaddr` to the `ipaddress` module (done — stdlib `radssh/ipmatch.py` replaces it). **Corrected:** netaddr 1.3.0 provides every symbol RadSSH uses (`IPGlob`, `IPNetwork`, `IPAddress`, `IPSet`), so this is a licence and maintenance reduction, not a breakage fix.
 - [ ] Preserve/restore Cluster object settings via context managers
-- [ ] Only use ANSI escape sequences on platforms that support/want it (Windows handled via `colorama`)
+- [x] Only use ANSI escape sequences on platforms that support/want it — `ansi_supported()` in `radssh/console.py` gates the default `color` formatter, the title-bar status escape, and the API console default on: stdout is a terminal, `TERM` is not `dumb`, `NO_COLOR` unset (Windows additionally requires colorama, initialized by `radssh.shell`). An explicit `shell.console=<module>.<function>` formatter is used as given.
 - [ ] GSSAPI Authentication
 - [ ] Interactive input support (or at least handle sudo via the `SUDO_ASKPASS` mechanism)
 - [ ] Executor classes for most of the API
