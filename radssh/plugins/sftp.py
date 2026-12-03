@@ -50,6 +50,8 @@ from radssh.results import HostResult
 # sh, not bash: busybox/Alpine hosts (common servers) ship no bash, and a
 # missing interpreter surfaces as exit 127 on every host. Override with
 # plugin.sftp.script_exec in a settings file to restore bashisms.
+# Bandit B108: /tmp is the documented default (plugin.sftp.temp_dir) and
+# every push lands under a random per-invocation suffix, never a fixed name.
 settings = {"temp_dir": "/tmp", "script_exec": 'sh -c "%s"'}  # nosec B108
 
 

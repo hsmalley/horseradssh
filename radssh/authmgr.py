@@ -570,6 +570,8 @@ if __name__ == "__main__":
         print("Usage: python -m radssh.authmgr <authfile> [...]")
     for authfile in sys.argv[1:]:
         authfile = os.path.expanduser(authfile)
+        # Bandit B106: empty string by design — this CLI dumps an authfile
+        # and holds no credential of its own
         sample = AuthManager(os.path.basename(authfile), auth_file=authfile, default_password="")  # nosec B106
         print("\nLoaded authfile:", authfile)
         print(sample)

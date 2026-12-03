@@ -49,6 +49,9 @@ try:
     class PKCS1_OAEP:
         def __init__(self, setup):
             self.backend = cryptography.hazmat.backends.default_backend()
+            # Bandit B303: SHA-1 is the PyCrypto-era OAEP default that
+            # existing PKCSOAEP authfile lines were encrypted with; decoding
+            # them must keep working. New writes use PKCSOAEP256 (SHA-256).
             self.oaep = padding.OAEP(
                 mgf=padding.MGF1(algorithm=hashes.SHA1()),  # nosec B303
                 algorithm=hashes.SHA1(),  # nosec B303

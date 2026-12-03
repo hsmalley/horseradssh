@@ -203,6 +203,8 @@ def run_local_command(original_name, remote_hostname, port, remote_username, ssh
         'Executing LocalCommand "%s" for connection to %s', cmd, original_name
     )
     # Self-inflicted harm if this never returns...
+    # Bandit B603: LocalCommand is the operator's own ssh_config value,
+    # executed on purpose; split() keeps it off the shell here
     p = subprocess.Popen(shlex.split(cmd))  # nosec B603
     logging.getLogger("radssh").debug(
         'LocalCommand "%s" completed with return code %d', cmd, p.wait()
@@ -1035,6 +1037,8 @@ class Cluster:
         # Handle predefined %%'s (host, ip, port, tunnel, mux) first
         auto_vars = {
             "%host%": str(target),
+            # Bandit B104: "0.0.0.0" is the %ip% display fallback for a
+            # transport that never connected, not a socket bind
             "%ip%": t.getpeername()[0] if isinstance(t, paramiko.Transport) else "0.0.0.0",  # nosec B104
             "%ssh_version%": t.remote_version
             if isinstance(t, paramiko.Transport) and t.remote_version
