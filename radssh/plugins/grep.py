@@ -4,7 +4,7 @@
 # This file is part of the RadSSH software package.
 #
 # RadSSH is free software, released under the Revised BSD License.
-# You are permitted to use, modify, and redsitribute this software
+# You are permitted to use, modify, and redistribute this software
 # according to the Revised BSD License, a copy of which should be
 # included with the distribution as file LICENSE.txt
 #
@@ -17,7 +17,7 @@ def star_grep(cluster, logdir, cmdline, *args):
     if not cluster.last_result:
         print("No results: no command has been run yet")
         return
-    # Get from cmdline, not args as it might have signifiance space
+    # Get from cmdline, not args as it might have significant space
     pattern = cmdline[6:].encode(cluster.defaults["character_encoding"])
     for host in cluster:
         job = cluster.last_result.get(host)

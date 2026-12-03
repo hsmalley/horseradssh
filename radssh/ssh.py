@@ -4,7 +4,7 @@
 # This file is part of the RadSSH software package.
 #
 # RadSSH is free software, released under the Revised BSD License.
-# You are permitted to use, modify, and redsitribute this software
+# You are permitted to use, modify, and redistribute this software
 # according to the Revised BSD License, a copy of which should be
 # included with the distribution as file LICENSE.txt
 #
@@ -601,7 +601,7 @@ def close_connection(t, k, signoff=""):
     """Close Paramiko transport connections"""
     if isinstance(t, paramiko.Transport):
         if t.is_authenticated():
-            # Scan for persisitent session, and sign-off cleanly
+            # Scan for persistent session, and sign-off cleanly
             for s in t._channels.values():
                 if s.get_name() == t.remote_version:
                     s.send("\n".join(signoff.split(";")) + "\n")

@@ -4,7 +4,7 @@
 # This file is part of the RadSSH software package.
 #
 # RadSSH is free software, released under the Revised BSD License.
-# You are permitted to use, modify, and redsitribute this software
+# You are permitted to use, modify, and redistribute this software
 # according to the Revised BSD License, a copy of which should be
 # included with the distribution as file LICENSE.txt
 #
@@ -49,7 +49,7 @@ import uuid
 from radssh.plugins import StarCommand
 from radssh.results import HostResult
 
-# Add a settings dict so user can override plugin rutime parameters
+# Add a settings dict so user can override plugin runtime parameters
 # sh, not bash: busybox/Alpine hosts (common servers) ship no bash, and a
 # missing interpreter surfaces as exit 127 on every host. Override with
 # plugin.sftp.script_exec in a settings file to restore bashisms. The %s

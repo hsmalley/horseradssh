@@ -4,7 +4,7 @@
 # This file is part of the RadSSH software package.
 #
 # RadSSH is free software, released under the Revised BSD License.
-# You are permitted to use, modify, and redsitribute this software
+# You are permitted to use, modify, and redistribute this software
 # according to the Revised BSD License, a copy of which should be
 # included with the distribution as file LICENSE.txt
 #
@@ -179,7 +179,7 @@ class Dispatcher:
                 break
 
     def terminate(self) -> None:
-        """Clenup a Dispatcher as best as we can"""
+        """Cleanup a Dispatcher as best as we can"""
         # Should only be called when a dispatched thread call goes so wrong that
         # it is unable to self-poll and return/timeout on its own, as in flaky connection
         # requests. exec_command calls can check the user_abort event when socket reads
@@ -187,7 +187,7 @@ class Dispatcher:
         # it is necessary to construct a new Dispatcher object with fresh queues and thread
         # pool, since the lost connection thread(s) will prevent the join()/wait() and
         # unfinished_tasks from behaving properly, and it is more straightforward to
-        # abandon the Dispacher than deal with a future outQ object eventually showing up
+        # abandon the Dispatcher than deal with a future outQ object eventually showing up
         # when we least expect it.
         # Set the terminated flag, and put a bunch of None objects into inQ to trigger the
         # non-blocked threads to terminate cleanly. Other resource cleanup may be added later,

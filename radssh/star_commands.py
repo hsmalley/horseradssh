@@ -4,7 +4,7 @@
 # This file is part of the RadSSH software package.
 #
 # RadSSH is free software, released under the Revised BSD License.
-# You are permitted to use, modify, and redsitribute this software
+# You are permitted to use, modify, and redistribute this software
 # according to the Revised BSD License, a copy of which should be
 # included with the distribution as file LICENSE.txt
 #
@@ -101,7 +101,7 @@ def star_status(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     if not args:
         args = cluster
     if not cluster.last_result:
-        print("Cluster status not availble / no command has been run")
+        print("Cluster status not available / no command has been run")
         return
     missing_results = []
     for x in args:

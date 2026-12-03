@@ -4,7 +4,7 @@
 # This file is part of the RadSSH software package.
 #
 # RadSSH is free software, released under the Revised BSD License.
-# You are permitted to use, modify, and redsitribute this software
+# You are permitted to use, modify, and redistribute this software
 # according to the Revised BSD License, a copy of which should be
 # included with the distribution as file LICENSE.txt
 #
@@ -21,7 +21,7 @@ shell = None
 
 
 def init(**kwargs):
-    # VCR needs access ot the parent shell for playback
+    # VCR needs access to the parent shell for playback
     global shell
     try:
         shell = kwargs["shell"]
