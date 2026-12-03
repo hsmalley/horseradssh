@@ -187,8 +187,8 @@ def default_username() -> str:
 
     Documented precedence — $SSH_USER, $USER, $USERNAME — then the OS
     (getpass checks LOGNAME, LNAME, and the password database), so a
-    cron job, systemd unit, container, or Windows session without $USER
-    still resolves instead of raising KeyError. "default" is the last
+    cron job or systemd unit without $USER still resolves instead of
+    raising KeyError. "default" is the last
     resort, unchanged from the old settings chain.
     """
     for name in ("SSH_USER", "USER", "USERNAME"):

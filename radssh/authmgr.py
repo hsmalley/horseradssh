@@ -239,7 +239,7 @@ class AuthManager:
         else:
             # Shared with config.load_default_settings: os.environ["USER"]
             # raised KeyError wherever the variable is absent — cron,
-            # systemd units, containers, CI runners, and Windows
+            # systemd units, containers, and CI runners
             self.default_user = default_username()
 
         self.agent_connection = paramiko.Agent()
@@ -257,8 +257,6 @@ class AuthManager:
         # Callers pass the setting value verbatim (docs show ~/...), so expand
         # it here; the shell already expands before calling, which is a no-op
         auth_file = os.path.expanduser(auth_file)
-        # Windows has no permission bits worth checking here (its ACLs do not
-        # surface through st_mode), so the check is POSIX-only.
         if os.name == "posix":
             try:
                 mode = os.stat(auth_file).st_mode

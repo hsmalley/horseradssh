@@ -46,15 +46,6 @@ def test_dumb_terminal_disables(monkeypatch):
     assert ansi_supported(FakeStream(True)) is False
 
 
-def test_windows_needs_colorama(monkeypatch):
-    clean_env(monkeypatch)
-    monkeypatch.setattr(radssh.console.sys, "platform", "win32")
-    monkeypatch.setattr(radssh.console, "colorama_active", False)
-    assert ansi_supported(FakeStream(True)) is False
-    monkeypatch.setattr(radssh.console, "colorama_active", True)
-    assert ansi_supported(FakeStream(True)) is True
-
-
 def test_default_formatter_tracks_ansi_support(monkeypatch):
     monkeypatch.setattr(radssh.console, "ansi_supported", lambda stream=None: False)
     assert RadSSHConsole().formatter is monochrome

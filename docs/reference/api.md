@@ -109,7 +109,7 @@ Prompts for a password (fallback when key/agent auth fails).
 RadSSHConsole(q=None, formatter=None, retain_recent=0)
 ```
 
-With the default `formatter=None`, the console picks `colorizer` when ANSI escapes render on stdout (a terminal, `TERM` not `dumb`, `NO_COLOR` unset; Windows additionally requires colorama to have been initialized—`radssh.shell` does this at startup) and `monochrome` otherwise. An explicit formatter function is used as given.
+With the default `formatter=None`, the console picks `colorizer` when ANSI escapes render on stdout (a terminal, `TERM` not `dumb`, `NO_COLOR` unset) and `monochrome` otherwise. An explicit formatter function is used as given.
 
 ### `message(message, label='CONSOLE')` / `progress(s)` / `replay_recent(label)` / `status(message)`
 

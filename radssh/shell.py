@@ -62,20 +62,6 @@ except ImportError:
     star = NullStarCommands()
 
 
-# Try using colorama when running on Windows
-if sys.platform.startswith("win"):
-    try:
-        import colorama
-
-        colorama.initialise.init()
-        from . import console as console_module
-
-        console_module.colorama_active = True
-    except Exception as e:
-        print("Unable to support ANSI escape sequences via colorama module")
-        print(e)
-        sys.exit(1)
-
 # Ensure ~/.ssh directory exists, with sensible permissions
 with contextlib.suppress(OSError):
     os.mkdir(os.path.expanduser("~/.ssh"), 0o700)
@@ -563,8 +549,7 @@ def radssh_shell_main():
     # Fallback to a standard console if plugin provided one did not load.
     # An explicit module.function formatter is the user's own choice and is
     # used as given; the default "color" path degrades to plain output when
-    # the terminal cannot render escapes (no tty, TERM=dumb, NO_COLOR,
-    # or Windows without colorama).
+    # the terminal cannot render escapes (no tty, TERM=dumb, or NO_COLOR).
     if console is None:
         if console_name == "monochrome" or not ansi_supported():
             console = RadSSHConsole(console_q, formatter=monochrome, retain_recent=job_buffer)

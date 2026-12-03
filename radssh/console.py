@@ -29,17 +29,12 @@ from collections import defaultdict, deque
 
 console_mutex = threading.Lock()
 
-# Set by radssh.shell once colorama has wrapped stdout on Windows. Without
-# it, escapes written on Windows would reach the console untranslated.
-colorama_active = False
-
 
 def ansi_supported(stream=None):
     """True when ANSI escapes will be rendered, not dumped as literal garbage.
 
     Honors the NO_COLOR convention (https://no-color.org — present and
-    non-empty) and TERM=dumb, and requires a terminal. On Windows, also
-    requires that colorama has been initialized.
+    non-empty) and TERM=dumb, and requires a terminal.
     """
     if stream is None:
         stream = sys.stdout
@@ -47,11 +42,7 @@ def ansi_supported(stream=None):
         return False
     if os.environ.get("TERM", "") == "dumb":
         return False
-    if not stream.isatty():
-        return False
-    if sys.platform.startswith("win"):
-        return colorama_active
-    return True
+    return stream.isatty()
 
 
 def user_input(prompt):

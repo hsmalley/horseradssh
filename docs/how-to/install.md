@@ -7,6 +7,7 @@ Use this guide to install HorseradSSH in a fresh environment, in a virtual envir
 - Python 3.14 or newer, declared as `requires-python` in `pyproject.toml` (`.python-version` pins the development interpreter). See [Supported Python versions](#supported-python-versions).
 - Paramiko 4 or 5, declared as `paramiko>=4,<6`.
 - A working `ssh` client for host key trust (RadSSH reuses `~/.ssh/known_hosts` and `~/.ssh/config`)
+- Linux or macOS. Windows isn't supported: the shell imports `readline`, `fcntl`, and `termios` at startup, which Windows Python doesn't ship. Run RadSSH inside WSL if your workstation runs Windows.
 
 ## Supported Python versions
 

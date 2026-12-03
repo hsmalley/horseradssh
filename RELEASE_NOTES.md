@@ -13,8 +13,8 @@ Code and documentation work on top of the 1.3.0 baseline. The documentation pass
 - **Cluster API:** partial or omitted `defaults` are filled from the built-in settings, `ssh_config` loads for API callers the same way it does for the shell, the thread pool is floored at one, and `AuthManager(auth_file="~/...")` expands the path instead of silently loading nothing.
 - **Temporary settings:** `Cluster.settings(**overrides)` is a context manager that applies overrides and restores the previous values on exit, including on exceptions; unknown names raise before anything is applied. `*get` uses it instead of saving and restoring `output_mode` by hand.
 - **Console and dispatcher:** deprecated threading APIs are replaced, the console thread pairs `task_done` with a successful `get`, and the host-key prompt path was extracted for testing.
-- **ANSI gating:** escapes are written only where they render. The default `color` formatter, the title-bar status sequence, and the API console default check `NO_COLOR`, `TERM=dumb`, whether stdout is a terminal, and (on Windows) that colorama is up — so redirected output and `dumb` terminals get plain text instead of literal escape codes. An explicit `shell.console=<module>.<function>` formatter is used as given.
-- **Auth file permissions:** `AuthManager.read_auth_file` refuses to load an auth file that group or others can reach (POSIX only — Windows ACLs do not surface as permission bits), warning with the mode and the `chmod 600` fix before skipping it, the same non-fatal path as a missing file.
+- **ANSI gating:** escapes are written only where they render. The default `color` formatter, the title-bar status sequence, and the API console default check `NO_COLOR`, `TERM=dumb`, and whether stdout is a terminal — so redirected output and `dumb` terminals get plain text instead of literal escape codes. An explicit `shell.console=<module>.<function>` formatter is used as given.
+- **Auth file permissions:** `AuthManager.read_auth_file` refuses to load an auth file that group or others can reach, warning with the mode and the `chmod 600` fix before skipping it, the same non-fatal path as a missing file.
 - **`KnownHosts.save()` writes 0600:** known_hosts decides which host keys are trusted, so an existing file is tightened to 0600 instead of keeping the mode it was created with.
 - **`*sh` drops `os.system`:** the subshell is `$SHELL` (falling back to `bash`) spawned by `subprocess.run` on an explicit argument list, and `RADSSH_CONNECTIONS` is scoped to that child instead of leaking into RadSSH's own environment through `os.putenv`.
 - **Interactive input:** `run_command(template, initial_input=...)` writes to each command's stdin as the session opens. The shell uses it for `sudo`: one local password prompt per command line, `sudo -S` inserted automatically (an empty answer feeds nothing, for `NOPASSWD` setups), so the password crosses the encrypted channel stdin — never argv, a file, or the log. `force_tty` hosts are skipped with a console message; their line discipline would echo the input back.
@@ -102,7 +102,7 @@ A second agent review (December 2026) listed 16 findings, F1–F16. Every findin
 
 - Added support for ed25519 keys for user authentication (1.3.0)
 
-- Windows platform is now supported as of 1.1.2
+- Windows platform was supported as of 1.1.2 (this fork drops it: Unix-only, see Unreleased)
 
 - Plugins can now supply custom console formatters. Set config option to `<plugin>.<formatter>` to enable it within radssh.shell. See `radssh/plugins/formatters.py` for examples. (Thanks to Mark Kelly for inspiration) [ Added in 1.1.2 ]
 

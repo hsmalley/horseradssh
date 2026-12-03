@@ -58,5 +58,5 @@ To create entries, see [How-to → Secure credentials](../how-to/secure-credenti
 ## Security notes
 
 - Plaintext passwords are supported for convenience but should be avoided where possible. Use `PKCSOAEP256` entries with the `radssh.pkcs` utility instead. The older `PKCSOAEP` type (SHA-1 OAEP) is still read, but new entries shouldn't use it.
-- On POSIX the file must be reachable by the shell user only: RadSSH refuses to load an auth file that group or others can read or write (an editor's `0644` default is the usual mistake) and says so—`chmod 600 <path>`—then continues without it, the same as a missing file. Windows exposes no comparable permission bits, so no check runs there.
+- On POSIX the file must be reachable by the shell user only: RadSSH refuses to load an auth file that group or others can read or write (an editor's `0644` default is the usual mistake) and says so—`chmod 600 <path>`—then continues without it, the same as a missing file.
 - RadSSH never writes the authfile; it only reads it (`AuthManager.read_auth_file`).

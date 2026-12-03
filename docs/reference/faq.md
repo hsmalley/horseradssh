@@ -16,7 +16,7 @@ Python 3.14 or newer, with Paramiko 4 or 5—declared in `pyproject.toml` (`requ
 
 ### Does RadSSH work on Windows?
 
-Yes. Since 1.1.2, Windows is supported via `colorama`, which adapts the console formatting to Windows console output.
+No. RadSSH targets Linux and macOS: the shell imports `readline`, `fcntl`, and `termios` at startup, and Windows Python doesn't ship them. Run RadSSH inside WSL if your workstation runs Windows.
 
 ### What remote hosts can RadSSH connect to?
 
