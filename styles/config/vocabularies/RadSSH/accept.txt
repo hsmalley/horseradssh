@@ -56,3 +56,5 @@ titlebar
 ungated
 uv
 mtime
+completers
+readline
