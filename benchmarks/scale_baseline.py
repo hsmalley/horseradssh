@@ -115,6 +115,10 @@ def measure(count, opts):
     )
     authfile = home / "authfile"
     authfile.write_text(f"keyfile|{key_dir / 'id_ed25519'}\n")
+    # read_auth_file refuses group/other-accessible authfiles (the fork's own
+    # security check), and write_text leaves 0644 under a normal umask — which
+    # would silently skip the benchmark's only credential and fail every host
+    authfile.chmod(0o600)
 
     defaults = config.load_default_settings()
     defaults.update(
