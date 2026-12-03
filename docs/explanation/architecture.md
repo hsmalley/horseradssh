@@ -6,18 +6,18 @@ RadSSH is a layered Python package built on Paramiko. The layers move from SSH t
 
 ```text
 ┌──────────────────────────────────────────────┐
-│ radssh.shell.py                             │  interactive prompt, history, command listeners
+│ radssh.shell.py                              │  interactive prompt, history, command listeners
 ├──────────────────────────────────────────────┤
-│ radssh.ssh.Cluster                          │  orchestrates connections, dispatch, logging
+│ radssh.ssh.Cluster                           │  orchestrates connections, dispatch, logging
 ├──────────────────────────────────────────────┤
-│ radssh.authmgr.AuthManager (+ radssh.pkcs)  │  authentication: keys, agent, passwords, AuthFile
-│ radssh.known_hosts.KnownHosts               │  host key trust (OpenSSH-compatible)
+│ radssh.authmgr.AuthManager (+ radssh.pkcs)   │  authentication: keys, agent, passwords, AuthFile
+│ radssh.known_hosts.KnownHosts                │  host key trust (OpenSSH-compatible)
 ├──────────────────────────────────────────────┤
-│ radssh.dispatcher.Dispatcher                │  thread pool, queue-based results
+│ radssh.dispatcher.Dispatcher                 │  thread pool, queue-based results
 ├──────────────────────────────────────────────┤
-│ radssh.streambuffer.StreamBuffer            │  line-buffered output per host
+│ radssh.streambuffer.StreamBuffer             │  line-buffered output per host
 ├──────────────────────────────────────────────┤
-│ radssh.console.RadSSHConsole                │  color-coded, single-console output formatter
+│ radssh.console.RadSSHConsole                 │  color-coded, single-console output formatter
 └──────────────────────────────────────────────┘
         ▲ Paramiko (SSH transport)
 ```

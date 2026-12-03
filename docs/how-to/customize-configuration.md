@@ -23,7 +23,7 @@ The output is a comment-only template. Each line is a `keyword=value` setting co
 
 ## Step 2: Edit the file
 
-Uncomment the lines you want to change, and set values. Some useful defaults:
+Uncomment the lines you want to change, and set values. Some useful starting points:
 
 - `output_mode=ordered` — preserve host ordering when output arrives
 - `socket.timeout=60` — longer connection/read timeout

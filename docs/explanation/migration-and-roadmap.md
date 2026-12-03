@@ -36,7 +36,7 @@ What has changed in 1.3.x, what is deprecated, and where HorseradSSH is headed.
 
 ## Compatibility notes
 
-- Verified on Python 3.14.10 with Paramiko 5.1.0; the supported range is Python 3.14+ with Paramiko 4 or 5, declared in `pyproject.toml` (`requires-python`, `paramiko>=4`).
+- Verified on Python 3.14.10 with Paramiko 5.1.0; the supported range is Python 3.14+ with Paramiko 4 or 5, declared in `pyproject.toml` (`requires-python`, `paramiko>=4,<6`).
 - Pre-modernization checkouts (the audit's subject) do not run on Python 3.12+ or Paramiko 4/5: they import `imp` and read `paramiko.__version_info__`/`DSSKey`. Those fixes are Phase 0 of [the modernization plan](../planning/01-modernization.md).
 - Older 1.x versions work on Python 3.3+ and should be considered unmaintained.
 

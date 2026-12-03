@@ -11,10 +11,11 @@ cluster = Cluster(
     [("huey", None), ("dewey", None), ("louie", None)],
 )
 try:
-    result = cluster.run_command("uptime")
-    for host, job in result.items():
-        if job.completed and job.result.return_code == 0:
-            print(host, "ok")
+    cluster.run_command("uptime")
+    # results() normalizes the raw jobs into one record per host:
+    # status is "ok", "failed", or "unreachable"
+    for host, record in cluster.results().items():
+        print(host, record.status, record.return_code, record.detail)
 finally:
     cluster.close_connections()
 ```
@@ -69,7 +70,7 @@ cluster = Cluster(hosts, auth=auth)
 
 ## Error handling
 
-`run_command` does not raise on connection failures. `JobSummary.completed` and `JobSummary.result.return_code` tell you the per-host outcome. Any host that fails to connect is skipped for that command. For a normalized record per host — `status` in `ok`/`failed`/`unreachable`, with output, timings, and error text as fields — use `cluster.results()`; see the API reference.
+`run_command` does not raise on connection failures; it returns `{host: JobSummary}`. Read outcomes through `cluster.results()`: each `HostResult` carries `status` (`ok` / `failed` / `unreachable`), `return_code`, `detail` (exec_command's completion marker), output as bytes, timings, and `error` text when the job itself raised. The status fails closed — a `force_tty` host always reports return code 0, so `detail` is what tells you how the run actually ended. The raw `JobSummary.completed` and `job.result.return_code` fields are there when you need the wire types, but `return_code == 0` alone is not a success test. See [Reference → API](../reference/api.md) for the derivation rules.
 
 ## Session logs
 

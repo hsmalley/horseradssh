@@ -64,17 +64,14 @@ C.run_command("hostname")
 # We can access the cluster last_result to post-process the results
 
 print("\nCommand post-processing")
-for host, job in C.last_result.items():
-    if job.completed and job.result.return_code == 0:
-        print(job.result.stdout)
+# results() normalizes each job into a HostResult: status is "ok",
+# "failed", or "unreachable", and detail holds exec_command's completion
+# marker — the only truth-teller on a force_tty host, whose return code
+# is always 0
+for host, record in C.results().items():
+    if record.ok:
+        print(record.stdout.decode("utf-8", "replace"))
     else:
-        print(host, C.connections[host])
-        # A failed job's result is the exception itself, not a CommandResult
-        if job.completed:
-            detail = f"{job.result.status} {job.result.stderr!r}"
-        else:
-            detail = f"failed: {job.result!r}"
-        print(job, detail)
-
-        syslog.syslog(syslog.LOG_ERR, f"{host} - {C.connections[host]}")
-        syslog.syslog(syslog.LOG_ERR, f"{job}, {detail}")
+        detail = record.error or record.detail or f"return code {record.return_code}"
+        print(f"{host}: {record.status} - {detail}")
+        syslog.syslog(syslog.LOG_ERR, f"{host} - {record.status}: {detail}")

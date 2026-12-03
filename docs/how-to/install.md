@@ -5,18 +5,18 @@ Use this guide to install HorseradSSH in a fresh environment, in a virtual envir
 ## Prerequisites
 
 - Python 3.14 or newer, declared as `requires-python` in `pyproject.toml` (`.python-version` pins the development interpreter). See [Supported Python versions](#supported-python-versions).
-- Paramiko 4 or 5, declared as `paramiko>=4`.
+- Paramiko 4 or 5, declared as `paramiko>=4,<6`.
 - A working `ssh` client for host key trust (RadSSH reuses `~/.ssh/known_hosts` and `~/.ssh/config`)
 
 ## Supported Python versions
 
-The supported range is Python 3.14+ with Paramiko 4 or 5, verified on Python 3.14.10 with Paramiko 5.1.0. Installers enforce it from `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4`); older interpreters are refused at install time instead of failing at runtime.
+The supported range is Python 3.14+ with Paramiko 4 or 5, verified on Python 3.14.10 with Paramiko 5.1.0. Installers enforce it from `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4,<6`); older interpreters are refused at install time instead of failing at runtime.
 
-| Component             | Status                                                                                                                             |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Python 3.14+          | Supported and verified; the test suite covers the modernization fixes, including `tests/test_known_hosts.py` for host-key parsing. |
-| Python 3.13 and older | Refused at install via `Requires-Python`. The tree compiled on 3.11 before the floor was declared; nothing older is tested.        |
-| Paramiko 4, 5         | Supported: the release is read from `paramiko.__version__`, and DSA (`DSSKey`) paths degrade cleanly.                              |
+| Component             | Status                                                                                                                                                                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python 3.14+          | Supported and verified; the test suite covers the modernization fixes, including `tests/test_known_hosts.py` for host-key parsing.                                                                                                            |
+| Python 3.13 and older | Refused at install via `Requires-Python`. Nothing older is tested.                                                                                                                                                                            |
+| Paramiko 4, 5         | Supported, declared `paramiko>=4,<6` — the ceiling keeps a major radssh's private transport surfaces have not been tested against out of installs. The release is read from `paramiko.__version__`, and DSA (`DSSKey`) paths degrade cleanly. |
 
 ## Install with uv
 
@@ -76,7 +76,7 @@ source venv/bin/activate
 pip install .
 ```
 
-The distribution is named `horseradssh` (not yet published to PyPI); `pip` resolves `paramiko>=4` automatically. The import package remains `radssh`, with `radssh.plugins` and `radssh.extra_plugins` shipping as source — there is no build-time copying.
+The distribution is named `horseradssh` (not yet published to PyPI); `pip` resolves `paramiko>=4,<6` automatically. The import package remains `radssh`, with `radssh.plugins` and `radssh.extra_plugins` shipping as source — there is no build-time copying.
 
 ## Verify the install
 

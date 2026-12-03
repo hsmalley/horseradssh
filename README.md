@@ -10,7 +10,7 @@ HorseradSSH is a Python package that uses Paramiko to run commands across many r
 uv venv && uv pip install .     # from a source checkout; uv reads .python-version
 ```
 
-Requires Python 3.14 or newer and Paramiko 4 or 5 (verified on Python 3.14.10 with Paramiko 5.1.0). See [Install](docs/how-to/install.md) for details and for `pip` instructions. On Windows, HorseradSSH runs through `colorama`; on Linux and macOS it runs natively.
+Requires Python 3.14 or newer and Paramiko 4 or 5 (declared `paramiko>=4,<6`; verified on Python 3.14.10 with Paramiko 5.1.0). See [Install](docs/how-to/install.md) for details and for `pip` instructions. On Windows, HorseradSSH runs through `colorama`; on Linux and macOS it runs natively.
 
 ## Quick start
 

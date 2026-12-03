@@ -12,7 +12,7 @@ From a checkout, run `uv venv && uv pip install .` (uv reads `.python-version`) 
 
 ### What Python versions does RadSSH support?
 
-Python 3.14 or newer, with Paramiko 4 or 5 — declared in `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4`) and refused at install time otherwise. The exact matrix, including what older interpreters do, is in [Install how-to](../how-to/install.md#supported-python-versions). Python 2 was dropped in 1.3.0; version 1.1.2 is the last release that runs on Python 2.
+Python 3.14 or newer, with Paramiko 4 or 5 — declared in `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4,<6`) and refused at install time otherwise. The exact matrix, including what older interpreters do, is in [Install how-to](../how-to/install.md#supported-python-versions). Python 2 was dropped in 1.3.0; version 1.1.2 is the last release that runs on Python 2.
 
 ### Does RadSSH work on Windows?
 
@@ -50,7 +50,7 @@ All settings can be set in `~/.radssh_config` or on the command line (`--keyword
 
 ### Can I change the username RadSSH uses for login?
 
-Yes. The default is `$USER` (or `$SSH_USER` when set). Override it with `username=<name>` in `~/.radssh_config` or `--username=<name>` on the command line. RadSSH also honors `User` from `~/.ssh/config` for each connection.
+Yes. The default resolves `$SSH_USER` first, then `$USER` or `$USERNAME`, then the OS-reported login (`getpass`). Override it with `username=<name>` in `~/.radssh_config` or `--username=<name>` on the command line. RadSSH also honors `User` from `~/.ssh/config` for each connection.
 
 ### I keep getting "Unable to verify host key"
 
@@ -68,7 +68,7 @@ Yes. RadSSH uses keys first (`~/.ssh/id_*`, `IdentityFile` in `~/.ssh/config`, a
 
 ### Can I use GSSAPI (Kerberos) authentication?
 
-No. Paramiko 5.0.0 removed its GSSAPI support entirely (the implementation was SHA-1 based), and RadSSH is verified on Paramiko 5.1.0 — there is nothing to offer. `paramiko>=4` still allows 4.x, where GSSAPI exists, but it is untested here (no KDC fixture) and was deliberately not wired up. Use SSH keys or passwords instead.
+No. Paramiko 5.0.0 removed its GSSAPI support entirely (the implementation was SHA-1 based), and RadSSH is verified on Paramiko 5.1.0 — there is nothing to offer. The declared range (`paramiko>=4,<6`) still allows 4.x, where GSSAPI exists, but it is untested here (no KDC fixture) and was deliberately not wired up. Use SSH keys or passwords instead.
 
 ### Can I set a saved password in ~/.radssh_config?
 

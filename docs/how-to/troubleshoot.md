@@ -14,6 +14,7 @@ Use this guide to diagnose common failure modes.
 - RadSSH uses keys first, then passwords. Check your `~/.ssh/config` for `IdentityFile`, `IdentitiesOnly`, `User`.
 - Confirm the `authfile` path is correct: `~/.radssh_auth` (set via `authfile=` in config).
 - On POSIX, check its permissions: an auth file group or others can reach is not loaded at all (the warning names the mode — fix it with `chmod 600 ~/.radssh_auth`).
+- An encrypted entry that fails with `Unable to decrypt` has a hash mismatch: the line type and the ciphertext disagree. Re-encrypt with `python -m radssh.pkcs` (SHA-256, for `PKCSOAEP256` lines) or `--sha1` (for legacy `PKCSOAEP` lines).
 - Try `*auth` inside the shell — it re-attempts authentication for hosts that are not already authenticated. Add a username: `*auth root`.
 
 ## Host key rejected
@@ -35,7 +36,7 @@ Shows which plugins failed and why. Most failures are missing Python dependencie
 
 ## `*tty` hangs
 
-If the connection is a Cisco/Force10 switch or a known exec_command-incompatible server, the `force_tty` setting is already on by default. `*vars` reports the session's `%var%` values; for a config setting such as `force_tty`, check your settings file (`~/.radssh_config`) or run `python -m radssh.config` for the template.
+If the connection is a Cisco or Force10 switch, the default `force_tty=Cisco,force10networks` already matches its SSH server banner, and RadSSH runs it through a persistent tty. For any other exec_command-incompatible server, add its SSH server version string to `force_tty` — `*banner` prints the string each host sent. `*vars` reports the session's `%var%` values; for a config setting such as `force_tty`, check your settings file (`~/.radssh_config`) or run `python -m radssh.config` for the template.
 
 If a session does not come back promptly, check `plugin.star_tty.prompt_delay` (default `5`) and `force_tty.signoff` — a `term length 20` signoff may be too long for slower hardware.
 
