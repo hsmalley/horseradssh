@@ -50,3 +50,30 @@ def test_terminal_state_restored_when_session_is_interrupted(monkeypatch):
     # once to go non-blocking, once to put the original flags back)
     assert restored.get("mode") == "OLDMODE"
     assert fcntl_ops.count(star_tty.fcntl.F_SETFL) == 2
+
+
+def test_settings_carries_the_rc_commands_default():
+    # R15: rc_commands was created only in init(), so *tty through the API
+    # (or a loader skip) raised KeyError at the first rc consumption
+    assert star_tty.settings.get("rc_commands") == []
+
+
+def test_terminal_size_falls_back_when_stdin_is_not_a_tty(monkeypatch):
+    # R16: fd 0 under piped stdin (cron, CI, API embeds) - the ioctl raised
+    # OSError before *tty's restore path even existed
+    def boom(*args, **kwargs):
+        raise OSError(25, "Inappropriate ioctl for device")
+
+    monkeypatch.setattr(star_tty.fcntl, "ioctl", boom)
+    assert star_tty.terminal_size() == (80, 24)
+
+
+def test_terminal_size_reads_the_window_size(monkeypatch):
+    import struct
+
+    monkeypatch.setattr(
+        star_tty.fcntl,
+        "ioctl",
+        lambda fd, req, buf: struct.pack("HHHH", 24, 80, 0, 0),
+    )
+    assert star_tty.terminal_size() == (80, 24)  # (cols, lines)

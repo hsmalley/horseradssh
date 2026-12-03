@@ -14,12 +14,14 @@
 import fcntl
 import os
 import select
+import struct
 import sys
 import termios
 import time
 import tty
+from typing import Any
 
-settings = {"prompt_delay": "5.0", "rc_file": None}
+settings: dict[str, Any] = {"prompt_delay": "5.0", "rc_file": None, "rc_commands": []}
 
 
 def init(**kwargs):
@@ -52,8 +54,6 @@ def posix_shell(chan, encoding="UTF-8"):
                         print((partial_buf + x).decode(encoding), end="")
                         sys.stdout.flush()
                         partial_buf = b""
-                except TimeoutError:
-                    pass
                 except UnicodeError:
                     # Keep the bytes read to append to on next pass
                     partial_buf += x
@@ -65,12 +65,17 @@ def posix_shell(chan, encoding="UTF-8"):
 
 
 def terminal_size():
-    import struct
-    import termios
+    """(cols, lines) of the real terminal, 80x24 when there is not one.
 
-    h, w, hp, wp = struct.unpack(
-        "HHHH", fcntl.ioctl(0, termios.TIOCGWINSZ, struct.pack("HHHH", 0, 0, 0, 0))
-    )
+    fd 0 under piped stdin (cron, CI, an API embed) is not a tty: the
+    ioctl raises OSError before *tty's restore path exists.
+    """
+    try:
+        h, w, _hp, _wp = struct.unpack(
+            "HHHH", fcntl.ioctl(0, termios.TIOCGWINSZ, struct.pack("HHHH", 0, 0, 0, 0))
+        )
+    except OSError:
+        return 80, 24
     return w, h
 
 
@@ -129,9 +134,10 @@ def radssh_tty(cluster, logdir, cmd, *args):
                 if prompt_delay:
                     print(f"Starting TTY session for {str(x)}\r")
                 session.invoke_shell()
-                if settings["rc_commands"]:
+                rc_commands = settings.get("rc_commands", [])
+                if rc_commands:
                     print("# sending commands from {}\r".format(settings["rc_file"]))
-                    for line in settings["rc_commands"]:
+                    for line in rc_commands:
                         session.send((line + "\n").encode(cluster.defaults["character_encoding"]))
                     # Attempt to quietly consume output from the sent commands
                     time.sleep(0.2)
