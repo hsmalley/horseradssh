@@ -1,0 +1,24 @@
+# Words and phrases the house style bans, from docs/README.md -> "Ground
+# rules used by this documentation": no filler (simply, easily, just,
+# obviously, of course, in order to, leverage, utilize) and no Latin
+# abbreviations (write "for example", "that is", "versus").
+#
+# Vale loads these as Vale.Avoid, which reports at error level - the only
+# level that makes `vale` exit non-zero - so this list is the part of the
+# guide that gates `make lint` instead of sitting in the guide unbuilt.
+#
+# Entries are regular expressions; inline code is below Vale's notice, so
+# the rule line in docs/README.md that quotes these very words does not
+# flag itself. Case-insensitive on purpose: "Just" at a sentence start is
+# still filler.
+(?i)\bsimply\b
+(?i)\beasily\b
+(?i)\bjust\b
+(?i)\bobviously\b
+(?i)of course
+(?i)in order to
+(?i)\bleverage\b
+(?i)\butilize\b
+(?i)e\.g\.
+(?i)i\.e\.
+(?i)vs\.
