@@ -46,7 +46,7 @@ The `StarCommand` class provides:
 - `synopsis` — one-line description
 - `help_text` — full help text (shown by `*help`)
 - `min_args` / `max_args` — argument count validation
-- `auto_help` — whether to print help if the argument count is wrong
+- `auto_help` — whether `-h`, `--help`, or `-?` among the arguments prints `help_text`; the `min_args`/`max_args` checks always print it when they fire, whether or not `auto_help` is set
 - `version` — optional version string (`radssh/plugins/__init__.py`)
 - `tab_completion` — optional function for tab completion
 

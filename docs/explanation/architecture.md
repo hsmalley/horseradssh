@@ -5,20 +5,20 @@ RadSSH is a layered Python package built on Paramiko. The layers move from SSH t
 ## Layer diagram
 
 ```text
-┌────────────────────────────────────────────────┐
-│ radssh.shell.py                                   │  interactive prompt, history, command listeners
-├────────────────────────────────────────────────┤
-│ radssh.ssh.Cluster                            │  orchestrates connections, dispatch, logging
-├────────────────────────────────────────────────┤
-│ radssh.authmgr.AuthManager (+ radssh.pkcs)     │  authentication: keys, agent, passwords, AuthFile
-│ radssh.known_hosts.KnownHosts                 │  host key trust (OpenSSH-compatible)
-├────────────────────────────────────────────────┤
-│ radssh.dispatcher.Dispatcher                 │  thread pool, queue-based results
-├────────────────────────────────────────────────┤
-│ radssh.streambuffer.StreamBuffer             │  line-buffered output per host
-├────────────────────────────────────────────────┤
-│ radssh.console.RadSSHConsole                 │  color-coded, single-console output formatter
-└────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────┐
+│ radssh.shell.py                             │  interactive prompt, history, command listeners
+├──────────────────────────────────────────────┤
+│ radssh.ssh.Cluster                          │  orchestrates connections, dispatch, logging
+├──────────────────────────────────────────────┤
+│ radssh.authmgr.AuthManager (+ radssh.pkcs)  │  authentication: keys, agent, passwords, AuthFile
+│ radssh.known_hosts.KnownHosts               │  host key trust (OpenSSH-compatible)
+├──────────────────────────────────────────────┤
+│ radssh.dispatcher.Dispatcher                │  thread pool, queue-based results
+├──────────────────────────────────────────────┤
+│ radssh.streambuffer.StreamBuffer            │  line-buffered output per host
+├──────────────────────────────────────────────┤
+│ radssh.console.RadSSHConsole                │  color-coded, single-console output formatter
+└──────────────────────────────────────────────┘
         ▲ Paramiko (SSH transport)
 ```
 
@@ -57,7 +57,7 @@ Host key verification is OpenSSH-compatible: `~/.ssh/known_hosts` is consulted w
 
 1. Shell starts: loads settings (defaults, system file, user file, command line), then loads plugins.
 2. `Cluster` is created: it reads `~/.ssh/config`, submits one connection job per host, and drains `update_connections()` — connection, authentication, host key verification.
-3. The interactive loop reads commands, forks per-host dispatches.
+3. The interactive loop reads commands and submits one dispatch per host.
 4. Output flows to the console in real time (or per-host when ordered).
 5. On exit, `close_connections()` disconnects, and the session logs are written.
 
