@@ -36,6 +36,7 @@ import traceback
 from typing import Any
 
 from .plugins import StarCommand
+from .results import safe_host_component
 from .ssh import CommandResult
 
 forwarding_dest = ("127.0.0.1", 80)
@@ -191,17 +192,6 @@ def star_result(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
             result_file.close()
     if result_file:
         cluster.console.q.put((("*result", False), f'Output saved to file "{outfile.strip()}"'))
-
-
-def safe_host_component(host: Any) -> str:
-    """A single path component naming `host` under a destination directory.
-
-    Labels are operator input (and *add/jump specs carry user@host:port),
-    but a label with a path separator or a dot component must never point
-    *get/*tar output outside the directory it was told to write into.
-    """
-    parts = [p for p in str(host).replace(os.sep, "/").split("/") if p not in ("", ".", "..")]
-    return "_".join(parts) or "host"
 
 
 def star_get(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:

@@ -23,8 +23,7 @@ import os
 import shlex
 from typing import Any
 
-from radssh.results import normal_completion
-from radssh.star_commands import safe_host_component
+from radssh.results import normal_completion, safe_host_component
 
 tar_options = {"*tar": "-cv", "*tgz": "-cvz", "*tbz": "-cvj"}
 

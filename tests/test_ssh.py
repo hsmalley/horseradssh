@@ -892,3 +892,29 @@ def test_tagged_lines_emits_nothing_for_empty_output():
     assert ssh.Cluster._tagged_lines("h1", b"", "UTF-8") == []
     assert ssh.Cluster._tagged_lines("h1", b"   \n", "UTF-8") == []
     assert ssh.Cluster._tagged_lines("h1", b"up\n", "UTF-8") == [b"[h1]up\n"]
+
+
+def test_log_result_sanitizes_host_labels_in_filenames(tmp_path):
+    # str(k) went straight into logdir/<label>.log: a refused-CIDR label
+    # (shell fallback for "10.0.0.0/8") opened inside a nonexistent
+    # subdirectory and killed the session; a traversal label wrote outside
+    # logdir. The per-host files land as one component now.
+    from radssh.dispatcher import JobSummary
+
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    try:
+        job = JobSummary(
+            True,
+            0,
+            ssh.CommandResult(command="id", return_code=0, status="ok", stdout=b"x\n", stderr=b""),
+            1.0,
+        )
+        cluster.last_result = {"../../escape": job, "10.0.0.0/8": job}
+        cluster.log_result(str(tmp_path))
+        assert (tmp_path / "escape.log").exists()  # dot/slash parts dropped
+        assert (tmp_path / "10.0.0.0_8.log").exists()
+        assert not (tmp_path.parent / "escape.log").exists()
+        # and nothing above tmp_path got written
+        assert not (tmp_path.parent / "10.0.0.0").exists()
+    finally:
+        cluster.close_connections()

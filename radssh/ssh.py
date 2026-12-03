@@ -41,7 +41,7 @@ from .console import RadSSHConsole, user_password
 from .dispatcher import Dispatcher, UnfinishedJobs
 from .ipmatch import glob_addresses, parse_address, parse_network, peer_address
 from .keepalive import KeepAlive, ServerNotResponding
-from .results import NORMAL_COMPLETIONS, HostResult
+from .results import NORMAL_COMPLETIONS, HostResult, safe_host_component
 from .streambuffer import StreamBuffer
 
 # Fallback abort event for direct exec_command callers. Cluster.run_command
@@ -1459,7 +1459,7 @@ class Cluster:
                     )
                 self._append_log(
                     logdir,
-                    str(k) + ".log",
+                    safe_host_component(k) + ".log",
                     header if command_header else None,
                     # stdout keeps its trailing newline now (raw buffer);
                     # add one only when it lacks it, or every host log grows
@@ -1478,7 +1478,7 @@ class Cluster:
                         )
                     self._append_log(
                         logdir,
-                        str(k) + ".stderr",
+                        safe_host_component(k) + ".stderr",
                         None,
                         [v.stderr] if v.stderr.endswith(b"\n") else [v.stderr, b"\n"],
                         encoding,
@@ -1494,7 +1494,11 @@ class Cluster:
                         encoding,
                     )
                 self._append_log(
-                    logdir, str(k) + ".log", None, [f"{v}\n".encode(encoding)], encoding
+                    logdir,
+                    safe_host_component(k) + ".log",
+                    None,
+                    [f"{v}\n".encode(encoding)],
+                    encoding,
                 )
 
     def sftp(self, src: str, dst: str | None = None, attrs: Any = None) -> dict[str, Any]:

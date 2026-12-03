@@ -11,6 +11,7 @@ the runbook format uses per (host, step). "skipped" stays a runbook-level
 state: a raw command either ran or it did not.
 """
 
+import os
 from dataclasses import dataclass
 from typing import Self
 
@@ -26,6 +27,21 @@ NORMAL_COMPLETIONS = (
     "*** Returned To Prompt ***",
     "*** Presumed Complete ***",
 )
+
+
+def safe_host_component(host: object) -> str:
+    """A single path component naming `host` under a destination directory.
+
+    Host labels are operator input (and *add/jump/file_lookup specs can
+    carry odd shapes like ``10.0.0.0/8``): a label with a path separator
+    or a dot component must never point per-host log/result files outside
+    the directory they were told to write into - and a slash used to make
+    ``logdir/<label>.log`` open inside a nonexistent subdirectory, killing
+    the session. Lives here (not star_commands) so ssh.py can use it
+    without an import cycle.
+    """
+    parts = [p for p in str(host).replace(os.sep, "/").split("/") if p not in ("", ".", "..")]
+    return "_".join(parts) or "host"
 
 
 def _as_bytes(value: object) -> bytes:
