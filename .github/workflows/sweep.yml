@@ -1,0 +1,25 @@
+name: Real-SSH sweep
+
+# Manual only, by design: the sweep builds a throwaway podman sshd fleet,
+# drives the star command suite against it, and stops the fleet again —
+# the fleet exists for the duration of the job and nothing longer.
+# Trigger with:
+#   gh workflow run sweep.yml
+on:
+  workflow_dispatch:
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --python 3.14
+      # star_sweep starts and stops the fleet itself (atexit teardown);
+      # the cleanup step below is a safety net for a killed interpreter
+      - name: Run the star suite against a live fleet
+        run: uv run --no-sync python benchmarks/star_sweep.py
+      - name: Stop the fleet even if the sweep died mid-run
+        if: always()
+        run: bash benchmarks/sshd_fleet.sh down
+        continue-on-error: true

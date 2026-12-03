@@ -7,12 +7,16 @@ It drives three non-interactive shell sessions plus a *tty session under a
 real pty, asserts each command's observable effect on the fleet, and prints a
 PASS/FAIL/SKIP/WARN table.
 
-    ./benchmarks/star_sweep.py                 # 10 hosts, starts the fleet
-    ./benchmarks/star_sweep.py --count 50
+    ./benchmarks/star_sweep.py                 # 10 hosts; starts the fleet
+    ./benchmarks/star_sweep.py --count 50      # ...and stops it again when done
     ./benchmarks/star_sweep.py --skip-fleet    # reuse a running fleet
+    ./benchmarks/star_sweep.py --keep-fleet    # leave the fleet up after the run
 
 Exit status is non-zero when any check fails. *genders is the only skip
-(requires the optional `genders` module).
+(requires the optional `genders` module). The fleet this script starts
+exists only for the run: teardown is registered with atexit, so it happens
+on success, failure, and Ctrl-C alike (not on a SIGKILL, and never for a
+fleet this script did not start).
 
 Fleet topology note: every "host" is a port in ONE container, so all sessions
 share a single filesystem and concurrent puts target the same path. That race
@@ -27,6 +31,7 @@ parses and the marker covers every clean run (labels >= ok).
 """
 
 import argparse
+import atexit
 import fcntl
 import os
 import pty
@@ -235,6 +240,9 @@ def main():
     parser.add_argument("--count", type=int, default=10, help="hosts to drive")
     parser.add_argument("--base-port", type=int, default=22000)
     parser.add_argument("--skip-fleet", action="store_true", help="reuse a running fleet")
+    parser.add_argument(
+        "--keep-fleet", action="store_true", help="leave the fleet running after the sweep"
+    )
     parser.add_argument("--work-dir", default="/tmp/horseradssh-sweep")  # nosec B108
     opts = parser.parse_args()
 
@@ -253,6 +261,16 @@ def main():
             check=True,
             cwd=REPO,
         )
+        if not opts.keep_fleet:
+            # This run owns the fleet: stop it however the sweep ends, so no
+            # test run leaves containers behind. --keep-fleet (or
+            # --skip-fleet, which never starts one) is the explicit opt-out.
+            atexit.register(
+                subprocess.run,  # nosec B603
+                [str(REPO / "benchmarks" / "sshd_fleet.sh"), "down"],
+                cwd=REPO,
+                check=False,
+            )
     hosts = [f"root@127.0.0.1:{base + i}" for i in range(count)]
 
     # Session A: status, filtering, cluster state. No bare `rm` (restricted:
