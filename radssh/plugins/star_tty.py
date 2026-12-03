@@ -11,6 +11,7 @@
 
 """Sequentially invoke single TTY ssh sessions"""
 
+import codecs
 import fcntl
 import os
 import select
@@ -40,27 +41,37 @@ def init(**kwargs: Any) -> None:
 
 
 def posix_shell(chan: Any, encoding: str = "UTF-8") -> None:
-    partial_buf = b""
+    # Incremental decoder with "replace": a multi-byte character split
+    # across recv() calls decodes when its bytes arrive, and an
+    # undecodable byte becomes U+FFFD instead of raising - the old
+    # partial_buf kept every bad byte and re-failed on EACH later read,
+    # stalling output for the rest of the session.
+    decoder = codecs.getincrementaldecoder(encoding)("replace")
     try:
         while True:
             r, w, _ = select.select([chan, sys.stdin], [], [])
             if chan in r:
-                try:
-                    x = chan.recv(1024)
+                x = chan.recv(1024)
+                if len(x) == 0:
+                    # EOF no longer hides behind the stdout-writability
+                    # check: when stdout was not writable the old code
+                    # never broke and spun recv() forever
+                    sys.stdout.write("\r\n*** EOF ***\r\n")
+                    break
+                text = decoder.decode(x)
+                if text:
                     r1, w1, e1 = select.select([], [sys.stdout], [])
                     if sys.stdout in w1:
-                        if len(x) == 0:
-                            sys.stdout.write("\r\n*** EOF ***\r\n")
-                            break
-                        print((partial_buf + x).decode(encoding), end="")
+                        print(text, end="")
                         sys.stdout.flush()
-                        partial_buf = b""
-                except UnicodeError:
-                    # Keep the bytes read to append to on next pass
-                    partial_buf += x
             if sys.stdin in r:
-                x = sys.stdin.read()
-                chan.send(x.encode(encoding))
+                # os.read, not sys.stdin.read(): fd 0 runs O_NONBLOCK here
+                # (*tty sets it), and a TextIOWrapper over it can raise
+                # BlockingIOError or buffer bytes select() cannot see
+                data = os.read(sys.stdin.fileno(), 1024)
+                if not data:
+                    break  # stdin EOF (pipe/redirect): the session is over
+                chan.send(data)
     except Exception as e:
         print(f"Exception in TTY session\n{e!r}\n")
 
@@ -91,6 +102,11 @@ def radssh_tty(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
             if k not in cluster.disabled:
                 targets.append(str(k))
 
+    if not sys.stdin.isatty():
+        # termios below raises termios.error on a pipe (cron, CI, a
+        # redirected stdin): name the requirement instead of crashing
+        print("*tty needs an interactive terminal on stdin (pipe or redirect detected)\r")
+        return
     oldtty = termios.tcgetattr(sys.stdin)
     old_fcntl = fcntl.fcntl(sys.stdin, fcntl.F_GETFL)
     try:
@@ -119,7 +135,10 @@ def radssh_tty(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
                     r, w, _ = select.select([sys.stdin], [], [], prompt_delay)
                     print("\r\n")
                     if r:
-                        keystroke = sys.stdin.read()
+                        # os.read: fd 0 is O_NONBLOCK here - TextIOWrapper
+                        # can raise BlockingIOError or hide buffered bytes
+                        # from the select() above
+                        keystroke = os.read(sys.stdin.fileno(), 64).decode("utf-8", "replace")
                         if keystroke in ("s", "S"):
                             continue
                         if keystroke in ("x", "X"):

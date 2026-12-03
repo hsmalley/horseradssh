@@ -23,6 +23,9 @@ class _FakeStdin:
     def fileno(self):
         return 0
 
+    def isatty(self):
+        return True
+
 
 def test_terminal_state_restored_when_session_is_interrupted(monkeypatch):
     restored = {}
@@ -56,6 +59,21 @@ def test_settings_carries_the_rc_commands_default():
     # R15: rc_commands was created only in init(), so *tty through the API
     # (or a loader skip) raised KeyError at the first rc consumption
     assert star_tty.settings.get("rc_commands") == []
+
+
+def test_radssh_tty_refuses_when_stdin_is_not_a_terminal(monkeypatch, capsys):
+    # termios.tcgetattr ran before any guard: a piped stdin (cron, CI,
+    # redirect) crashed with termios.error instead of explaining what is
+    # missing - and nothing should touch terminal state on that path
+    monkeypatch.setattr(star_tty, "terminal_size", lambda: (80, 24))
+    monkeypatch.setattr(star_tty.sys, "stdin", type("_Pipe", (), {"isatty": lambda self: False})())
+    monkeypatch.setattr(star_tty.termios, "tcgetattr", lambda fd: pytest.fail("tcgetattr ran"))
+
+    cluster = _TtyCluster(["h1"])
+    star_tty.radssh_tty(cluster, None, "*tty")
+
+    assert "interactive terminal" in capsys.readouterr().out
+    assert cluster.connections["h1"].opened == 0
 
 
 def test_terminal_size_falls_back_when_stdin_is_not_a_tty(monkeypatch):
@@ -169,14 +187,17 @@ def test_posix_shell_sends_stdin_to_the_channel(monkeypatch, capsys):
 
     monkeypatch.setattr(star_tty.select, "select", fake_select)
     monkeypatch.setattr(star_tty.sys, "stdin", stdin)
+    # stdin bytes come through os.read (fd 0 is O_NONBLOCK in a real *tty
+    # session - TextIOWrapper.read() there can raise or desync select)
+    monkeypatch.setattr(star_tty.os, "read", lambda fd, n: b"ls -l\n")
     star_tty.posix_shell(chan, "UTF-8")
     assert chan.sent == [b"ls -l\n"]
 
 
-def test_posix_shell_keeps_the_partial_line_across_decode_errors(monkeypatch, capsys):
-    # A byte the encoding cannot decode raises UnicodeError out of the print
-    # path; the bytes must stay in partial_buf for the next pass instead of
-    # being dropped
+def test_posix_shell_decodes_past_an_undecodable_byte(monkeypatch, capsys):
+    # The old partial_buf held b"\xff" and re-failed on EVERY later read:
+    # output stalled for the rest of the session. The decoder now replaces
+    # the bad byte and keeps going.
     chan = _Chan([b"\xff", b"hi", b""])
 
     def fake_select(read, write, err, timeout=None):
@@ -186,7 +207,24 @@ def test_posix_shell_keeps_the_partial_line_across_decode_errors(monkeypatch, ca
 
     monkeypatch.setattr(star_tty.select, "select", fake_select)
     star_tty.posix_shell(chan, "ascii")
-    assert "*** EOF ***" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "hi" in out  # kept flowing past the bad byte
+    assert "*** EOF ***" in out
+
+
+def test_posix_shell_joins_a_character_split_across_reads(monkeypatch, capsys):
+    # incremental decoding: the two halves of a UTF-8 character arriving in
+    # separate recv() calls still render as one character
+    chan = _Chan([b"\xc3", b"\xa9", b""])
+
+    def fake_select(read, write, err, timeout=None):
+        if read:
+            return ([read[0]], [], [])
+        return ([], list(write), [])
+
+    monkeypatch.setattr(star_tty.select, "select", fake_select)
+    star_tty.posix_shell(chan, "UTF-8")
+    assert "é" in capsys.readouterr().out
 
 
 class _Session:
@@ -241,7 +279,11 @@ class _TtyCluster:
 
 def _patch_terminal(monkeypatch):
     monkeypatch.setattr(star_tty, "terminal_size", lambda: (80, 24))
-    monkeypatch.setattr(star_tty.sys, "stdin", type("_In", (), {"fileno": lambda self: 0})())
+    monkeypatch.setattr(
+        star_tty.sys,
+        "stdin",
+        type("_In", (), {"fileno": lambda self: 0, "isatty": lambda self: True})(),
+    )
     monkeypatch.setattr(star_tty.termios, "tcgetattr", lambda fd: "OLDMODE")
     monkeypatch.setattr(star_tty.termios, "tcsetattr", lambda *a: None)
     monkeypatch.setattr(star_tty.tty, "setraw", lambda fd: None)
@@ -291,13 +333,15 @@ def test_radssh_tty_skips_hosts_it_cannot_use(monkeypatch, capsys):
 def test_radssh_tty_skip_and_abort_keystrokes(monkeypatch, capsys):
     _patch_terminal(monkeypatch)
     star_tty.settings["prompt_delay"] = "0.05"
-    keys = iter(["s", "x"])
+    keys = iter([b"s", b"x"])
     stdin = type(
         "_Keys",
         (),
         {
             "fileno": lambda self: 0,
-            "read": lambda self: next(keys),
+            "isatty": lambda self: True,
+            # no read(): a regression back to sys.stdin.read() must fail
+            # here, not quietly satisfy the keystroke sequence
         },
     )()
 
@@ -306,6 +350,8 @@ def test_radssh_tty_skip_and_abort_keystrokes(monkeypatch, capsys):
 
     monkeypatch.setattr(star_tty.select, "select", fake_select)
     monkeypatch.setattr(star_tty.sys, "stdin", stdin)
+    # keystrokes arrive as raw bytes through os.read in a real *tty session
+    monkeypatch.setattr(star_tty.os, "read", lambda fd, n: next(keys))
 
     cluster = _TtyCluster(["h1", "h2"])
     star_tty.radssh_tty(cluster, None, "*tty")
