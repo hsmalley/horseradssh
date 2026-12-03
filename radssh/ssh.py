@@ -16,6 +16,7 @@ Simplified Paramiko interface for managing clustered SSH interaction
 
 import contextlib
 import fnmatch
+import getpass
 import hashlib
 import logging
 import os
@@ -182,7 +183,10 @@ def run_local_command(original_name, remote_hostname, port, remote_username, ssh
             "%n": original_name,
             "%p": str(port),
             "%r": sshconfig.get("user", remote_username),
-            "%u": os.getlogin(),
+            # getlogin() needs a controlling terminal and raises ENOTTY under
+            # cron, systemd, containers, and CI runners - env/pwd lookup
+            # covers every context the shell runs in
+            "%u": getpass.getuser(),
             "%C": hashlib.sha1(
                 (
                     socket.gethostname()

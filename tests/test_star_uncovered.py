@@ -12,6 +12,7 @@ the registry fails here too.
 """
 
 import builtins
+import os
 import subprocess  # nosec B404
 from pathlib import Path
 from types import SimpleNamespace
@@ -415,6 +416,32 @@ def test_pushkey_greps_before_appending(tmp_path, cluster, monkeypatch):
     assert 'grep -q "^ssh-ed25519' in command
     assert "|| echo" in command and ">> .ssh/authorized_keys" in command
     assert key.get_base64() in command
+
+
+def test_pushkey_works_without_a_controlling_terminal(tmp_path, cluster, monkeypatch):
+    # CI runners, cron, systemd units, and containers have no controlling
+    # terminal, where os.getlogin() raises ENOTTY (errno 25) - all four CI
+    # matrix legs failed on *pushkey for exactly this. The local-user lookup
+    # must not need a tty, so force os.getlogin to fail the way a runner does.
+    def no_tty(*_args, **_kwargs):
+        raise OSError(25, "Inappropriate ioctl for device")
+
+    monkeypatch.setattr(os, "getlogin", no_tty)
+    keyfile = tmp_path / "id_test"
+    subprocess.run(  # nosec B603
+        ["ssh-keygen", "-t", "ed25519", "-N", "", "-f", str(keyfile), "-q"],
+        check=True,
+    )
+    runs = []
+    monkeypatch.setattr(
+        cluster, "run_command", lambda template, initial_input=None: runs.append(template) or {}
+    )
+
+    ssh_key.push_key(cluster, None, "*pushkey", str(keyfile))
+
+    assert len(runs) == 1
+    # the comment tag still carries user@host without touching a terminal
+    assert "@" in runs[0]
 
 
 def test_jump_prints_the_jumpbox_cluster_status(capsys, monkeypatch):

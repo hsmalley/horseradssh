@@ -11,6 +11,7 @@
 
 """Update ~/.ssh/authorized_keys file to add (if missing) a public key"""
 
+import getpass
 import os
 import socket
 
@@ -36,7 +37,7 @@ def push_key(cluster, logdir, cmd, *args):
     # Use grep to determine if the key is already in place
     # Only echo (with append) to file if it is not present
     cluster.run_command(
-        f'grep -q "^{k.get_name()} {k.get_base64()}" .ssh/authorized_keys || echo "{k.get_name()} {k.get_base64()} {os.getlogin()}@{socket.gethostname()}" >> .ssh/authorized_keys'
+        f'grep -q "^{k.get_name()} {k.get_base64()}" .ssh/authorized_keys || echo "{k.get_name()} {k.get_base64()} {getpass.getuser()}@{socket.gethostname()}" >> .ssh/authorized_keys'
     )
 
 
