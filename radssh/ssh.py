@@ -509,14 +509,16 @@ def exec_command(
                 s.sendall(initial_input.encode(encoding, "replace"))
             while not (stdout_eof and stderr_eof and s.exit_status_ready()):
                 # Read from stdout socket
+                made_progress = False
                 s.settimeout(quiet_increment)
                 try:
                     data = s.recv(16384)
                     if data:
-                        # The idle clock stops only on actual output:
-                        # resetting it before the data check also reset it
-                        # on EOF, pinning quiet_time at 0 forever
+                        # Idle clock stops only on actual output: resetting it
+                        # before the data check also reset it on EOF, pinning
+                        # quiet_time at 0 forever
                         quiet_time = 0
+                        made_progress = True
                         stdout.push(data)
                         if persistent_session:
                             if persist_prompt and persist_prompt in data:
@@ -526,18 +528,14 @@ def exec_command(
                             if data.strip().endswith(b"--More--"):  # recv() yields bytes
                                 s.sendall(" ")
                     else:
-                        # Channel EOF: recv() now returns b"" immediately and
-                        # will never time out again. Block on status_event
-                        # instead of spinning at 100Hz, and credit the wait
-                        # to quiet_time - otherwise keepalive and the time
-                        # quota never fire while a closed stream spins until
-                        # Ctrl-C. In paramiko exit_status_ready() is
-                        # "closed or status_event.is_set()", so an
-                        # immediately-true wait means the loop exits at the
-                        # next condition check and the credit never matters
+                        # Channel EOF: recv() returns b"" immediately from
+                        # here on and will never time out again - the pacing
+                        # wait at the bottom of this loop takes over. In
+                        # paramiko exit_status_ready() is "closed or
+                        # status_event.is_set()", so an instantly-true wait
+                        # means the loop exits at the next condition check
+                        # and the credit below never matters
                         stdout_eof = True
-                        s.status_event.wait(quiet_increment)
-                        quiet_time += quiet_increment
                 except TimeoutError:
                     # Push out a (nothing) in case the queue needs to do a time-based dump
                     stdout.push("")
@@ -559,10 +557,27 @@ def exec_command(
                     data = s.recv_stderr(4096)
                     if data:
                         stderr.push(data)
+                        # stderr output is output: it stops the idle clock
+                        # the same way stdout does (quota.time bounds
+                        # silence, not stdout-only silence)
+                        quiet_time = 0
+                        made_progress = True
                     else:
                         stderr_eof = True
                 except TimeoutError:
                     pass
+                if stdout_eof and not made_progress:
+                    # Pacing wait: stdout is at EOF, so recv() returns
+                    # instantly and no timeout will ever pace this loop.
+                    # Block on status_event (exit-status or close arrives
+                    # there) and credit the wait to the idle clock - but
+                    # only when THIS pass produced nothing: stderr data
+                    # arriving between EOF checks used to be throttled to
+                    # 4096B per wait (~10KB/s) and ignored by quota.time.
+                    # When stdout is not at EOF, recv()'s own timeout above
+                    # is the pacing - no second wait needed.
+                    s.status_event.wait(quiet_increment)
+                    quiet_time += quiet_increment
                 # Check quota limits
                 if quota.time_exceeded(quiet_time):
                     process_completion = f"*** Time Limit ({int(quota.time_limit):d}) Reached ***"

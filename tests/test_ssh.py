@@ -949,3 +949,49 @@ def test_chunked_run_stops_launching_chunks_after_the_two_press_abort():
     finally:
         cluster.user_abort.clear()
         cluster.close_connections()
+
+
+def test_time_quota_fires_while_only_stderr_is_silent():
+    # stdout at EOF: recv() returns instantly forever, so the pacing wait
+    # at the bottom of the loop must run and credit quiet_time - or
+    # quota.time never fires and the loop lives on past the limit.
+    class _OpenQuietStderr(_FakeChannel):
+        def recv_stderr(self, nbytes):
+            raise TimeoutError("pipe open, no data")  # never EOF
+
+    ch = _OpenQuietStderr()  # recv_script empty -> stdout EOF immediately
+    ch.status_event.set()  # waits wake instantly; quota must still fire
+    quota = ssh.Quota({"quota.time": 1})
+    result = ssh.exec_command("node1", _FakeTransport(ch), "slow", quota, None)
+    assert result.status.startswith("*** Time Limit (1) Reached")
+
+
+def test_active_stderr_stops_the_idle_clock_and_drains_full_speed():
+    # stderr output is output: it must reset quiet_time (or quota.time
+    # fires mid-transfer) and mark progress (or each pass pays a 0.4s
+    # pacing wait - 4096B per wait, ~10KB/s - round-2 review Major 5).
+    class _ChattyStderr(_FakeChannel):
+        reads = 0
+
+        def recv_stderr(self, nbytes):
+            type(self).reads += 1
+            return b"e" * 4096  # continuous stderr, never EOF
+
+    ch = _ChattyStderr()
+    ch.status_event.set()
+    quota = ssh.Quota({"quota.time": 1})
+    # stop after enough passes that a quiet_time leak would have fired:
+    # each progress pass must leave quiet_time at 0
+    original = ch.recv
+
+    def recv_limited(nbytes):
+        if _ChattyStderr.reads >= 6:
+            raise paramiko.SSHException("script end")
+        return original(nbytes)
+
+    ch.recv = recv_limited  # type: ignore[method-assign]
+    result = ssh.exec_command("node1", _FakeTransport(ch), "errout", quota, None)
+    # six full-speed stderr passes happened before the scripted end
+    assert _ChattyStderr.reads >= 6
+    # and the run ended by the script, not by a spurious time limit
+    assert "Time Limit" not in result.status
