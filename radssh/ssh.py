@@ -729,11 +729,19 @@ class Cluster:
             if mux:
                 for idx, mux_var in enumerate(mux.get(label, [])):
                     mux_label = f"{label}:{int(idx):d}"
+                    # pending's VALUE becomes the connections key in
+                    # update_connections, so keying by the bare label made
+                    # every mux transport overwrite connections[label]
+                    # (leaking the Transports already stored there) and left
+                    # self.mux unreachable from prep_command, which looks up
+                    # the connections target. host_specs follows the same
+                    # label so retries/*auth can redial a muxed session.
+                    self.host_specs[mux_label] = conn
                     self.pending[
                         self.dispatcher.submit(
                             connection_worker, mux_label, conn, self.auth, conn_config
                         )
-                    ] = label
+                    ] = mux_label
                     self.mux[mux_label] = mux_var
             else:
                 self.pending[

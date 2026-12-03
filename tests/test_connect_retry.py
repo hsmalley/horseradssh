@@ -292,3 +292,36 @@ def test_proxyjump_is_refused_with_the_translation():
             sshconfig={"proxyjump": "bastion"},
         )
     assert "ProxyCommand ssh -W %h:%p bastion" in str(exc.value)
+
+
+def test_mux_sessions_own_their_connections_and_mux_data(monkeypatch):
+    # __init__ stored pending[job] = label while the worker ran under
+    # mux_label: update_connections keyed connections by the bare label, so
+    # each mux transport overwrote the last (leaking both Transports) and
+    # prep_command's self.mux.get(target) never found the mux data.
+    def worker(host, conn, auth, sshconfig=None):
+        return _LiveTransport()
+
+    monkeypatch.setattr(ssh, "connection_worker", worker)
+    # prep_command builds the whole auto_vars table (%ip% runs peer_address)
+    # whenever the command carries any %var%: the socketless paramiko fake
+    # has no sock for getpeername, so stamp the target like connection_worker
+    # does for tunneled transports
+    monkeypatch.setattr(_FakeTransport, "radssh_peer", ("203.0.113.5", 22), raising=False)
+    cluster = ssh.Cluster(
+        [("h1", "h1.example")],
+        mux={"h1": [b"brick1", b"brick2"]},
+        defaults=_defaults(),
+    )
+    try:
+        assert sorted(cluster.connections) == ["h1:0", "h1:1"]
+        # distinct transports - the old keying kept only the last one
+        assert cluster.connections["h1:0"] is not cluster.connections["h1:1"]
+        assert sorted(cluster.mux) == ["h1:0", "h1:1"]
+        # %mux% resolves for the same target prep_command looks up
+        assert cluster.prep_command("%mux%", "h1:0") == "brick1"
+        # retries and *auth address the muxed session through host_specs
+        assert cluster.host_specs["h1:0"] == "h1.example"
+        assert cluster.unhealthy_connections() == []
+    finally:
+        cluster.close_connections()
