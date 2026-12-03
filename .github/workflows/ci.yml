@@ -65,6 +65,10 @@ jobs:
   # Would have caught audit finding 14 (plugin tree not shipping).
   package:
     runs-on: ubuntu-latest
+    permissions:
+      # gh release create on a v* tag: attach dists + SHA256SUMS to the
+      # public GitHub Release (contents:write covers create and upload)
+      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -103,6 +107,37 @@ jobs:
           uv pip install --python /tmp/pkgcheck/bin/python dist/*.whl
           /tmp/pkgcheck/bin/python -c "import radssh, radssh.plugins, radssh.extra_plugins; print('imports ok', radssh.version)"
           test -x /tmp/pkgcheck/bin/horseradssh
+      # Checksums travel with the dists: SHA256SUMS proves the exact bytes
+      # CI validated, and sha256sum -c verifies the file it just wrote
+      - name: Generate and verify SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum ./*.whl ./*.tar.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      # v* tags become a public GitHub Release: wheels, sdist, and their
+      # checksums attached to the release itself (workflow artifacts expire;
+      # the Releases page does not), with the body taken from this version's
+      # CHANGELOG section - the same text humans read in the index
+      - name: Publish the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ver="${GITHUB_REF_NAME#v}"
+          awk -v v="$ver" 'index($0, "## " v) == 1 {f=1; next} f && /^## /{exit} f' CHANGELOG.md > release-body.md
+          test -s release-body.md || echo "See CHANGELOG.md for this release." > release-body.md
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.whl dist/*.tar.gz dist/SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.whl dist/*.tar.gz dist/SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "HorseradSSH $GITHUB_REF_NAME" \
+              --notes-file release-body.md \
+              --verify-tag
+          fi
       # Keep the exact dists CI just validated installable from the run,
       # without rebuilding locally
       - uses: actions/upload-artifact@v7
