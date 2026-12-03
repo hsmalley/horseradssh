@@ -69,13 +69,14 @@ Columns: setting key, default value, description.
 
 ## Plugin-specific settings
 
-Settings with `plugin.<name>.<key>` syntax are passed to plugins:
+Settings with `plugin.<name>.<key>` syntax are passed to plugins — with one exception, noted in the table:
 
-| Plugin     | Setting                        | Default | Description                                        |
-| ---------- | ------------------------------ | ------- | -------------------------------------------------- |
-| `star_tty` | `plugin.star_tty.prompt_delay` | `5`     | Seconds before the tty prompt appears              |
-| `star_tty` | `plugin.star_tty.rc_file`      | (none)  | Path to a startup command file                     |
-| `star_cd`  | `plugin.star_cd.paths`         | (none)  | Extra `$PATH` entries to append to the remote side |
+| Plugin     | Setting                        | Default | Description                                                                                                                                                                                                        |
+| ---------- | ------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `star_tty` | `plugin.star_tty.prompt_delay` | `5`     | Seconds before the tty prompt appears                                                                                                                                                                              |
+| `star_tty` | `plugin.star_tty.rc_file`      | (none)  | Path to a startup command file                                                                                                                                                                                     |
+| `star_cd`  | `plugin.star_cd.paths`         | (none)  | Extra `$PATH` entries to append to the remote side                                                                                                                                                                 |
+| `genders`  | `genders_file`                 | (none)  | Path to the genders database. Read as a plain **top-level** key (`genders_file=/path`), not as `plugin.genders.*`: the plugin defines no `settings` dict, so a `plugin.genders.`-prefixed line is silently dropped |
 
 ## Obsolete settings (ignored)
 
