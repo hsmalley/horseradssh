@@ -22,10 +22,12 @@ structured in an easy to use fashion.
     path is not specified, the same local path and filename is used. Paths
     can be specified as either relative or absolute.
 
-*run /path/to/local/script [arg]...
-    Push out a local file (script or binary compaitble executable) into /tmp
-    on remote nodes, and after transfer, invoke it with the supplied command
-    line arguments.
+*push [--keep] /path/to/local/script [arg]...    (*run is the original name)
+    Push out a local executable into /tmp on remote nodes and invoke it with
+    the supplied command line arguments. Prints a per-host
+    ok/failed/unreachable report (HostResult) with the script's sha256,
+    logs output to the session log directory, and removes the remote script
+    unless --keep is given.
 
 *propagate host:/path/to/file
     Similar to *sftp, but master copy of the file resides on remote host,
@@ -34,11 +36,14 @@ structured in an easy to use fashion.
     permissions and user/group ownership is attempted to be preserved.
 """
 
+import dataclasses
+import hashlib
 import os
 import stat
 import tempfile
 
 from radssh.plugins import StarCommand
+from radssh.results import HostResult
 
 # Add a settings dict so user can override plugin rutime parameters
 settings = {"temp_dir": "/tmp", "script_exec": 'bash -c "%s"'}  # nosec B108
@@ -52,17 +57,92 @@ def sftp(cluster, logdir, cmd, *args):
 
 
 def script_file_runner(cluster, logdir, cmd, *args):
-    """Push a local script file out to nodes and run it with optional arguments"""
-    st = os.stat(args[0])
-    if not (st.st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)):
-        raise RuntimeError(f"Script file {args[0]} not executable")
+    """Push a local script to every enabled host and run it
+
+    Usage: *push [--keep] /local/script [args...]
+    Prints a per-host ok/failed/unreachable report with the script's sha256,
+    logs output to the session log directory, and removes the remote script
+    unless --keep is given. --keep is recognized only before the script path;
+    everything after it goes to the script verbatim.
+    """
+    keep = args[0] == "--keep"
+    if keep:
+        args = args[1:]
+    if not args:
+        print(f"Usage: {cmd.split()[0]} [--keep] /local/script [args...]")
+        return
     srcfile = args[0]
-    dstfile = os.path.join(settings["temp_dir"], os.path.basename(args[0]))
-    sftp(cluster, logdir, cmd, srcfile, dstfile)
-    remote_cmd = "{} {}".format(dstfile, " ".join(args[1:]))
+    try:
+        st = os.stat(srcfile)
+    except OSError as e:
+        print(f"{srcfile}: {e.strerror or e}")
+        return
+    if not (st.st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)):
+        print(f"Script file {srcfile} not executable")
+        return
+    targets = [k for k in cluster if k not in cluster.disabled]
+    if not targets:
+        print("No enabled hosts to push to")
+        return
+
+    with open(srcfile, "rb") as f:
+        script_hash = hashlib.sha256(f.read()).hexdigest()
+    dstfile = os.path.join(settings["temp_dir"], os.path.basename(srcfile))
+    put_result = cluster.sftp(srcfile, dstfile)
+    # No trailing space when the script takes no arguments: this string
+    # becomes HostResult.command in the report
+    remote_cmd = dstfile if len(args) == 1 else f"{dstfile} {' '.join(args[1:])}"
     if settings["script_exec"]:
         remote_cmd = settings["script_exec"] % remote_cmd
-    cluster.run_command(remote_cmd)
+    run_result = cluster.run_command(remote_cmd)
+
+    # One record per targeted host. sftp() silently skips hosts whose
+    # transport is unusable (absent from put_result): those are
+    # unreachable. A failed put outranks whatever the exec reported — a
+    # stale copy at the same path must not mask a script that never
+    # arrived — so the record is forced to failed with the put error.
+    records = {}
+    for host in targets:
+        put_job = put_result.get(host)
+        if put_job is None:
+            records[host] = HostResult.unreachable(host, command=remote_cmd)
+            continue
+        base = (
+            HostResult.from_job(host, run_result[host])
+            if host in run_result
+            else HostResult.unreachable(host, command=remote_cmd)
+        )
+        if put_job.completed:
+            records[host] = base
+        else:
+            records[host] = dataclasses.replace(base, status="failed", error=repr(put_job.result))
+
+    print(f"Pushed {srcfile} (sha256:{script_hash[:12]}, {st.st_size:d} bytes) -> {dstfile}")
+    counts = {"ok": 0, "failed": 0, "unreachable": 0}
+    for host, record in records.items():
+        counts[record.status] += 1
+        rc = f" [{record.return_code}]" if record.return_code is not None else ""
+        elapsed = (
+            f" {record.end_time - record.start_time:.3f}s"
+            if record.start_time is not None and record.end_time is not None
+            else ""
+        )
+        detail = f" - {record.error}" if record.error else ""
+        print(f"{host}: {record.status}{rc}{elapsed}{detail}")
+    print(
+        f"{len(records)} hosts: {counts['ok']} ok, {counts['failed']} failed, "
+        f"{counts['unreachable']} unreachable"
+    )
+
+    if not keep:
+        # The rm fan-out would overwrite last_result and hide the script's
+        # output from *result and log_result; push's run is the operation
+        # users mean. output_mode off keeps ordered mode from printing an
+        # [No Output] placeholder per host for the silent rm.
+        saved = cluster.last_result
+        with cluster.settings(output_mode="off"):
+            cluster.run_command(f"rm -f {dstfile}")
+        cluster.last_result = saved
     if logdir:
         cluster.log_result(logdir)
 
@@ -100,14 +180,18 @@ def propagate_file(cluster, logdir, cmd, *args):
 
 def custom_completer(completer, buffer, lead_in, text, state):
     words = buffer.split()
-    # Shift to local path completion only for the 1st parameter (2nd arg)
-    if len(words) == 2:
+    # Shift to local path completion only for the 1st parameter (2nd arg),
+    # or the 2nd parameter when a leading --keep shifts everything over
+    first_arg_is_flag = len(words) > 1 and words[1] == "--keep"
+    if len(words) == (3 if first_arg_is_flag else 2):
         return completer.complete_local_path(lead_in, text, state)
     return completer.complete_remote_path(lead_in, text, state)
 
 
 star_commands = {
     "*sftp": StarCommand(sftp, min_args=1, tab_completion=custom_completer),
+    # *push is the primary name (feature plan, sequencing step 2); *run keeps working
+    "*push": StarCommand(script_file_runner, min_args=1, tab_completion=custom_completer),
     "*run": StarCommand(script_file_runner, min_args=1, tab_completion=custom_completer),
     "*propagate": propagate_file,
 }

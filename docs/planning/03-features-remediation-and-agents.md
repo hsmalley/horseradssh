@@ -1,6 +1,6 @@
 # Remediation features
 
-Status: in progress — sequencing step 1 has shipped (`radssh.results.HostResult`); slices 2-5 remain planned.
+Status: in progress — sequencing steps 1-2 have shipped (`radssh.results.HostResult`; `*push`, delivered by enhancing the existing `sftp` plugin); steps 3-5 remain planned.
 
 Phase 3 feature plan, derived from session answer 3: run and push scripts, run commands, and run runbooks — while staying a parallel shell (D1). The MCP server from that same answer is deferred to the wish list (D8); this document records its shape but does not plan it.
 
@@ -38,6 +38,7 @@ Design points:
 - Reuse the transport `put()` seam from [02](02-transport-evaluation.md); the backend decides SFTP vs Mitogen file transfer vs `kubectl cp` later.
 - Results need a first-class record: host, script hash, start/end, exit code, output paths. Today results live in the console; agents and runbooks need them as data.
 - **Inference:** a `*push` plugin follows the existing `radssh.plugins` pattern; the collection/report format is the real design decision.
+- **Shipped:** on the existing `sftp` plugin rather than as a new plugin — `*run` already pushed and executed scripts, so a second command would have duplicated it. The delta was the record and report (one `HostResult` per target: put-skips become `unreachable`, and a failed put outranks the exec outcome so a stale copy cannot mask a script that never arrived), the sha256 header, session-log output, and cleanup by default with `--keep` to retain. `*push` is the primary name; `*run` remains as an alias.
 
 ### 3. Runbooks
 
@@ -101,7 +102,7 @@ Design points:
 ## Sequencing
 
 1. Engine API hardening: **done** — the result model shipped as `radssh.results.HostResult`, after the finding 19 (`Cluster()` defaults) and finding 20 (dispatcher `StopIteration`) fixes.
-2. Script push (`*push`) — smallest new feature, exercises `put()` and the result model.
+2. Script push (`*push`): **done** — shipped on the existing `sftp` plugin (`*run` kept as an alias), exercising `Cluster.sftp()` (today's `put()` path) and the result model.
 3. Runbook executor implementing [05-runbook-format.md](05-runbook-format.md), with resumable state.
 4. Verification lane (Phase 3, D10) — gated on step 3 shipping and evidence that `expect_*` checks are too limiting.
 
