@@ -21,11 +21,11 @@ The audit ([audit.md](audit.md)) groups the remaining work into phases. The item
 - [x] **Phase 3 — tests and CI:** pytest tests for each defect above, then GitHub Actions with a Python matrix (3.14, 3.15) and a Paramiko matrix (4.x, 5.x), run under `uv`.
 - [x] Make `mypy radssh/` clean — delivered; CI typecheck is blocking.
 - [x] **Sphinx docs removal** — the Diátaxis markdown is the primary source of truth; the legacy `docs/source/` tree and its Makefile are removed.
+- [x] Replace the `install` shell script with documented `uv` commands — removed in Phase 1; `docs/how-to/install.md` documents `uv venv && uv pip install .`, `uv sync`, and `uv tool install .`.
 - [x] Reduce dependencies: port `netaddr` to the `ipaddress` module (done — stdlib `radssh/ipmatch.py` replaces it). **Corrected:** netaddr 1.3.0 provides every symbol RadSSH uses (`IPGlob`, `IPNetwork`, `IPAddress`, `IPSet`), so this is a licence and maintenance reduction, not a breakage fix.
 - [ ] Preserve/restore Cluster object settings via context managers
 - [ ] Only use ANSI escape sequences on platforms that support/want it (Windows handled via `colorama`)
 - [ ] GSSAPI Authentication
 - [ ] Interactive input support (or at least handle sudo via the `SUDO_ASKPASS` mechanism)
 - [ ] Executor classes for most of the API
-- [ ] Replace the `install` shell script with documented `uv` commands
 - [ ] Add a `CHANGELOG.md` (the `Unreleased` section in `RELEASE_NOTES.md` now records the 1.3.0 documentation work; promote it when 1.3.0 ships)
