@@ -6,6 +6,12 @@ __pycache__/
 .ruff_cache/
 *.log
 
+# Coverage data written by `make coverage` (.coverage.* = parallel parts)
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
 # Packaging and build output
 build/
 dist/
