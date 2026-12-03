@@ -41,7 +41,9 @@ Lines that remain unreadable:
 
 - `ssh-dss` on Paramiko 4 and 5, where the DSA key class no longer exists
 - Security-key variants `sk-ecdsa-*` / `sk-ssh-ed25519@openssh.com` (paramiko has no key classes for them)
-- `@cert-authority` entries load, but CA-chain validation is not performed: paramiko exposes no CA-signature API, so verification stays direct fingerprint comparison
+- `@cert-authority` entries load, but CA-chain validation cannot be performed (paramiko exposes no CA-signature API), so a connection for which such an entry matches is refused outright — fail-closed, with an error naming the marker — rather than validated on a fingerprint comparison that never consulted the CA
+
+`@revoked` entries are honored: the key they name is refused under any `StrictHostKeyChecking`, matching OpenSSH.
 
 `KnownHosts.load()` logs one line per unreadable entry — `Skipping unloadable key line (<file>:<line>): <line> [<reason>]` — at the `ERROR` level, so the message shows at the default log level. The reason is what `from_line` worked out (`Unsupported key type`, `ssh-dss host keys require Paramiko with DSSKey support`, ...).
 
@@ -54,7 +56,7 @@ What happens to a host whose only pinned key is unreadable:
 | `no`                                                | No verification, so no symptom.                                                                                                                                                                     |
 | Any other value (`accept-new`, `off`, unrecognized) | Same as `ask`: you are prompted, and the file grows a duplicate line.                                                                                                                               |
 
-RadSSH also replaces the negotiated key-type preference list with `ssh-ed25519,ecdsa-sha2-nistp256,ssh-rsa` (or your `HostKeyAlgorithms` setting) when a host yields no readable entries. The server therefore offers a key type other than the one you pinned.
+RadSSH also replaces the negotiated key-type preference list with `ssh-ed25519,ecdsa-sha2-nistp256` (or your `HostKeyAlgorithms` setting) when a host yields no readable entries — `ssh-rsa` is no longer offered, matching OpenSSH 8.8, which disabled SHA-1 host signatures; a legacy host with only RSA keys needs an explicit `HostKeyAlgorithms`. The server therefore offers a key type other than the one you pinned.
 
 To check what a file parses, use the entry point the shell uses — the module-level `load()`, which substitutes an empty table when the file does not exist. (`matching_keys` yields one `HostKeyEntry` per matching line, never tuples; the `KnownHosts(...)` constructor itself raises `FileNotFoundError` on a missing file.)
 
