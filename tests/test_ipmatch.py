@@ -79,3 +79,27 @@ def test_hostname_globs_fall_through_to_fnmatch_tier():
             tier("*.dmz.company.org")
     with pytest.raises(ValueError):
         list(glob_addresses("*.dmz.company.org"))
+
+
+def test_lookup_expands_small_networks_but_refuses_huge_ones(capsys):
+    # The shell materializes whatever lookup() yields into connection
+    # tuples: expanding 10.0.0.0/8 would build 16M of them and hang the
+    # session before the first connect attempt.
+    from radssh.plugins.ip import MAX_NETWORK_HOSTS, lookup
+
+    small = lookup("10.0.0.0/30")
+    assert small is not None
+    assert [str(host) for host, _label, _conn in small] == [
+        "10.0.0.0",
+        "10.0.0.1",
+        "10.0.0.2",
+        "10.0.0.3",
+    ]
+
+    assert lookup("10.0.0.0/8") is None
+    assert "Refusing 10.0.0.0/8" in capsys.readouterr().out
+
+    # The limit itself still expands (it is the boundary, not past it)
+    huge = lookup("10.0.0.0/16")
+    assert huge is not None
+    assert MAX_NETWORK_HOSTS == 65536

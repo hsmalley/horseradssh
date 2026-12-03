@@ -13,6 +13,12 @@
 
 from radssh.ipmatch import glob_addresses, parse_address, parse_network
 
+# A network bigger than this is refused instead of expanded. A /16 is already
+# 65,536 hosts — far past a sane session (max_threads defaults to 120) — and
+# expanding 10.0.0.0/8 would build 16M connection tuples before the first
+# connect attempt, hanging the shell on a fat-fingered CIDR.
+MAX_NETWORK_HOSTS = 1 << 16
+
 # Lookup function for plugins
 # Return an iterator if we accept responsibility, or None to pass
 
@@ -25,9 +31,19 @@ def lookup(name):
         pass
 
     try:
-        return __generator(parse_network(name))
+        network = parse_network(name)
     except ValueError:
-        pass
+        network = None
+    if network is not None:
+        if network.num_addresses > MAX_NETWORK_HOSTS:
+            print(
+                f"Refusing {name}: {network.num_addresses} addresses exceeds the "
+                f"{MAX_NETWORK_HOSTS} limit; use a smaller range or list the hosts"
+            )
+            # None lets the remaining lookup plugins have a turn (a hostname,
+            # for example) instead of committing to the expansion
+            return None
+        return __generator(network)
 
     try:
         # materialize eagerly: rejection must raise here, not on iteration
