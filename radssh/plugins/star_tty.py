@@ -83,71 +83,77 @@ def radssh_tty(cluster, logdir, cmd, *args):
             if k not in cluster.disabled:
                 args.append(str(k))
 
-    # Within this tinkering with stdin, output seems
-    # to require \r\n for end of line
     oldtty = termios.tcgetattr(sys.stdin)
-    tty.setraw(sys.stdin.fileno())
-    tty.setcbreak(sys.stdin.fileno())
     old_fcntl = fcntl.fcntl(sys.stdin, fcntl.F_GETFL)
-    fcntl.fcntl(sys.stdin, fcntl.F_SETFL, old_fcntl | os.O_NONBLOCK)
     try:
-        prompt_delay = float(settings["prompt_delay"])
-    except ValueError, KeyError:
-        prompt_delay = 5.0
-
-    for x in args:
-        if not cluster.locate(x):
-            print(f"Skipping TTY request for {str(x)} (not found)\r")
-            continue
-        if prompt_delay:
-            try:
-                print(f"Starting TTY session for [{x}] in {prompt_delay:g} seconds...\r")
-                print(
-                    "(Press 'S' to skip, 'X' to abort, any other key to connect immediately)",
-                    end="",
-                )
-                sys.stdout.flush()
-                r, w, _ = select.select([sys.stdin], [], [], prompt_delay)
-                print("\r\n")
-                if r:
-                    keystroke = sys.stdin.read()
-                    if keystroke in ("s", "S"):
-                        continue
-                    if keystroke in ("x", "X"):
-                        break
-            except Exception as e:
-                print(e)
+        # Within this tinkering with stdin, output seems
+        # to require \r\n for end of line
+        tty.setraw(sys.stdin.fileno())
+        tty.setcbreak(sys.stdin.fileno())
+        fcntl.fcntl(sys.stdin, fcntl.F_SETFL, old_fcntl | os.O_NONBLOCK)
         try:
-            session = None
-            t = cluster.connections[cluster.locate(x)]
-            if not t.is_authenticated():
-                print(f"Skipping TTY request for {str(x)} (not authenticated)\r")
+            prompt_delay = float(settings["prompt_delay"])
+        except ValueError, KeyError:
+            prompt_delay = 5.0
+
+        for x in args:
+            if not cluster.locate(x):
+                print(f"Skipping TTY request for {str(x)} (not found)\r")
                 continue
-            session = t.open_session()
-            session.get_pty(width=cols, height=lines)
             if prompt_delay:
-                print(f"Starting TTY session for {str(x)}\r")
-            session.invoke_shell()
-            if settings["rc_commands"]:
-                print("# sending commands from {}\r".format(settings["rc_file"]))
-                for line in settings["rc_commands"]:
-                    session.send((line + "\n").encode(cluster.defaults["character_encoding"]))
-                # Attempt to quietly consume output from the sent commands
-                time.sleep(0.2)
-                session.recv(65536)
-                # And send an additional newline, to force new prompt line
-                session.send("\n")
-            posix_shell(session, cluster.defaults["character_encoding"])
-            if prompt_delay:
-                print(f"TTY session for {str(x)} completed\r")
-            session.close()
-        except Exception as e:
-            print(f"Exception occurred while trying TTY for {str(x)}\r")
-            print(repr(e))
-            if session:
+                try:
+                    print(f"Starting TTY session for [{x}] in {prompt_delay:g} seconds...\r")
+                    print(
+                        "(Press 'S' to skip, 'X' to abort, any other key to connect immediately)",
+                        end="",
+                    )
+                    sys.stdout.flush()
+                    r, w, _ = select.select([sys.stdin], [], [], prompt_delay)
+                    print("\r\n")
+                    if r:
+                        keystroke = sys.stdin.read()
+                        if keystroke in ("s", "S"):
+                            continue
+                        if keystroke in ("x", "X"):
+                            break
+                except Exception as e:
+                    print(e)
+            try:
+                session = None
+                t = cluster.connections[cluster.locate(x)]
+                if not t.is_authenticated():
+                    print(f"Skipping TTY request for {str(x)} (not authenticated)\r")
+                    continue
+                session = t.open_session()
+                session.get_pty(width=cols, height=lines)
+                if prompt_delay:
+                    print(f"Starting TTY session for {str(x)}\r")
+                session.invoke_shell()
+                if settings["rc_commands"]:
+                    print("# sending commands from {}\r".format(settings["rc_file"]))
+                    for line in settings["rc_commands"]:
+                        session.send((line + "\n").encode(cluster.defaults["character_encoding"]))
+                    # Attempt to quietly consume output from the sent commands
+                    time.sleep(0.2)
+                    session.recv(65536)
+                    # And send an additional newline, to force new prompt line
+                    session.send("\n")
+                posix_shell(session, cluster.defaults["character_encoding"])
+                if prompt_delay:
+                    print(f"TTY session for {str(x)} completed\r")
                 session.close()
-    termios.tcsetattr(sys.stdin, termios.TCSADRAIN, oldtty)
-    fcntl.fcntl(sys.stdin, fcntl.F_SETFL, old_fcntl)
+            except Exception as e:
+                print(f"Exception occurred while trying TTY for {str(x)}\r")
+                print(repr(e))
+                if session:
+                    session.close()
+    finally:
+        # Nothing above catches KeyboardInterrupt: setcbreak leaves ISIG enabled,
+        # so Ctrl-C raises it, and the except-Exception blocks let it through to
+        # the shell's handler. Without this finally, an interrupted session would
+        # leave the terminal raw for the rest of the shell.
+        termios.tcsetattr(sys.stdin, termios.TCSADRAIN, oldtty)
+        fcntl.fcntl(sys.stdin, fcntl.F_SETFL, old_fcntl)
 
 
 star_commands = {"*tty": radssh_tty}
