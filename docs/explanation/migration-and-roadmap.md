@@ -4,7 +4,7 @@ HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this
 
 ## 1.3.0 (current)
 
-- Dropped Python 2 support. That release declared a Python 3.5+ floor; the pre-fork code ran on Python 3.10 and 3.11, while the HorseradSSH tree requires Python 3.14+ (see [Compatibility notes](#compatibility-notes)).
+- Dropped Python 2 support. That release declared a Python 3.5+ floor. The pre-fork code ran on Python 3.10 and 3.11, while the HorseradSSH tree requires Python 3.14+ (see [Compatibility notes](#compatibility-notes)).
 - Added ed25519 key support.
 - Single-host `auto_tty=on` to jump straight into `*tty` mode.
 - `ordered_placeholder` option for ordered output mode.
@@ -18,7 +18,7 @@ HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this
 
 - ~~`radssh.hostkey` module will be removed.~~ Removed in the HorseradSSH fork. Use `radssh.known_hosts` (already the default).
 - `include_agent` and `include_userkeys` parameters to `AuthManager` will be removed. Use `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`).
-- ~~Sphinx documentation tree will be removed (legacy RST pages).~~ Removed in the HorseradSSH fork.
+- ~~Sphinx documentation tree will be removed (legacy reStructuredText pages).~~ Removed in the HorseradSSH fork.
 - ~~`install` script will be removed.~~ Removed in Phase 1.
 
 ## 1.1.x and earlier
@@ -29,9 +29,9 @@ HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this
 ## Modernization status
 
 - ~~`netaddr` → `ipaddress`~~ Replaced by the stdlib `ipaddress` module.
-- ~~CI pipeline~~ Delivered: GitHub Actions runs ruff, mypy, the pytest suite, a Python 3.14/3.15 x Paramiko 4/5 matrix, a packaging check, and the full pre-commit hook suite on every pull request.
+- ~~CI pipeline~~ Delivered: GitHub Actions runs ruff, mypy, and the pytest suite across a Python 3.14/3.15 x Paramiko 4/5 matrix. A packaging check and the full pre-commit hook suite run on every pull request.
 - ~~Mark `hostkey.py` deprecated~~ Warned since 1.1, removed in the fork.
-- ~~Phase 2 remainder~~ Delivered: `*sh` runs `subprocess.run` on an explicit argument list (`$SHELL`, falling back to `bash`), `KnownHosts.save()` writes 0600, and `AuthManager.read_auth_file` refuses a group- or world-accessible authfile on POSIX (warning, then the non-fatal skip a missing file gets).
+- ~~Phase 2 remainder~~ Delivered: `*sh` runs `subprocess.run` on an explicit argument list (`$SHELL`, falling back to `bash`), and `KnownHosts.save()` writes 0600. `AuthManager.read_auth_file` refuses a group- or world-accessible authfile on Portable Operating System Interface (POSIX) systems—warning, then the non-fatal skip a missing file gets.
 - All non-phase items are closed; `RELEASE_NOTES.md` carries the record. Further feature work follows the sequence in [Planning → 03](../planning/03-features-remediation-and-agents.md); `CHANGELOG.md` indexes `RELEASE_NOTES.md` and its "Unreleased" section is promoted when the first fork release is tagged.
 
 ## Compatibility notes

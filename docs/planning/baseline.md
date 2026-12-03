@@ -26,7 +26,7 @@ Measured with `benchmarks/scale_baseline.py` against `benchmarks/sshd_fleet.sh` 
 ## Reading the numbers (inference, labeled)
 
 - **Connection wall time tracks N / 120 workers × ~0.32 s per handshake** (1000/120 × 0.32 ≈ 2.7 s observed). The per-connection plateau at ~0.32 s (vs 0.15 s at N=10) is dispatcher-worker and handshake CPU contention, not network latency (loopback).
-- **Thread count = N + ~120**: one thread per Paramiko transport plus the `max_threads=120` dispatcher pool. This is the one-thread-per-connection ceiling the plan predicted—at N=1000 it costs ~157 MB RSS, well short of any wall here.
+- **Thread count = N + ~120**: one thread per Paramiko transport plus the `max_threads=120` dispatcher pool. This is the one-thread-per-connection ceiling the plan predicted—at N=1000 it costs ~157 MB of RSS, well short of any wall here.
 - **fds = N + ~6**: comfortable against this host's 1048576 soft limit. On hosts with the older 1024 soft default, expect fd exhaustion near N≈900; raise `RLIMIT_NOFILE` for large clusters.
 - **Fan-out is cheap**: one short command across 1000 hosts completes in 666 ms (~0.67 ms marginal per host) through the default 120-thread pool.
 - `auto_tty`, `*tty`, SFTP, and jumpbox paths weren't** exercised—this baseline covers connect + exec only.

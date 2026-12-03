@@ -9,7 +9,7 @@ The evidence base for the pre-fork state was the repository audit—every findin
 RadSSH stays a parallel shell—type a command, watch output arrive from many hosts—and grows three capabilities:
 
 1. Run at scale: dozens to thousands of hosts, on par with what Paramiko delivers today, pending measurement.
-2. Run remediation: push scripts, run commands, execute runbooks, against healthy and unhealthy hosts.
+2. Run remediation: push scripts, run commands, and execute runbooks against healthy and unhealthy hosts.
 3. Serve automation: expose the engine as a library and API that scripts can drive. An MCP server for agents is a wish-list item (D8), decided later.
 
 Kubernetes access (node SSH and pod exec, targets discovered via `kubectl`) is a wish-list item, planned last.
@@ -30,7 +30,7 @@ Kubernetes access (node SSH and pod exec, targets discovered via `kubectl`) is a
 | D10 | Verification is a Phase 3 capability: a testinfra-based `*verify` lane, evaluated after the runbook executor ships. Testinfra is an optional extra, never a core dependency, because upstream declares itself not actively maintained. It stays out of the runbook schema—every runbook step remains a shell command. | Session: "let's do phase 3 for it"; testinfra README maintenance notice; schema overlap in 05           | Decided                 |
 | D7  | The engine is built as a library first; the shell is the front end over it, with MCP as a future front end (D8).                                                                                                                                                                                                      | Inference: required for answer 3 (agent hook-in) to be clean rather than a terminal scrape              | Proposed                |
 
-## Paramiko replacement blast radius
+## Paramiko replacement impact
 
 Verified by file reading. Every one of these is Paramiko-shaped and must be reworked or revalidated if the transport changes:
 

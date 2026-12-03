@@ -6,17 +6,17 @@ This guide shows you how to install HorseradSSH in a fresh environment, in a vir
 
 - Python 3.14 or newer and Paramiko 4 or 5. See [Supported Python versions](#supported-python-versions) for the declarations and what installers refuse. `.python-version` pins the development interpreter.
 - A working `ssh` client for host key trust (RadSSH reuses `~/.ssh/known_hosts` and `~/.ssh/config`)
-- Linux or macOS. Windows isn't supported: the shell imports `readline`, `fcntl`, and `termios` at startup, which Windows Python doesn't ship. Run RadSSH inside WSL if your workstation runs Windows.
+- Linux or macOS. Windows isn't supported: the shell imports `readline`, `fcntl`, and `termios` at startup, which Windows Python doesn't ship. Run RadSSH inside Windows Subsystem for Linux (WSL) if your workstation runs Windows.
 
 ## Supported Python versions
 
-The supported range is Python 3.14+ with Paramiko 4 or 5, verified on Python 3.14.10 with Paramiko 5.1.0. Installers enforce it from `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4,<6`); older interpreters are refused at install time instead of failing at runtime.
+The supported range is Python 3.14+ with Paramiko 4 or 5, verified on Python 3.14.10 with Paramiko 5.1.0. Installers enforce it from `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4,<6`). Older interpreters are refused at install time instead of failing at runtime.
 
-| Component             | Status                                                                                                                                                                                                                 |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Python 3.14+          | Supported and verified.                                                                                                                                                                                                |
-| Python 3.13 and older | Refused at install via `Requires-Python`. Nothing older is tested.                                                                                                                                                     |
-| Paramiko 4, 5         | The `<6` ceiling keeps a major version out of installs: radssh's private transport surfaces haven't been tested against it. The release is read from `paramiko.__version__`, and DSA (`DSSKey`) paths degrade cleanly. |
+| Component             | Status                                                                                                                                                                                                                                               |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python 3.14+          | Supported and verified.                                                                                                                                                                                                                              |
+| Python 3.13 and older | Refused at install via `Requires-Python`. Nothing older is tested.                                                                                                                                                                                   |
+| Paramiko 4, 5         | The `<6` ceiling keeps a major version out of installs: radssh's private transport surfaces haven't been tested against it. The release is read from `paramiko.__version__`, and Digital Signature Algorithm (DSA) paths (`DSSKey`) degrade cleanly. |
 
 ## Install with uv
 

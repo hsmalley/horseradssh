@@ -1,6 +1,6 @@
 # AuthFile format reference
 
-An AuthFile (default `~/.radssh_auth`) stores collections of passwords and keys to use for authentication. Plaintext passwords and PKCS-OAEP-encrypted passwords are both supported.
+An AuthFile (default `~/.radssh_auth`) stores collections of passwords and keys to use for authentication. Plaintext passwords and passwords encrypted with Public Key Cryptography Standards (PKCS) Optimal Asymmetric Encryption Padding (OAEP) are both supported.
 
 ## Format
 
@@ -57,6 +57,6 @@ To create entries, see [How-to → Secure credentials](../how-to/secure-credenti
 
 ## Security notes
 
-- Plaintext passwords are supported for convenience but should be avoided where possible. Use `PKCSOAEP256` entries with the `radssh.pkcs` utility instead. The older `PKCSOAEP` type (SHA-1 OAEP) is still read, but new entries shouldn't use it.
-- On POSIX the file must be reachable by the shell user only: RadSSH refuses to load an auth file that group or others can read or write (an editor's `0644` default is the usual mistake) and says so—`chmod 600 <path>`—then continues without it, the same as a missing file.
+- Plaintext passwords are supported for convenience but should be avoided where possible. Use `PKCSOAEP256` entries with the `radssh.pkcs` utility instead. The older `PKCSOAEP` type uses the Secure Hash Algorithm (SHA) in its SHA-1 form with OAEP and is still read, but new entries shouldn't use it.
+- The file must be reachable by the shell user only on Portable Operating System Interface (POSIX) systems. RadSSH refuses to load an auth file that group or others can read or write (an editor's `0644` default is the usual mistake). It says so—`chmod 600 <path>`—then continues without the file, the same as a missing one.
 - RadSSH never writes the authfile; it only reads it (`AuthManager.read_auth_file`).

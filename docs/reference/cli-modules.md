@@ -2,7 +2,7 @@
 
 RadSSH ships six command-line modules, each invoked as `python -m radssh.<module>`. The install also provides one console script, `horseradssh`, which starts the interactive shell (it maps to `radssh.shell:radssh_shell_main` in `pyproject.toml`).
 
-Run these on Python 3.14 or newer with Paramiko 4 or 5; see [How-to → Install](../how-to/install.md#supported-python-versions) for the version matrix. DSA (`ssh-dss`) key paths are unavailable on Paramiko 4 and 5, which removed the DSA key class; RadSSH skips those paths instead of failing.
+Run these on Python 3.14 or newer with Paramiko 4 or 5; see [How-to → Install](../how-to/install.md#supported-python-versions) for the version matrix. Digital Signature Algorithm (DSA) key paths (`ssh-dss`) are unavailable on Paramiko 4 and 5, which removed the DSA key class; RadSSH skips those paths instead of failing.
 
 ## `python -m radssh`
 
@@ -22,7 +22,7 @@ python -m radssh.config > ~/.radssh_config
 
 ## `python -m radssh.pkcs [--encrypt|--decrypt] [--key=<path>] [--sha1|--sha256] <plaintext>`
 
-RSA-OAEP encryption/decryption using the default `~/.ssh/id_rsa` (or `--key`). Defaults to encrypt mode with SHA-256 OAEP, which is what `PKCSOAEP256` AuthFile lines hold; pass `--sha1` to match legacy `PKCSOAEP` lines or ciphertext an older RadSSH must read. Use `--decrypt <ciphertext>` to decrypt with the same hash that encrypted it. Output is the Base64 ciphertext, or the decrypted plaintext.
+RSA-OAEP encryption/decryption using the default `~/.ssh/id_rsa` (or `--key`). Defaults to encrypt mode with the Secure Hash Algorithm (SHA) in its 256-bit form, over Optimal Asymmetric Encryption Padding (OAEP). That combination is what `PKCSOAEP256` AuthFile lines hold; pass `--sha1` to match legacy `PKCSOAEP` lines or ciphertext an older RadSSH must read. Use `--decrypt <ciphertext>` to decrypt with the same hash that encrypted it. Output is the Base64 ciphertext, or the decrypted plaintext.
 
 ## `python -m radssh.authmgr [path]`
 

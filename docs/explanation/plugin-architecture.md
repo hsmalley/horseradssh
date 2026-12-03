@@ -32,7 +32,7 @@ A function that takes a symbolic name and returns an iterator of 3-tuples `(labe
 
 ### `command_listener(cmd)`
 
-A function that takes a command line and returns the (possibly modified) command line. The shell uses this to inform plugins about each command as it's typed; plugins can also override the command.
+A function that takes a command line and returns the (possibly modified) command line. The shell uses this to tell plugins about each command as it's typed; plugins can also override the command.
 
 ### `star_commands`
 
@@ -46,11 +46,11 @@ The `StarCommand` class provides:
 - `synopsis`—one-line description
 - `help_text`—full help text (shown by `*help`)
 - `min_args` / `max_args`—argument count validation
-- `auto_help`—whether `-h`, `--help`, or `-?` among the arguments prints `help_text`; the `min_args`/`max_args` checks always print it when they fire, whether or not `auto_help` is set
+- `auto_help`—whether `-h`, `--help`, or `-?` among the arguments prints `help_text`; the `min_args`/`max_args` checks always print it when they fire, whether `auto_help` is set
 - `version`—optional version string (`radssh/plugins/__init__.py`)
 - `tab_completion`—optional function for tab completion
 
-If the handler has no docstring and you pass no `help_text`, the fallback fills both attributes with a "not provided" placeholder, so `*help` always has something to print—but a real docstring or `help_text=` is better.
+If the handler has no docstring and you pass no `help_text`, the fallback fills both attributes with a "not provided" placeholder. `*help` then always has something to print—but a real docstring or `help_text=` is better.
 
 ## Settings plumbing
 

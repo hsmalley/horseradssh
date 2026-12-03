@@ -2,7 +2,7 @@
 
 This guide shows you how to keep passwords out of plain-text files and out of your config.
 
-## Recommended approach: SSH keys + PKCS-OAEP-encrypted passwords
+## Recommended approach: SSH keys + encrypted passwords
 
 RadSSH supports two authentication styles: SSH public key (preferred) and password. The shell uses keys first when available, then falls back to passwords.
 
@@ -30,7 +30,7 @@ ssh-keygen -t rsa -b 4096 -C "radssh"
 
 The default `~/.ssh/id_rsa` / `~/.ssh/id_ed25519` is picked up automatically.
 
-## Encrypt a password with PKCS-OAEP
+## Encrypt a password
 
 Use a key you own (typically `~/.ssh/id_rsa`):
 
@@ -38,7 +38,7 @@ Use a key you own (typically `~/.ssh/id_rsa`):
 python -m radssh.pkcs "MyPassword"
 ```
 
-The utility prints a Base64-encoded ciphertext, encrypted with SHA-256 OAEP by default. Copy it into your auth file on a `PKCSOAEP256` line:
+The utility prints a Base64-encoded ciphertext, made with Public Key Cryptography Standards (PKCS) Optimal Asymmetric Encryption Padding (OAEP). It uses SHA-256, the Secure Hash Algorithm (SHA) in its 256-bit form. Copy it into your auth file on a `PKCSOAEP256` line:
 
 ```text
 PKCSOAEP256|*|<base64-ciphertext>
@@ -73,7 +73,7 @@ keyfile|db*|/home/mysqldba/admin/id_ed25519
 
 The path defaults to `~/.radssh_auth` and is set via `authfile=` in the config. See [Reference → AuthFile format](../reference/authfile-format.md).
 
-On POSIX, keep it owner-only—an editor leaves a new file at `0644`, and RadSSH refuses to load an auth file that group or others can reach:
+On Portable Operating System Interface (POSIX) systems, keep it owner-only. An editor leaves a new file at `0644`, and RadSSH refuses to load an auth file that group or others can reach:
 
 ```bash
 chmod 600 ~/.radssh_auth

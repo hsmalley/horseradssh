@@ -2,7 +2,7 @@
 
 ## Project
 
-### what's RadSSH?
+### What's RadSSH?
 
 A Python package that builds on Paramiko to give you a parallel shell-like environment: connect to dozens or hundreds of hosts, run commands in parallel, and get consolidated output.
 
@@ -22,17 +22,17 @@ Python 3.14 or newer, with Paramiko 4 or 5—installers refuse anything older at
 
 ### Does RadSSH work on Windows?
 
-No. RadSSH targets Linux and macOS: the shell imports `readline`, `fcntl`, and `termios` at startup, and Windows Python doesn't ship them. Run RadSSH inside WSL if your workstation runs Windows.
+No. RadSSH targets Linux and macOS: the shell imports `readline`, `fcntl`, and `termios` at startup, and Windows Python doesn't ship them. Run RadSSH inside Windows Subsystem for Linux (WSL) if your workstation runs Windows.
 
 ### What remote hosts can RadSSH connect to?
 
-Linux, macOS, and other Unix hosts, plus Linux-based appliances and Cisco IOS switches. Switches and similar devices may need explicit configuration—add the SSH server version string to `force_tty` (see the next question), and some devices need `try_auth_none=on`.
+Linux, macOS, and other Unix hosts, plus Linux-based appliances and Cisco switches running Internetwork Operating System (IOS). Switches and similar devices may need explicit configuration—add the SSH server version string to `force_tty` (see the next question), and some devices need `try_auth_none=on`.
 
 ### Can I use wildcard host names?
 
 No direct expansion. Use bash expansion: `webfarm_{001..025}`, or pass a file with `cat hosts.txt`. Custom plugins can also translate names into hosts.
 
-Connect arguments also accept a single IP address, a CIDR network, or a fourth-octet glob (`10.0.0.5`, `10.0.0.0/24`, `192.168.65.100-120`). Keep networks small: a CIDR expands to every address in the range and RadSSH attempts a connection to each one. Networks larger than 65536 addresses (anything below `/16`) are refused with a message instead of expanded, so `10.0.0.0/8` is rejected rather than turned into 16 million connection attempts.
+Connect arguments also accept a single IP address, a Classless Inter-Domain Routing (CIDR) network, or a fourth-octet glob (`10.0.0.5`, `10.0.0.0/24`, `192.168.65.100-120`). Keep networks small: a CIDR expands to every address in the range and RadSSH attempts a connection to each one. Networks larger than 65536 addresses (anything below `/16`) are refused with a message instead of expanded, so `10.0.0.0/8` is rejected rather than turned into 16 million connection attempts.
 
 ### Does RadSSH work with Cisco or force10 switches?
 
@@ -46,13 +46,13 @@ Yes. Switches needing a tty are detected by the `force_tty` setting (default: `C
 
 ### Can I run `sudo`?
 
-Yes. When a command line starts with `sudo`, the shell prompts once, locally, for the sudo password and feeds it to every host's stdin—`sudo -S` is inserted automatically when the line doesn't already use it. Press Enter instead of typing a password to feed nothing, for `NOPASSWD` setups. The password travels over each host's encrypted channel stdin: it never appears in the remote process list, in a file, or in the session log.
+Yes. When a command line starts with `sudo`, the shell prompts once, locally, for the sudo password and feeds it to every host's stdin. `sudo -S` is inserted automatically when the line doesn't already use it. Press Enter instead of typing a password to feed nothing, for `NOPASSWD` setups. The password travels over each host's encrypted channel stdin: it never appears in the remote process list, in a file, or in the session log.
 
-Two limits: a compound line with several `sudo` prompts gets only the first password answered (one prompt per command line), and hosts connected through a persistent `force_tty` session are skipped with a console message—their line discipline would echo the password back into the captured output; use `*tty` there. A `requiretty` rule in sudoers is sudo policy and still applies.
+Two limits: a compound line with several `sudo` prompts gets only the first password answered (one prompt per command line). Hosts connected through a persistent `force_tty` session are skipped with a console message—their line discipline would echo the password back into the captured output. Use `*tty` there. A `requiretty` rule in sudoers is sudo policy and still applies.
 
 ### How do I change my configuration settings?
 
-All settings can be set in `~/.radssh_config` or on the command line (`--keyword=value`). A settings file isn't mandatory: anything you can put in the file can also be passed on the command line, so keep a file only when you tire of repeating the same options. Print the template with `python -m radssh.config`.
+All settings can be set in `~/.radssh_config` or on the command line (`--keyword=value`). A settings file isn't mandatory: anything you can put in the file can also be passed on the command line. Keep a file only when you tire of repeating the same options. Print the template with `python -m radssh.config`.
 
 ### Can I change the username RadSSH uses for login?
 
@@ -74,11 +74,11 @@ Yes. RadSSH uses keys first (`~/.ssh/id_*`, `IdentityFile` in `~/.ssh/config`, a
 
 ### Can I use GSSAPI (Kerberos) authentication?
 
-No. Paramiko 5.0.0 removed its GSSAPI support entirely (the implementation was SHA-1 based), and RadSSH is verified on Paramiko 5.1.0—there is nothing to offer. The declared range (`paramiko>=4,<6`) still allows 4.x, where GSSAPI exists, but it's untested here (no KDC fixture) and was deliberately not wired up. Use SSH keys or passwords instead.
+No. Paramiko 5.0.0 removed its GSSAPI support entirely (the implementation rested on the Secure Hash Algorithm (SHA), specifically SHA-1). RadSSH is verified on Paramiko 5.1.0—there is nothing to offer. The declared range (`paramiko>=4,<6`) still allows 4.x, where GSSAPI exists, but it's untested here (no Key Distribution Center (KDC) fixture) and was deliberately not wired up. Use SSH keys or passwords instead.
 
 ### Can I set a saved password in ~/.radssh_config?
 
-No. Passwords must live in the AuthFile (`~/.radssh_auth`). Prefer PKCS-OAEP-encrypted passwords via the `radssh.pkcs` utility.
+No. Passwords must live in the AuthFile (`~/.radssh_auth`). Prefer passwords encrypted with Public Key Cryptography Standards (PKCS) Optimal Asymmetric Encryption Padding (OAEP), via the `radssh.pkcs` utility.
 
 ### Can I set a saved password in the AuthFile?
 

@@ -35,7 +35,7 @@ A plugin module is an importable Python file. It may define:
 | `command_listener(cmd)` | function | Notification of each command line before execution                                     |
 | `star_commands`         | dict     | Maps `'*command'` strings to `StarCommand` instances                                   |
 
-All of these are optional. A module that defines none of them is loaded but does nothing.
+These are optional. A module that defines none of them is loaded but does nothing.
 
 ## Import path
 
@@ -96,7 +96,7 @@ def lookup(name):
     return iter([(f"web-{i}", f"web-{i}.{team}.example.org", None) for i in range(1, 10)])
 ```
 
-The tuple is `(label, hostname_or_socket, socket_or_None)`. The label is used for output and logging; `hostname` is the host RadSSH connects to; the optional socket is used only if you connect manually (for example to a proxied/forwarded destination).
+The tuple is `(label, hostname_or_socket, socket_or_None)`. The label is used for output and logging. `hostname` is the host RadSSH connects to. The optional socket is used only if you connect manually (for example to a proxied/forwarded destination).
 
 ## Verify your plugin
 

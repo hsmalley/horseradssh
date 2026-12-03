@@ -28,7 +28,7 @@ Issues a command on all enabled, live hosts. Returns `{host: JobSummary}`. `init
 
 ### `results()`
 
-Maps `last_result` through `HostResult.from_job`, returning `{host: HostResult}`—empty before the first command runs. Hosts that weren't connected, were disabled, or prepared an empty command during the run are absent, exactly as in `last_result`; collectors that need completeness iterate their own target list and add `HostResult.unreachable(host)` entries.
+Maps `last_result` through `HostResult.from_job`, returning `{host: HostResult}`—empty before the first command runs. Hosts that weren't connected, were disabled, or prepared an empty command during the run are absent, exactly as in `last_result`. Collectors that need completeness iterate their own target list and add `HostResult.unreachable(host)` entries.
 
 ### `settings(**overrides)`
 
@@ -108,7 +108,7 @@ Prompts for a password (fallback when key/agent auth fails).
 RadSSHConsole(q=None, formatter=None, retain_recent=0)
 ```
 
-With the default `formatter=None`, the console picks `colorizer` when ANSI escapes render on stdout (a terminal, `TERM` not `dumb`, `NO_COLOR` unset) and `monochrome` otherwise. An explicit formatter function is used as given.
+With the default `formatter=None`, the console picks `colorizer` when American National Standards Institute (ANSI) escapes render on stdout (a terminal, `TERM` not `dumb`, `NO_COLOR` unset) and `monochrome` otherwise. An explicit formatter function is used as given.
 
 ### `message(message, label='CONSOLE')` / `progress(s)` / `replay_recent(label)` / `status(message)`
 
@@ -183,7 +183,7 @@ PKCS_OAEP(keyfile="~/.ssh/id_rsa", default_passphrase=None, oaep_hash="sha256")
 
 ### `encrypt(plaintext)` / `decrypt(ciphertext)`
 
-RSA-OAEP encrypt (public key) and decrypt (private key). Raises `PKCSError` on failure.
+Encrypt and decrypt with RSA-OAEP, the Optimal Asymmetric Encryption Padding (OAEP) scheme over RSA keys: encrypt uses the public key and decrypt the private key. Raises `PKCSError` on failure.
 
 ### `encrypt_binary(blob)` / `decrypt_binary(blob)`
 
@@ -199,4 +199,4 @@ Pass a path to read and write a known_hosts file. With no argument, the object h
 
 ### `add(hostname, key, hash_hostname=False)` / `load(filename)` / `save(filename=None)` / `check(hostname, key)` / `matching_keys(hostname, port=22)`
 
-Reads and writes known_hosts files in OpenSSH format, with per-host, hashed-host, and wildcard matching. `save()` writes to `filename` (or the file the object loaded) and preserves original lines. `matching_keys()` yields every `HostKeyEntry` matching a hostname, honoring negation entries; non-default ports use the `[host]:port` form. `HostKeyEntry.from_line` parses `ssh-rsa`, `ssh-ed25519`, every `ecdsa-sha2-nistp*` curve, OpenSSH certificate lines (`*-cert-v01@openssh.com`), and `ssh-dss` where the installed Paramiko still ships the DSA key class. Any other type raises `UnreadableKey`, and `load()` skips the line with the log message `Skipping unloadable key line (<file>:<line>): <line> [<reason>]`. See [Explanation → Host key verification](../explanation/host-key-verification.md#known-limitations).
+Reads and writes known_hosts files in OpenSSH format, with per-host, hashed-host, and wildcard matching. `save()` writes to `filename` (or the file the object loaded) and preserves original lines. `matching_keys()` yields every `HostKeyEntry` matching a hostname, honoring negation entries; non-default ports use the `[host]:port` form. `HostKeyEntry.from_line` parses `ssh-rsa`, `ssh-ed25519`, every `ecdsa-sha2-nistp*` curve, OpenSSH certificate lines (`*-cert-v01@openssh.com`), and `ssh-dss` where the installed Paramiko still ships the Digital Signature Algorithm (DSA) key class. Any other type raises `UnreadableKey`, and `load()` skips the line with the log message `Skipping unloadable key line (<file>:<line>): <line> [<reason>]`. See [Explanation → Host key verification](../explanation/host-key-verification.md#known-limitations).

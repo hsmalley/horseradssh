@@ -12,7 +12,7 @@ Three separable capabilities, in increasing order of effort:
 | K2  | Node access over SSH            | Nothing—nodes are SSH hosts (session answer 7)                                                                   | Free     |
 | K3  | Exec into pods                  | New transport back end; no sshd, no host keys, ephemeral identity                                                | Later    |
 
-## K1—Discovery via kubectl
+## K1—discovery via kubectl
 
 **Verified fact:** `radssh/extra_plugins/genders_plugin.py` already exists as an inventory source, so "resolve a name to a target set" has a precedent to follow.
 
@@ -23,7 +23,7 @@ Design points:
 - **Inference:** `kubectl get pods -o json` output is the natural target list; each target needs a stable display name (pod name plus namespace) and the container to exec into.
 - Node targets remain plain hostnames; the same `*k8s` query can surface node IPs where the cluster exposes them.
 
-## K3—Pod exec transport
+## K3—pod exec transport
 
 If the Mitogen back end ships ([02](02-transport-evaluation.md)), pod exec is largely pre-built: **Verified fact:** Mitogen exposes `Router.kubectl(pod, kubectl_path, kubectl_args)`, bootstrapping its Python interpreter inside the container through `kubectl exec`. That path requires Python in the container image.
 

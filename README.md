@@ -10,7 +10,7 @@ HorseradSSH is a Python package that uses Paramiko to run commands across many r
 uv venv && uv pip install .     # from a source checkout; uv reads .python-version
 ```
 
-Requires Python 3.14 or newer and Paramiko 4 or 5. See [Install](docs/how-to/install.md) for the version matrix and for `pip` instructions. Linux and macOS only: the shell imports `readline`, `fcntl`, and `termios` at startup, so Windows isn't supported (run it in WSL instead).
+Requires Python 3.14 or newer and Paramiko 4 or 5. See [Install](docs/how-to/install.md) for the version matrix and for `pip` instructions. Linux and macOS only: the shell imports `readline`, `fcntl`, and `termios` at startup, so Windows isn't supported (run it in Windows Subsystem for Linux (WSL) instead).
 
 ## Quick start
 
@@ -58,7 +58,7 @@ All documentation lives in the [`docs/`](docs/README.md) directory, structured w
 - Repository: <https://github.com/hsmalley/horseradssh>
 - Upstream: forked from [radssh/radssh](https://github.com/radssh/radssh), originally authored by Paul Kapp
 - Acknowledgements: built on [Paramiko](https://www.paramiko.org/)
-- License: Revised BSD (see [`LICENSE.txt`](LICENSE.txt))
+- License: Revised BSD. See [`LICENSE.txt`](LICENSE.txt) for the Berkeley Software Distribution (BSD) text.
 
 ## Development
 
@@ -72,6 +72,6 @@ make sweep     # run the star-command suite over real SSH against a local podman
 make coverage  # test suite with a branch-aware coverage report (currently 66%)
 ```
 
-CI runs on every pull request and push to `main`: the full pre-commit suite (markdownlint, prettier, bandit, shellcheck, actionlint, editorconfig-checker), then ruff, mypy, pytest across a Python 3.14/3.15 x Paramiko 4/5 matrix, and a packaging job that builds the wheel, asserts it ships the plugin tree, install-smoke-tests it, and uploads the dists as run artifacts. A `v*` tag runs the same pipeline behind a guard that refuses a tag not matching the built version: bump `radssh.version_info`, push the tag, take `package-dists` from the run.
+CI runs on every pull request and push to `main`. The job runs the full pre-commit suite: markdownlint, prettier, bandit, shellcheck, actionlint, and editorconfig-checker. It then runs ruff, mypy, and pytest across a Python 3.14/3.15 x Paramiko 4/5 matrix. A packaging job builds the wheel, asserts it ships the plugin tree, install-smoke-tests it, and uploads the dists as run artifacts. A `v*` tag runs the same pipeline behind a guard that refuses a tag not matching the built version. Bump `radssh.version_info`, push the tag, take `package-dists` from the run.
 
-Dependency updates: Renovate covers pre-commit hooks, GitHub Actions, Python dependencies (`pyproject.toml` + `uv.lock`), and `.python-version`, under a dependency dashboard—it's the only version-update bot (Dependabot's duplicate pip config was removed; its security advisories are a repository setting that doesn't use that file). A separate manually triggered workflow runs the star suite against a live podman fleet. Run `make help` for all targets.
+Dependency updates: Renovate covers pre-commit hooks, GitHub Actions, Python dependencies (`pyproject.toml` + `uv.lock`), and `.python-version`, all under a dependency dashboard. It's the only version-update bot—Dependabot's duplicate pip config was removed, and its security advisories are a repository setting that doesn't use that file. A separate manually triggered workflow runs the star suite against a live podman fleet. Run `make help` for all targets.

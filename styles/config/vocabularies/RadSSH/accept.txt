@@ -1,6 +1,7 @@
 CAs
 Dependabot
 Diataxis
+Internetwork
 Kapp
 Mitogen
 (?i)paramiko
@@ -57,5 +58,12 @@ titlebar
 ungated
 uv
 mtime
+AuthManager
+KnownHosts
+OpenSSH
+Python
+StarCommand
+StarCommands
+StreamBuffer
 completers
 readline

@@ -47,7 +47,7 @@ from radssh.console import RadSSHConsole, monochrome
 cluster = Cluster(hosts, console=RadSSHConsole(formatter=monochrome))
 ```
 
-By default the console colorizes when the terminal can render ANSI escapes and falls back to plain text otherwise. For every class, method, and signature in this guide, see [Reference → API](../reference/api.md).
+By default the console colorizes when the terminal can render American National Standards Institute (ANSI) escapes and falls back to plain text otherwise. For every class, method, and signature in this guide, see [Reference → API](../reference/api.md).
 
 ### AuthManager
 
@@ -76,7 +76,7 @@ cluster = Cluster(hosts, auth=auth)
 
 Scripted runs (cron, CI, systemd) have no terminal to answer prompts, and this API has two prompts: the host-key confirmation and the interactive password prompt. Prepare for both before you start:
 
-- **Host keys:** a first connection to a new host needs confirmation. Either connect once from a terminal to accept the key, or pre-populate known_hosts and set `stricthostkeychecking` in `ssh_config`: `yes` refuses unknown keys instead of prompting, `no` accepts new keys without asking (weigh that trust trade-off deliberately), and the default `ask` prompts. When stdin isn't a terminal and a prompt would fire, the job fails with an error that names the host, the key fingerprint, and this recipe.
+- **Host keys:** a first connection to a new host needs confirmation. Either connect once from a terminal to accept the key, or pre-populate known_hosts and set `stricthostkeychecking` in `ssh_config`. `yes` refuses unknown keys instead of prompting. `no` accepts new keys without asking (weigh that trust trade-off deliberately). The default `ask` prompts. When stdin isn't a terminal and a prompt would fire, the job fails with an error that names the host, the key fingerprint, and this recipe.
 - **Passwords:** set `batchmode` to `yes` in `ssh_config` to disable interactive password prompts, and supply credentials ahead of time: an auth file entry, `AuthManager.add_password()`, or your key material.
 
 With both prepared, `run_command` never blocks waiting for input: every outcome comes back through `cluster.results()` as the error-handling section describes.

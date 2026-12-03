@@ -20,8 +20,8 @@ Narrow any failure down in this order, then jump to the matching section below:
 
 - RadSSH uses keys first, then passwords. Check your `~/.ssh/config` for `IdentityFile`, `IdentitiesOnly`, `User`.
 - Confirm the `authfile` path is correct: `~/.radssh_auth` (set via `authfile=` in config).
-- On POSIX, check its permissions: an auth file group or others can reach isn't loaded at all (the warning names the mode—fix it with `chmod 600 ~/.radssh_auth`).
-- An encrypted entry that fails with `Unable to decrypt` has a hash mismatch: the line type and the ciphertext disagree. Re-encrypt with `python -m radssh.pkcs` (SHA-256, for `PKCSOAEP256` lines) or `--sha1` (for legacy `PKCSOAEP` lines).
+- On Portable Operating System Interface (POSIX) systems, check its permissions. An auth file group or others can reach isn't loaded at all (the warning names the mode—fix it with `chmod 600 ~/.radssh_auth`).
+- An encrypted entry that fails with `Unable to decrypt` has a hash mismatch: the line type and the ciphertext disagree. Re-encrypt with `python -m radssh.pkcs` (the Secure Hash Algorithm (SHA), SHA-256 by default, for `PKCSOAEP256` lines) or `--sha1` (for legacy `PKCSOAEP` lines).
 - Try `*auth` inside the shell—it re-attempts authentication for hosts that aren't already authenticated. Add a username: `*auth root`.
 
 ## Host key rejected
@@ -57,7 +57,7 @@ Check quota settings:
 
 If `quota.bytes` or `quota.lines` is set, RadSSH aborts the command after the limit. Set to `0` (unlimited) for long-running commands.
 
-## "sudo requires a tty"
+## "Sudo requires a tty"
 
 RadSSH doesn't provide a tty on by default. Two ways to run commands that need interactive input:
 
@@ -68,7 +68,7 @@ RadSSH doesn't provide a tty on by default. Two ways to run commands that need i
 *tty [<host>...]
 ```
 
-`*tty` drops you at each host's remote prompt, where you run the command yourself; with no arguments it visits every enabled host in turn, or pass host names to visit only those.
+`*tty` drops you at each host's remote prompt, where you run the command yourself. With no arguments it visits every enabled host in turn. Pass host names to visit only those.
 
 Or set `auto_tty=on` to launch directly into `*tty` mode when the cluster has a single host.
 

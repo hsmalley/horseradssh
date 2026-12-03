@@ -15,7 +15,7 @@ Status: proposed schema, version `1`. Not yet implemented; the executor ships wi
 
 | Field         | Required | Type    | Meaning                                             |
 | ------------- | -------- | ------- | --------------------------------------------------- |
-| `name`        | yes      | string  | Runbook identity, used in results and state files.  |
+| `name`        | yes      | string  | Runbook identity: used in results and state files.  |
 | `version`     | no       | integer | Schema version. Defaults to `1`.                    |
 | `description` | no       | string  | Free text shown before execution.                   |
 | `defaults`    | no       | map     | Default step settings; each step may override them. |
@@ -109,5 +109,5 @@ A runbook whose steps are all expectations is a valid verification suite: comman
 
 ## Open items
 
-- CLI spelling for forced fresh execution (above).
-- Whether `put` (file push) is a step type in v2, or stays a separate `*push` feature. **Opinion for now:** keep push out of v1 runbooks; the `*push` feature ships first and its result model may inform a later step type.
+- Settle the CLI spelling for forced fresh execution (`--fresh` is provisional).
+- Whether `put` (file push) is a step type in v2, or stays a separate `*push` feature. **Opinion for now:** keep push out of v1 runbooks; the `*push` feature ships first and its result model may shape a later step type.

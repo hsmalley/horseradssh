@@ -24,7 +24,7 @@ Prerequisite for everything below: nothing new gets built until the package impo
 
 Exit test: on Python 3.14+, `python -m radssh` prints the diagnostic report instead of raising, and the shell loads the plugin list (`Loading plugin module:` lines) instead of `Plugins directory not found`.
 
-## Phase 1—Declare what works
+## Phase 1—declare what works
 
 | #   | Change                                                                                                                 | Files                           |
 | --- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
