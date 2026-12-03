@@ -717,3 +717,27 @@ def test_chunker_ctrl_c_reaches_the_caller(monkeypatch):
     assert next(it) == ["h1"]
     with pytest.raises(KeyboardInterrupt):
         next(it)  # pre-fix: yields ["h2"] instead of propagating
+
+
+def test_exec_command_restores_the_keepalive_event_slot():
+    # R13: KeepAlive overwrote transport.completion_event and never put it
+    # back - the transport kept a foreign Event for its remaining life
+    ssh.user_abort.clear()
+    channel = _FakeChannel(recv_script=[b"hello\n"], exit_code=0)
+    transport = _FakeTransport(channel)
+    prior = threading.Event()
+    transport.completion_event = prior
+    result = ssh.exec_command("node1", transport, "uptime", ssh.Quota(), None)
+    assert result.return_code == 0
+    assert transport.completion_event is prior
+
+
+def test_exec_command_leaves_no_event_when_there_was_none():
+    # paramiko has no completion_event until someone sets one: the slot
+    # must not be left behind at all
+    ssh.user_abort.clear()
+    channel = _FakeChannel(recv_script=[b"hello\n"], exit_code=0)
+    transport = _FakeTransport(channel)
+    assert "completion_event" not in transport.__dict__
+    ssh.exec_command("node1", transport, "uptime", ssh.Quota(), None)
+    assert "completion_event" not in transport.__dict__

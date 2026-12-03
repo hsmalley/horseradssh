@@ -21,6 +21,8 @@ import threading
 
 import paramiko
 
+_ABSENT = object()  # distinguishes "no slot" from a stored None
+
 
 class ServerNotResponding(Exception):
     """
@@ -72,8 +74,19 @@ class KeepAlive:
     def __init__(self, transport, threshold=5):
         self.transport = transport
         self.threshold = threshold
+        # Save the slot this overwrites: the docstring above names the risk
+        # (the transport kept a foreign Event after the command ended), but
+        # nothing enforced it (R13)
+        self._prior_event = getattr(transport, "completion_event", _ABSENT)
         self.transport.completion_event = threading.Event()
         self.pending_count = 0
+
+    def restore(self):
+        """Put transport.completion_event back the way KeepAlive found it."""
+        if self._prior_event is _ABSENT:
+            self.transport.__dict__.pop("completion_event", None)
+        else:
+            self.transport.completion_event = self._prior_event
 
     def ping(self):
         m = paramiko.Message()

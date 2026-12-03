@@ -78,6 +78,15 @@ def generic_dispatch(inQ: queue.Queue, outQ: queue.Queue | None) -> None:
             if outQ:
                 outQ.put((job_id, JobSummary(False, job_id, e, start_time)))
             logging.debug(traceback.format_exc())
+        except BaseException as e:
+            # A BaseException from the job - a plugin calling sys.exit(),
+            # most often - escaped the handler above and killed this worker:
+            # the pool shrank silently and the job was never recorded (R17).
+            # Record it and keep the worker: one job must not retire a
+            # dispatcher thread.
+            if outQ:
+                outQ.put((job_id, JobSummary(False, job_id, e, start_time)))
+            logging.warning("Job raised %s: worker continuing", type(e).__name__)
         finally:
             inQ.task_done()
 

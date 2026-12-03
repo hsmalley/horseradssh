@@ -433,7 +433,6 @@ def exec_command(
     if isinstance(t, paramiko.Transport) and t.is_authenticated():
         stdout = StreamBuffer(streamQ, (str(host), False), blocksize=2048, encoding=encoding)
         stderr = StreamBuffer(streamQ, (str(host), True), blocksize=2048, encoding=encoding)
-        keepalive = KeepAlive(t)
         # If transport has a persistent session (identified by being named same as the transport.remote_version)
         # then use the persistent session via send/recv to the shell quasi-interactively, rather than
         # creating a single-use session with exec_command, which gives true process termination (exit_status_ready)
@@ -456,6 +455,10 @@ def exec_command(
         quiet_increment = 0.4
         quiet_time = 0
         failure = None
+        # Constructed right here, immediately inside the try's scope: the
+        # slot install and the finally's restore() then cover every path
+        # that can run ping()
+        keepalive = KeepAlive(t)
         try:
             while not (stdout_eof and stderr_eof and s.exit_status_ready()):
                 # Read from stdout socket
@@ -532,6 +535,7 @@ def exec_command(
             failure = f"{type(e).__name__}: {e}"
             logging.getLogger("radssh").warning("exec_command aborted for %s: %s", host, failure)
         finally:
+            keepalive.restore()
             if not persistent_session:
                 s.close()
             stdout.close()

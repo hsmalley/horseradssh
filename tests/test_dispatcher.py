@@ -90,3 +90,31 @@ def test_iterator_on_null_outq_ends_without_pep479_runtime_error():
         assert list(dispatcher.async_results(0.1)) == []
     finally:
         dispatcher.terminate()
+
+
+def test_a_job_exiting_does_not_retire_the_worker():
+    # R17: SystemExit (a plugin calling sys.exit()) escaped the Exception
+    # handler and killed the worker thread - the pool shrank silently and
+    # the job was never recorded
+    import threading
+
+    from radssh.dispatcher import generic_dispatch
+
+    q_in, q_out = queue.Queue(), queue.Queue()
+    worker = threading.Thread(target=generic_dispatch, args=(q_in, q_out), daemon=True)
+    worker.start()
+
+    def boom():
+        raise SystemExit("plugin called sys.exit")
+
+    q_in.put((1, boom, (), {}))
+    _job_id, summary = q_out.get(timeout=5)
+    assert not summary.completed
+    assert isinstance(summary.result, SystemExit)
+
+    # the pool did not shrink: a second job still runs on this worker
+    q_in.put((2, lambda: 42, (), {}))
+    assert q_out.get(timeout=5)[1].result == 42
+    assert worker.is_alive()
+    q_in.put(None)
+    worker.join(timeout=5)
