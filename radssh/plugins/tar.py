@@ -20,6 +20,7 @@ where RadSSH can write local files with the stdout buffer content.
 
 import itertools
 import os
+import shlex
 
 from radssh.results import normal_completion
 
@@ -31,7 +32,9 @@ tar_sequence = itertools.count(1)
 def tar_command(cluster, logdir, cmd, *args):
     """Gather remote files in bulk as tar/tbz/tgz archive"""
     opts = tar_options.get(cmd.split()[0], "-cv")
-    remote_command = "tar {} {}".format(opts, " ".join(args))
+    # Quote the operator's arguments (paths with metacharacters become one
+    # token); shlex's safe set keeps option flags like --exclude untouched
+    remote_command = f"tar {opts} {shlex.join(args)}"
     print(f"Collecting files into {logdir}")
     # Temporarily disable console output, since tar contents are coming via
     # stdout; restore it even if a run or write fails, or the session stays

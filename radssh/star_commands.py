@@ -26,6 +26,7 @@ import logging
 import os
 import pprint
 import select
+import shlex
 import socket
 import subprocess  # nosec B404
 import sys
@@ -203,7 +204,9 @@ def star_get(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
         for filename in args:
             print(f"Getting {filename}...")
             namepart = os.path.split(filename)[1]
-            res = cluster.run_command(f"cat {filename}")
+            # Quote at composition: a path next to a shell metacharacter
+            # must reach the remote cat() as one argument, never as more command
+            res = cluster.run_command("cat " + shlex.quote(filename))
             for host, job in res.items():
                 result = job.result
                 if job.completed and result.return_code == 0:

@@ -543,3 +543,20 @@ def test_genders_optional_command_is_skipped_without_the_module():
     # *genders ships disabled unless the optional `genders` module is present;
     # the fleet sweep records it as SKIP rather than FAIL for the same reason.
     pytest.importorskip("genders")
+
+
+def test_get_quotes_metacharacters_in_paths(cluster, tmp_path, capsys, monkeypatch):
+    # R1: *get composed "cat {filename}" unquoted, so a path next to a shell
+    # metacharacter became more remote command, on every enabled host -
+    # bypassing commands.forbidden/restricted, which see only "*get"
+    _add_hosts(cluster, "h1")
+    runs = []
+
+    def fake_run(template, initial_input=None):
+        runs.append(template)
+        return {h: _job(stdout=b"data\n") for h in cluster}
+
+    monkeypatch.setattr(cluster, "run_command", fake_run)
+    _call(builtin_commands, "*get", cluster, str(tmp_path), "/var/log/a.log; reboot")
+    assert runs == ["cat '/var/log/a.log; reboot'"]
+    capsys.readouterr()

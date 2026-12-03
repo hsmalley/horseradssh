@@ -215,3 +215,22 @@ def test_starcommand_help_text_fallback_without_docstring():
     command = StarCommand(undocumented)
     assert command.synopsis == "Synopsis not provided and no docstring available"
     assert command.help_text == "Help not provided and no docstring available"
+
+
+def test_tar_quotes_arguments_and_passes_option_flags_through(tmp_path, capsys):
+    # R1: *tar joined args with spaces - "/x; reboot" was two remote commands
+    import radssh.plugins.tar as tar_plugin
+
+    captured = []
+    cluster = SimpleNamespace(
+        console=_QuietConsole(),
+        run_command=lambda cmd: captured.append(cmd) or {},
+    )
+    tar_plugin.tar_command(cluster, str(tmp_path), "*tar", "f.tgz", "/etc/shadow; reboot")
+    tar_plugin.tar_command(cluster, str(tmp_path), "*tgz", "--exclude=logs", "dir with space")
+    assert captured == [
+        "tar -cv f.tgz '/etc/shadow; reboot'",
+        # shlex's safe set leaves option flags alone - *tar options still work
+        "tar -cvz --exclude=logs 'dir with space'",
+    ]
+    capsys.readouterr()
