@@ -68,6 +68,32 @@ def test_public_encrypt_private_decrypt_roundtrip(pem_keys):
             assert private.decrypt(ciphers[index]) == text
 
 
+def test_oaep_hash_defaults_to_sha256_and_sha1_still_roundtrips(pem_keys):
+    # New ciphertext is SHA-256 (PKCSOAEP256 lines); SHA-1 stays available
+    # to decode legacy PKCSOAEP lines — and a wrong-hash pairing must fail
+    # closed with PKCSError, never return garbage
+    private_pem, _ = pem_keys
+    modern = PKCS_OAEP(str(private_pem))
+    legacy = PKCS_OAEP(str(private_pem), oaep_hash="sha1")
+
+    c_modern = modern.encrypt("modern-secret")
+    c_legacy = legacy.encrypt("legacy-secret")
+
+    assert modern.decrypt(c_modern) == "modern-secret"
+    assert legacy.decrypt(c_legacy) == "legacy-secret"
+    with pytest.raises(PKCSError):
+        legacy.decrypt(c_modern)
+    with pytest.raises(PKCSError):
+        modern.decrypt(c_legacy)
+
+
+def test_unknown_oaep_hash_is_rejected(pem_keys):
+    private_pem, _ = pem_keys
+    ring = PKCS_OAEP(str(private_pem), oaep_hash="md5")
+    with pytest.raises(PKCSError, match="Unsupported OAEP hash"):
+        ring.encrypt("never")
+
+
 def test_public_only_key_cannot_decrypt(pem_keys):
     _, public_openssh = pem_keys
     public = PKCS_OAEP(str(public_openssh))

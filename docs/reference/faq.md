@@ -76,4 +76,4 @@ No. Passwords must live in the AuthFile (`~/.radssh_auth`). Prefer PKCS-OAEP-enc
 
 ### Can I set a saved password in the AuthFile?
 
-Yes. Use plaintext (insecure) or `PKCSOAEP` entries (recommended). Run `python -m radssh.pkcs "<password>"` to encrypt (quote the placeholder).
+Yes. Use plaintext (insecure) or `PKCSOAEP256` entries (recommended). Run `python -m radssh.pkcs "<password>"` to encrypt (quote the placeholder). The legacy `PKCSOAEP` type still works for reading existing entries.

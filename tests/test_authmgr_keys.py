@@ -98,7 +98,7 @@ def test_import_survives_stock_modern_key_and_keeps_the_decoder_ring_lazy(tmp_pa
     # confusingly if any earlier test ever decrypted a PKCSOAEP authfile
     # entry):
     #  - a stock OpenSSH-format ~/.ssh/id_rsa used to abort the import
-    #  - the PKCS decoder ring was built at class-body time, which would also
+    #  - the PKCS decoder rings were built at class-body time, which would also
     #    prompt on an encrypted key during import
     home = tmp_path / "home"
     (home / ".ssh").mkdir(parents=True)
@@ -109,7 +109,7 @@ def test_import_survives_stock_modern_key_and_keeps_the_decoder_ring_lazy(tmp_pa
             sys.executable,
             "-c",
             "import radssh.authmgr, radssh.pkcs; "
-            "print('OK ring=' + repr(radssh.authmgr.RSAES_OAEP_Text._decoder_ring))",
+            "print('OK ring=' + repr(radssh.authmgr.RSAES_OAEP_Text._decoder_rings))",
         ],
         capture_output=True,
         text=True,
@@ -117,6 +117,6 @@ def test_import_survives_stock_modern_key_and_keeps_the_decoder_ring_lazy(tmp_pa
         cwd=REPO_ROOT,
     )
     assert proc.returncode == 0, proc.stderr
-    # The ring must still be unbuilt after import: eager construction prints
+    # The rings must still be unbuilt after import: eager construction prints
     # a PKCS_OAEP instance here, or dies before printing anything at all
-    assert "OK ring=None" in proc.stdout
+    assert "OK ring={}" in proc.stdout

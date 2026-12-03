@@ -16,9 +16,9 @@ The interactive shell. Arguments are hostnames or IP addresses (bash expansion w
 
 Prints the default settings template (comment-only). Save to `~/.radssh_config` to create a user settings file.
 
-## `python -m radssh.pkcs [--encrypt|--decrypt] [--key=<path>] <plaintext>`
+## `python -m radssh.pkcs [--encrypt|--decrypt] [--key=<path>] [--sha1|--sha256] <plaintext>`
 
-RSA-OAEP encryption/decryption using the default `~/.ssh/id_rsa` (or `--key`). Defaults to encrypt mode. Use `--decrypt <ciphertext>` to decrypt. Output is the Base64 ciphertext, or the decrypted plaintext.
+RSA-OAEP encryption/decryption using the default `~/.ssh/id_rsa` (or `--key`). Defaults to encrypt mode with SHA-256 OAEP, which is what `PKCSOAEP256` AuthFile lines hold; pass `--sha1` to match legacy `PKCSOAEP` lines or ciphertext an older RadSSH must read. Use `--decrypt <ciphertext>` to decrypt with the same hash that encrypted it. Output is the Base64 ciphertext, or the decrypted plaintext.
 
 ## `python -m radssh.authmgr [path]`
 

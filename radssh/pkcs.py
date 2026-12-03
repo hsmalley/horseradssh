@@ -47,14 +47,21 @@ try:
     # public key object provides encrypt, but each needs a padding
     # parameter of OAEP that needs to be constructed.
     class PKCS1_OAEP:
-        def __init__(self, setup):
+        def __init__(self, setup, oaep_hash):
             self.backend = cryptography.hazmat.backends.default_backend()
-            # Bandit B303: SHA-1 is the PyCrypto-era OAEP default that
-            # existing PKCSOAEP authfile lines were encrypted with; decoding
-            # them must keep working. New writes use PKCSOAEP256 (SHA-256).
+            if oaep_hash == "sha256":
+                digest = hashes.SHA256()
+            elif oaep_hash == "sha1":
+                # Bandit B303: SHA-1 OAEP is the PyCrypto-era default that
+                # every existing PKCSOAEP authfile line was encrypted with —
+                # this branch exists to decode those lines. New ciphertext
+                # is PKCSOAEP256 (SHA-256); see PKCS_OAEP.oaep_hash.
+                digest = hashes.SHA1()  # nosec B303
+            else:
+                raise PKCSError(f"Unsupported OAEP hash [{oaep_hash}] (sha1, sha256)")
             self.oaep = padding.OAEP(
-                mgf=padding.MGF1(algorithm=hashes.SHA1()),  # nosec B303
-                algorithm=hashes.SHA1(),  # nosec B303
+                mgf=padding.MGF1(algorithm=digest),
+                algorithm=digest,
                 label=None,
             )
             if setup.keydata.startswith(b"ssh-rsa"):
@@ -111,17 +118,23 @@ class PKCS_OAEP:
     decrypt() operations for short plaintext input (length is limited by
     the size of the loaded key).  Encryption can be done with either
     private or public key; Decryption requires private key only.
+
+    oaep_hash selects the OAEP digest: "sha256" (the default — what new
+    ciphertext should use, stored on PKCSOAEP256 authfile lines) or
+    "sha1" (kept only to decode existing PKCSOAEP lines, the PyCrypto-era
+    default).
     """
 
-    def __init__(self, keyfile="~/.ssh/id_rsa", default_passphrase=None):
+    def __init__(self, keyfile="~/.ssh/id_rsa", default_passphrase=None, oaep_hash="sha256"):
         self.keyfile = os.path.expanduser(keyfile)
         self.default_passphrase = default_passphrase
+        self.oaep_hash = oaep_hash
         try:
             with open(self.keyfile, "rb") as f:
                 self.keydata = f.read()
             # Peek to see if it looks like a pubkey or private key
             if self.keydata.startswith(b"ssh-rsa "):
-                self.cipher_object = PKCS1_OAEP(self)
+                self.cipher_object = PKCS1_OAEP(self, oaep_hash)
             elif (
                 b"BEGIN RSA PRIVATE KEY" in self.keydata
                 or b"BEGIN OPENSSH PRIVATE KEY" in self.keydata
@@ -148,7 +161,7 @@ class PKCS_OAEP:
             return self.cipher_object
         if not self.keydata:
             raise PKCSError(f"No RSA Key available: {self.keyfile}")
-        self.cipher_object = PKCS1_OAEP(self)
+        self.cipher_object = PKCS1_OAEP(self, self.oaep_hash)
 
         return self.cipher_object
 
@@ -192,12 +205,17 @@ def main(args):
         --decrypt, -d: Switch to Decrypt mode for subsequent parameters
         --encrypt, -e: Switch to Encrypt mode for subsequent parameters
         --key=/path/to/keyfile: Use a different RSA key (public or private)
+        --sha256 / --sha1: Select the OAEP hash (default sha256, which is
+            what PKCSOAEP256 authfile lines hold; sha1 matches legacy
+            PKCSOAEP lines and ciphertext older RadSSH releases must read)
     All other command line arguments will be attempted to be used as
     plaintext or base64-encoded ciphertext for encrypt/decrypt calls.
     """
     encoding_mode = True
-    pkcs = PKCS_OAEP()
-    print(f"Using RSA keyfile: [{pkcs.keyfile}]")
+    keypath = "~/.ssh/id_rsa"
+    oaep_hash = "sha256"
+    pkcs = PKCS_OAEP(keypath, oaep_hash=oaep_hash)
+    print(f"Using RSA keyfile: [{pkcs.keyfile}] (OAEP {oaep_hash})")
 
     for x in args:
         if x == "--decrypt" or x == "-d":
@@ -206,9 +224,14 @@ def main(args):
         elif x == "--encrypt" or x == "-e":
             print("Switching to Encrypt mode")
             encoding_mode = True
+        elif x in ("--sha1", "--sha256"):
+            oaep_hash = x[2:]
+            pkcs = PKCS_OAEP(keypath, oaep_hash=oaep_hash)
+            print(f"Switching to OAEP {oaep_hash}")
         elif x.startswith("--key="):
             print(f"Switching to key: {x[6:]}")
-            pkcs = PKCS_OAEP(x[6:])
+            keypath = x[6:]
+            pkcs = PKCS_OAEP(keypath, oaep_hash=oaep_hash)
         else:
             result = pkcs.encrypt(x) if encoding_mode else pkcs.decrypt(x)
             print(f"[{x}] -> [{result}]")

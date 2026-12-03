@@ -48,33 +48,39 @@ class RSAES_OAEP_Text:
     Class to permit decryption of password encoded with user's private key.
     Save the ciphertext, defer the decryption to plaintext until the
     plaintext is requested. Only decrypt on the initial get, save the result
-    internally for subsequent calls.
+    internally for subsequent calls. oaep_hash names the digest the
+    ciphertext was made with: "sha1" for legacy PKCSOAEP lines (the
+    default — existing ciphertext predates PKCSOAEP256), "sha256" for
+    PKCSOAEP256 lines.
     """
 
-    _decoder_ring = None
-    _decoder_ring_lock = threading.Lock()
+    _decoder_rings: dict[str, PKCS_OAEP] = {}
+    _decoder_rings_lock = threading.Lock()
 
-    def __init__(self, ciphertext):
+    def __init__(self, ciphertext, oaep_hash="sha1"):
         # Do base64 decode at load time - no sense deferring that potential error
         self.ciphertext = base64.b64decode(ciphertext)
         self.plaintext = None
+        self.oaep_hash = oaep_hash
         # Use a lock to avoid multiple threads decrypting
         self.lock = threading.Lock()
 
     @property
     def decoder_ring(self):
-        """Shared PKCS_OAEP instance, built on first use.
+        """Shared PKCS_OAEP instance per OAEP hash, built on first use.
 
         Constructing this at class-definition time made the authmgr module
         abort at import when the default key was missing or in an
         unrecognized format (audit finding 17). Deferring moves key problems
-        to the use site.
+        to the use site. One ring per hash: a sha1 ring cannot decrypt sha256
+        ciphertext, or vice versa.
         """
         cls = type(self)
-        with cls._decoder_ring_lock:
-            if cls._decoder_ring is None:
-                cls._decoder_ring = PKCS_OAEP()
-            return cls._decoder_ring
+        with cls._decoder_rings_lock:
+            ring = cls._decoder_rings.get(self.oaep_hash)
+            if ring is None:
+                ring = cls._decoder_rings[self.oaep_hash] = PKCS_OAEP(oaep_hash=self.oaep_hash)
+            return ring
 
     def __str__(self):
         with self.lock:
@@ -280,12 +286,16 @@ class AuthManager:
                         self.logger.info(
                             "PlainText password loaded from %s (line %d)", auth_file, line_no
                         )
-                    elif fields[0] == "PKCSOAEP":
+                    elif fields[0] in ("PKCSOAEP", "PKCSOAEP256"):
+                        # PKCSOAEP is the legacy SHA-1 type, decode-only;
+                        # PKCSOAEP256 is what radssh.pkcs writes by default
+                        oaep_hash = "sha1" if fields[0] == "PKCSOAEP" else "sha256"
                         try:
-                            encrypted_password = RSAES_OAEP_Text(data)
+                            encrypted_password = RSAES_OAEP_Text(data, oaep_hash=oaep_hash)
                             self.add_password(encrypted_password, filter)
                             self.logger.info(
-                                "PKCS encrypted password loaded from %s (line %d)",
+                                "%s encrypted password loaded from %s (line %d)",
+                                fields[0],
                                 auth_file,
                                 line_no,
                             )

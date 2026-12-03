@@ -39,11 +39,12 @@ def test_default_user_keeps_the_documented_env_precedence(monkeypatch):
     assert AuthManager(auth_file=None, try_auth_none=False).default_user == "from_ssh_user"
 
 
-def test_pkcs_password_line_decrypts_to_text(tmp_path, monkeypatch):
-    # Pre-fix: RSAES_OAEP_Text.__str__ returned the raw bytes from
-    # decrypt_binary; str() then raised TypeError and try_auth's defensive
-    # "Unusable password value" catch skipped the entry — every PKCSOAEP
-    # line silently failed to authenticate in Python 3
+def test_pkcs_password_lines_decrypt_with_their_own_hash(tmp_path, monkeypatch):
+    # PKCSOAEP256 is the writing type (radssh.pkcs default: SHA-256 OAEP);
+    # PKCSOAEP stays decode-only for existing lines (SHA-1, PyCrypto-era
+    # default). One authfile holds both, and both must decrypt — through
+    # the same key the test owns, so HOME points at a generated key and the
+    # class-level decoder-ring cache starts empty
     home = tmp_path / "home"
     (home / ".ssh").mkdir(parents=True)
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -56,19 +57,18 @@ def test_pkcs_password_line_decrypts_to_text(tmp_path, monkeypatch):
         )
     )
     monkeypatch.setenv("HOME", str(home))
-    # Fresh ring so it is built against this test's key, not whatever an
-    # earlier test in the session decrypted with
-    monkeypatch.setattr(RSAES_OAEP_Text, "_decoder_ring", None)
+    monkeypatch.setattr(RSAES_OAEP_Text, "_decoder_rings", {})
 
-    legacy = PKCS_OAEP(str(keyfile)).encrypt("legacy-pw")
+    modern = PKCS_OAEP(str(keyfile)).encrypt("modern-pw")  # default: sha256
+    legacy = PKCS_OAEP(str(keyfile), oaep_hash="sha1").encrypt("legacy-pw")
     authfile = tmp_path / "auth"
-    authfile.write_text(f"PKCSOAEP|*|{legacy}\n")
+    authfile.write_text(f"PKCSOAEP256|*|{modern}\nPKCSOAEP|*|{legacy}\n")
     authfile.chmod(0o600)
 
     manager = AuthManager(auth_file=str(authfile), try_auth_none=False)
 
     loaded = {str(entry) for _filter, entry in manager.passwords}
-    assert loaded == {"legacy-pw"}
+    assert loaded == {"modern-pw", "legacy-pw"}
 
 
 def test_read_auth_file_expands_home(tmp_path, monkeypatch):

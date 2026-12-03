@@ -31,13 +31,23 @@ Use a key you own (typically `~/.ssh/id_rsa`):
 python -m radssh.pkcs "MyPassword"
 ```
 
-The utility prints a Base64-encoded ciphertext. Copy it into your auth file or config:
+The utility prints a Base64-encoded ciphertext, encrypted with SHA-256 OAEP by default. Copy it into your auth file on a `PKCSOAEP256` line:
 
 ```text
-PKCSOAEP|*|<base64-ciphertext>
+PKCSOAEP256|*|<base64-ciphertext>
 ```
 
 Only the public-key holder can encrypt; only the private-key holder can decrypt. This means a shared auth file can hold encrypted passwords for machines you control without exposing plaintext to anyone who reads the file.
+
+### Legacy `PKCSOAEP` lines
+
+The original `PKCSOAEP` line type used SHA-1 OAEP, the PyCrypto-era default. HorseradSSH still reads those lines, but treats the type as legacy: create new entries as `PKCSOAEP256`. To produce ciphertext for a `PKCSOAEP` line — for example, for a host that still runs an older RadSSH — pass `--sha1`:
+
+```bash
+python -m radssh.pkcs --sha1 "MyPassword"
+```
+
+A line and its ciphertext must use the same hash. A mismatched pairing fails to decrypt with an error; it never returns garbage.
 
 ## Use the AuthFile
 
@@ -48,7 +58,7 @@ AuthFiles let you bind passwords and keys to host filters (hostnames, subnets, w
 password|neptune|C0p3rn1cu5
 
 # Encrypted password for the DMZ subnet
-PKCSOAEP|*.dmz.company.org|<base64-ciphertext>
+PKCSOAEP256|*.dmz.company.org|<base64-ciphertext>
 
 # Keys for a specific hostname family
 keyfile|db*|/home/mysqldba/admin/id_ed25519

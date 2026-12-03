@@ -7,7 +7,7 @@ An AuthFile (default `~/.radssh_auth`) stores collections of passwords and keys 
 - Lines starting with `#` are comments.
 - Non-comment lines have one, two, or three fields separated by `|`; a line with no `|` is a single field.
 - Single-field line: the password itself, applied to every host (bare-password form, handled by `AuthManager.read_auth_file`).
-- Field 1 of a multi-field line: `password`, `PKCSOAEP`, or `keyfile`.
+- Field 1 of a multi-field line: `password`, `PKCSOAEP256`, `PKCSOAEP`, or `keyfile`.
 - Field 2 of a three-field line: a filter (hostname pattern, subnet, or glob).
 - Last field: the plaintext password, the Base64 ciphertext, or the path to a keyfile.
 
@@ -34,7 +34,10 @@ password|*.dmz.company.org|INSECURE
 # Password for an IP subnet
 password|192.168.65.0/24|Chewbacca
 
-# Encrypted password (RSA-OAEP) for the whole cluster
+# Encrypted password (RSA-OAEP, SHA-256) for the whole cluster
+PKCSOAEP256|*|nPIC8J08T7x4G1PsZ...
+
+# Legacy encrypted password (RSA-OAEP, SHA-1) — read for compatibility, not for new entries
 PKCSOAEP|*|nPIC8J08T7x4G1PsZ...
 
 # Keyfile for a hostname family
@@ -54,6 +57,6 @@ To create entries, see [How-to → Secure credentials](../how-to/secure-credenti
 
 ## Security notes
 
-- Plaintext passwords are supported for convenience but should be avoided where possible. Use `PKCSOAEP` entries with the `radssh.pkcs` utility instead.
+- Plaintext passwords are supported for convenience but should be avoided where possible. Use `PKCSOAEP256` entries with the `radssh.pkcs` utility instead. The older `PKCSOAEP` type (SHA-1 OAEP) is still read, but new entries should not use it.
 - On POSIX the file must be reachable by the shell user only: RadSSH refuses to load an auth file that group or others can read or write (an editor's `0644` default is the usual mistake) and says so — `chmod 600 <path>` — then continues without it, the same as a missing file. Windows exposes no comparable permission bits, so no check runs there.
 - RadSSH never writes the authfile; it only reads it (`AuthManager.read_auth_file`).

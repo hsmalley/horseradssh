@@ -177,8 +177,10 @@ Push/pull line-buffered data with bounded buffer semantics.
 ## `radssh.pkcs.PKCS_OAEP`
 
 ```python
-PKCS_OAEP(keyfile="~/.ssh/id_rsa", default_passphrase=None)
+PKCS_OAEP(keyfile="~/.ssh/id_rsa", default_passphrase=None, oaep_hash="sha256")
 ```
+
+`oaep_hash` is `"sha256"` (the default, what `PKCSOAEP256` AuthFile lines hold) or `"sha1"` (legacy `PKCSOAEP` lines). An unknown value raises `PKCSError` on first use.
 
 ### `encrypt(plaintext)` / `decrypt(ciphertext)`
 
