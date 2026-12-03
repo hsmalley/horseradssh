@@ -12,15 +12,15 @@ Use this guide to install HorseradSSH in a fresh environment, in a virtual envir
 
 The supported range is Python 3.14+ with Paramiko 4 or 5, verified on Python 3.14.10 with Paramiko 5.1.0. Installers enforce it from `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4,<6`); older interpreters are refused at install time instead of failing at runtime.
 
-| Component             | Status                                                                                                                                                                                                                                        |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Python 3.14+          | Supported and verified; the test suite covers the modernization fixes, including `tests/test_known_hosts.py` for host-key parsing.                                                                                                            |
-| Python 3.13 and older | Refused at install via `Requires-Python`. Nothing older is tested.                                                                                                                                                                            |
-| Paramiko 4, 5         | Supported, declared `paramiko>=4,<6` — the ceiling keeps a major radssh's private transport surfaces have not been tested against out of installs. The release is read from `paramiko.__version__`, and DSA (`DSSKey`) paths degrade cleanly. |
+| Component             | Status                                                                                                                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Python 3.14+          | Supported and verified; the test suite covers the modernization fixes, including `tests/test_known_hosts.py` for host-key parsing.                                                                                                         |
+| Python 3.13 and older | Refused at install via `Requires-Python`. Nothing older is tested.                                                                                                                                                                         |
+| Paramiko 4, 5         | Supported, declared `paramiko>=4,<6`—the ceiling keeps a major radssh's private transport surfaces haven't been tested against out of installs. The release is read from `paramiko.__version__`, and DSA (`DSSKey`) paths degrade cleanly. |
 
 ## Install with uv
 
-`uv` selects the interpreter, creates the environment, and resolves dependencies in one step. It is the recommended workflow for this repository.
+`uv` selects the interpreter, creates the environment, and resolves dependencies in one step. it's the recommended workflow for this repository.
 
 ```bash
 # In a source checkout: create an environment (uv reads .python-version) and install
@@ -66,7 +66,7 @@ make lint
 Two behaviors to know when you install from a checkout:
 
 - There is no build-time file copying: the plugin packages (`radssh.plugins`, `radssh.extra_plugins`) ship as source, so an install never writes into the working tree.
-- To read the installed version, run `python -c "import radssh; print(radssh.version)"`. The attribute `radssh.__version__` does not exist.
+- To read the installed version, run `python -c "import radssh; print(radssh.version)"`. The attribute `radssh.__version__` doesn't exist.
 
 ## Install with pip
 
@@ -76,7 +76,7 @@ source venv/bin/activate
 pip install .
 ```
 
-The distribution is named `horseradssh` (not yet published to PyPI); `pip` resolves `paramiko>=4,<6` automatically. The import package remains `radssh`, with `radssh.plugins` and `radssh.extra_plugins` shipping as source — there is no build-time copying.
+The distribution is named `horseradssh` (not yet published to PyPI); `pip` resolves `paramiko>=4,<6` automatically. The import package remains `radssh`, with `radssh.plugins` and `radssh.extra_plugins` shipping as source—there is no build-time copying.
 
 ## Verify the install
 
@@ -109,7 +109,7 @@ If you see an error, it means dependencies are missing or mismatched. Resolve th
 
 - **`Plugins directory not found - *commands disabled`.** The plugin framework failed to import at startup. Confirm the package is installed with `python -c "import radssh.plugins"` and read the `RuntimeWarning` text for the failing module.
 - **`AttributeError: module 'paramiko' has no attribute '__version_info__'`.** You are running the unmaintained upstream `radssh` or a pre-modernization checkout. Install this fork from source: `uv pip install .`.
-- **DSA keys do not load.** Paramiko 4 and 5 removed the DSA key type; HorseradSSH skips those paths. Generate a new key with `ssh-keygen -t ed25519`.
+- **DSA keys don't load.** Paramiko 4 and 5 removed the DSA key type; HorseradSSH skips those paths. Generate a new key with `ssh-keygen -t ed25519`.
 - **Paramiko install fails.** Try `pip install paramiko` first; pre-install Paramiko with your distribution's package manager (`apt`/`dnf`/`yum`) if the wheel build fails.
 - **Cryptography fails to build.** Install `python3-dev`, `libssl-dev`, `libffi-dev` (or the platform equivalents), then retry `pip install cryptography`.
 

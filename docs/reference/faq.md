@@ -2,17 +2,17 @@
 
 ## Project
 
-### What is RadSSH?
+### what's RadSSH?
 
 A Python package that builds on Paramiko to give you a parallel shell-like environment: connect to dozens or hundreds of hosts, run commands in parallel, and get consolidated output.
 
 ### How do I install RadSSH?
 
-From a checkout, run `uv venv && uv pip install .` (uv reads `.python-version`) or `pip install .` on a Python 3.14 or newer interpreter. The distribution is not published to PyPI. See [Install how-to](../how-to/install.md).
+From a checkout, run `uv venv && uv pip install .` (uv reads `.python-version`) or `pip install .` on a Python 3.14 or newer interpreter. The distribution isn't published to PyPI. See [Install how-to](../how-to/install.md).
 
 ### What Python versions does RadSSH support?
 
-Python 3.14 or newer, with Paramiko 4 or 5 — declared in `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4,<6`) and refused at install time otherwise. The exact matrix, including what older interpreters do, is in [Install how-to](../how-to/install.md#supported-python-versions). Python 2 was dropped in 1.3.0; version 1.1.2 is the last release that runs on Python 2.
+Python 3.14 or newer, with Paramiko 4 or 5—declared in `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4,<6`) and refused at install time otherwise. The exact matrix, including what older interpreters do, is in [Install how-to](../how-to/install.md#supported-python-versions). Python 2 was dropped in 1.3.0; version 1.1.2 is the last release that runs on Python 2.
 
 ### Does RadSSH work on Windows?
 
@@ -20,7 +20,7 @@ Yes. Since 1.1.2, Windows is supported via `colorama`, which adapts the console 
 
 ### What remote hosts can RadSSH connect to?
 
-Linux, macOS, and other Unix hosts, plus Linux-based appliances and Cisco IOS switches. Switches and similar devices may need explicit configuration — add the SSH server version string to `force_tty` (see the next question), and some devices need `try_auth_none=on`.
+Linux, macOS, and other Unix hosts, plus Linux-based appliances and Cisco IOS switches. Switches and similar devices may need explicit configuration—add the SSH server version string to `force_tty` (see the next question), and some devices need `try_auth_none=on`.
 
 ### Can I use wildcard host names?
 
@@ -36,17 +36,17 @@ Yes. Switches needing a tty are detected by the `force_tty` setting (default: `C
 
 ### Why doesn't `exit` work?
 
-`exit` is run as a remote command on every host. It does not exit the RadSSH session. To exit, use `*exit` or Ctrl-D. To see RadSSH report the remote return codes, try `exit 1` — with no arguments `exit` succeeds everywhere and reports nothing.
+`exit` is run as a remote command on every host. It doesn't exit the RadSSH session. To exit, use `*exit` or Ctrl-D. To see RadSSH report the remote return codes, try `exit 1`—with no arguments `exit` succeeds everywhere and reports nothing.
 
 ### Can I run `sudo`?
 
-Yes. When a command line starts with `sudo`, the shell prompts once, locally, for the sudo password and feeds it to every host's stdin — `sudo -S` is inserted automatically when the line does not already use it. Press Enter instead of typing a password to feed nothing, for `NOPASSWD` setups. The password travels over each host's encrypted channel stdin: it never appears in the remote process list, in a file, or in the session log.
+Yes. When a command line starts with `sudo`, the shell prompts once, locally, for the sudo password and feeds it to every host's stdin—`sudo -S` is inserted automatically when the line doesn't already use it. Press Enter instead of typing a password to feed nothing, for `NOPASSWD` setups. The password travels over each host's encrypted channel stdin: it never appears in the remote process list, in a file, or in the session log.
 
-Two limits: a compound line with several `sudo` prompts gets only the first password answered (one prompt per command line), and hosts connected through a persistent `force_tty` session are skipped with a console message — their line discipline would echo the password back into the captured output; use `*tty` there. A `requiretty` rule in sudoers is sudo policy and still applies.
+Two limits: a compound line with several `sudo` prompts gets only the first password answered (one prompt per command line), and hosts connected through a persistent `force_tty` session are skipped with a console message—their line discipline would echo the password back into the captured output; use `*tty` there. A `requiretty` rule in sudoers is sudo policy and still applies.
 
 ### How do I change my configuration settings?
 
-All settings can be set in `~/.radssh_config` or on the command line (`--keyword=value`). A settings file is not mandatory: anything you can put in the file can also be passed on the command line, so keep a file only when you tire of repeating the same options. Print the template with `python -m radssh.config`.
+All settings can be set in `~/.radssh_config` or on the command line (`--keyword=value`). A settings file isn't mandatory: anything you can put in the file can also be passed on the command line, so keep a file only when you tire of repeating the same options. Print the template with `python -m radssh.config`.
 
 ### Can I change the username RadSSH uses for login?
 
@@ -54,11 +54,11 @@ Yes. The default resolves `$SSH_USER` first, then `$USER` or `$USERNAME`, then t
 
 ### I keep getting "Unable to verify host key"
 
-By default RadSSH prompts before trusting a host whose key is not in `~/.ssh/known_hosts` (it refuses only when `StrictHostKeyChecking yes` is set). Run `ssh <host>` once to record the key, or relax `StrictHostKeyChecking` in `~/.ssh/config` — that trades some security for convenience. For the full picture, see [Explanation → Host key verification](../explanation/host-key-verification.md) and [How-to → Secure credentials](../how-to/secure-credentials.md).
+By default RadSSH prompts before trusting a host whose key isn't in `~/.ssh/known_hosts` (it refuses only when `StrictHostKeyChecking yes` is set). Run `ssh <host>` once to record the key, or relax `StrictHostKeyChecking` in `~/.ssh/config`—that trades some security for convenience. For the full picture, see [Explanation → Host key verification](../explanation/host-key-verification.md) and [How-to → Secure credentials](../how-to/secure-credentials.md).
 
 ### Plugins failed to load
 
-Plugins are optional. A load failure is a warning, not an error. Use `python -m radssh.plugins list` to see which failed and why. Most failures mean a plugin needs a Python module that is not installed — the bundled plugins need only the standard library, while third-party plugins can depend on anything. Install the missing dependency, or add the plugin name to `disable_plugins`.
+Plugins are optional. A load failure is a warning, not an error. Use `python -m radssh.plugins list` to see which failed and why. Most failures mean a plugin needs a Python module that's not installed—the bundled plugins need only the standard library, while third-party plugins can depend on anything. Install the missing dependency, or add the plugin name to `disable_plugins`.
 
 ## Authentication
 
@@ -68,7 +68,7 @@ Yes. RadSSH uses keys first (`~/.ssh/id_*`, `IdentityFile` in `~/.ssh/config`, a
 
 ### Can I use GSSAPI (Kerberos) authentication?
 
-No. Paramiko 5.0.0 removed its GSSAPI support entirely (the implementation was SHA-1 based), and RadSSH is verified on Paramiko 5.1.0 — there is nothing to offer. The declared range (`paramiko>=4,<6`) still allows 4.x, where GSSAPI exists, but it is untested here (no KDC fixture) and was deliberately not wired up. Use SSH keys or passwords instead.
+No. Paramiko 5.0.0 removed its GSSAPI support entirely (the implementation was SHA-1 based), and RadSSH is verified on Paramiko 5.1.0—there is nothing to offer. The declared range (`paramiko>=4,<6`) still allows 4.x, where GSSAPI exists, but it's untested here (no KDC fixture) and was deliberately not wired up. Use SSH keys or passwords instead.
 
 ### Can I set a saved password in ~/.radssh_config?
 

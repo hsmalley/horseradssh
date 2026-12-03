@@ -6,7 +6,7 @@ Use this guide to keep passwords out of plain-text files and out of your config.
 
 RadSSH supports two authentication styles: SSH public key (preferred) and password. The shell uses keys first when available, then falls back to passwords.
 
-- SSH keys: RadSSH reads `~/.ssh/config` `IdentityFile`, `IdentitiesOnly`, and `~/.ssh/known_hosts` — standard OpenSSH trust.
+- SSH keys: RadSSH reads `~/.ssh/config` `IdentityFile`, `IdentitiesOnly`, and `~/.ssh/known_hosts`—standard OpenSSH trust.
 - Password: stored in `~/.radssh_auth` (plaintext) or, better, encrypted via the `radssh.pkcs` utility.
 
 ## Generate a key (if you don't have one)
@@ -41,7 +41,7 @@ Only the public-key holder can encrypt; only the private-key holder can decrypt.
 
 ### Legacy `PKCSOAEP` lines
 
-The original `PKCSOAEP` line type used SHA-1 OAEP, the PyCrypto-era default. HorseradSSH still reads those lines, but treats the type as legacy: create new entries as `PKCSOAEP256`. To produce ciphertext for a `PKCSOAEP` line — for example, for a host that still runs an older RadSSH — pass `--sha1`:
+The original `PKCSOAEP` line type used SHA-1 OAEP, the PyCrypto-era default. HorseradSSH still reads those lines, but treats the type as legacy: create new entries as `PKCSOAEP256`. To produce ciphertext for a `PKCSOAEP` line—for example, for a host that still runs an older RadSSH—pass `--sha1`:
 
 ```bash
 python -m radssh.pkcs --sha1 "MyPassword"
@@ -66,7 +66,7 @@ keyfile|db*|/home/mysqldba/admin/id_ed25519
 
 The path defaults to `~/.radssh_auth` and is set via `authfile=` in the config. See [Reference → AuthFile format](../reference/authfile-format.md).
 
-On POSIX, keep it owner-only — an editor leaves a new file at `0644`, and RadSSH refuses to load an auth file that group or others can reach:
+On POSIX, keep it owner-only—an editor leaves a new file at `0644`, and RadSSH refuses to load an auth file that group or others can reach:
 
 ```bash
 chmod 600 ~/.radssh_auth
@@ -84,5 +84,5 @@ python -m radssh.authmgr
 
 ## What not to do
 
-- Don't put plaintext passwords in `~/.radssh_config` — the file is world-readable by default on many systems.
+- Don't put plaintext passwords in `~/.radssh_config`—the file is world-readable by default on many systems.
 - Don't use `hostkey.verify=accept_new` (a 1.x-era setting) to silently accept host keys. Use the OpenSSH `StrictHostKeyChecking` setting instead. See [Explanation → Host key verification](../explanation/host-key-verification.md).

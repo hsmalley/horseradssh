@@ -8,7 +8,7 @@ RadSSH reads settings from four sources, in increasing order of precedence (see 
 
 1. Embedded defaults (inside the package; printable via `python -m radssh.config`)
 2. System file `/etc/radssh_config` (if it exists)
-3. User file `~/.radssh_config` (if it exists) — controlled by the `user.settings` setting
+3. User file `~/.radssh_config` (if it exists)—controlled by the `user.settings` setting
 4. Command-line `--keyword=value` options (highest precedence, and only honored if `user.settings` is set)
 
 ## Step 1: Dump the default template
@@ -25,12 +25,12 @@ The output is a comment-only template. Each line is a `keyword=value` setting co
 
 Uncomment the lines you want to change, and set values. Some useful starting points:
 
-- `output_mode=ordered` — preserve host ordering when output arrives
-- `socket.timeout=60` — longer connection/read timeout
-- `max_threads=120` — thread pool size for connections and command dispatch
-- `logdir=session_%Y%m%d_%H%M%S` — session logging directory (expands datetime elements)
-- `show_altered_commands=on` — print when a plugin modifies your command
-- `plugin.star_tty.prompt_delay=10` — slower `*tty` prompt delay
+- `output_mode=ordered`—preserve host ordering when output arrives
+- `socket.timeout=60`—longer connection/read timeout
+- `max_threads=120`—thread pool size for connections and command dispatch
+- `logdir=session_%Y%m%d_%H%M%S`—session logging directory (expands datetime elements)
+- `show_altered_commands=on`—print when a plugin modifies your command
+- `plugin.star_tty.prompt_delay=10`—slower `*tty` prompt delay
 
 Full list of settings: [Reference → Configuration settings](../reference/config-settings.md).
 
@@ -42,7 +42,7 @@ Any setting can be passed inline to a shell invocation:
 python -m radssh.shell --output_mode=ordered --socket.timeout=60 huey dewey louie
 ```
 
-Command-line options override user and system settings — provided `user.settings` is configured (which is the default).
+Command-line options override user and system settings—provided `user.settings` is configured (which is the default).
 
 ## Disable user settings (system-admin mode)
 
@@ -50,7 +50,7 @@ Set `user.settings=` to a blank value in `/etc/radssh_config`. RadSSH then ignor
 
 ## Validate
 
-`python -m radssh.config` prints the built-in default template — useful when creating a settings file, but it does not show what a session loaded. To see the merged result of all four layers, start a session with a raised loglevel:
+`python -m radssh.config` prints the built-in default template—useful when creating a settings file, but it doesn't show what a session loaded. To see the merged result of all four layers, start a session with a raised loglevel:
 
 ```bash
 python -m radssh.shell --loglevel=INFO huey dewey louie

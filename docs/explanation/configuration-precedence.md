@@ -2,10 +2,10 @@
 
 RadSSH merges settings from four sources, in increasing order of precedence (later overrides earlier):
 
-1. **Embedded defaults** — the `default_config` string inside `radssh/config.py`. Always present. Always wins if no other source sets the same keyword.
-2. **System config** — `/etc/radssh_config` (if present). Overrides embedded defaults.
-3. **User config** — `~/.radssh_config` (if present). Overrides system and embedded. Controlled by the `user.settings` setting (blank string disables user settings).
-4. **Command line** — `--keyword=value` options. Highest precedence. Only honored when `user.settings` is set (which is the default).
+1. **Embedded defaults**—the `default_config` string inside `radssh/config.py`. Always present. Always wins if no other source sets the same keyword.
+2. **System config**—`/etc/radssh_config` (if present). Overrides embedded defaults.
+3. **User config**—`~/.radssh_config` (if present). Overrides system and embedded. Controlled by the `user.settings` setting (blank string disables user settings).
+4. **Command line**—`--keyword=value` options. Highest precedence. Only honored when `user.settings` is set (which is the default).
 
 ## Resolution order
 

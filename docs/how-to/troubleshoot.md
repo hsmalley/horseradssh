@@ -6,25 +6,25 @@ Use this guide to diagnose common failure modes.
 
 - Check that the host is reachable: `ssh <host>` from your machine.
 - Confirm the host key is in `~/.ssh/known_hosts` (standard OpenSSH trust).
-- Run `*info` — failed hosts are listed with the specific error (`Name or service not known`, `Authentication failed`, `Timed out`).
+- Run `*info`—failed hosts are listed with the specific error (`Name or service not known`, `Authentication failed`, `Timed out`).
 - Check the session log directory (`session_*/out.log`, `err.log`) for per-host errors.
 
 ## Authentication failed
 
 - RadSSH uses keys first, then passwords. Check your `~/.ssh/config` for `IdentityFile`, `IdentitiesOnly`, `User`.
 - Confirm the `authfile` path is correct: `~/.radssh_auth` (set via `authfile=` in config).
-- On POSIX, check its permissions: an auth file group or others can reach is not loaded at all (the warning names the mode — fix it with `chmod 600 ~/.radssh_auth`).
+- On POSIX, check its permissions: an auth file group or others can reach isn't loaded at all (the warning names the mode—fix it with `chmod 600 ~/.radssh_auth`).
 - An encrypted entry that fails with `Unable to decrypt` has a hash mismatch: the line type and the ciphertext disagree. Re-encrypt with `python -m radssh.pkcs` (SHA-256, for `PKCSOAEP256` lines) or `--sha1` (for legacy `PKCSOAEP` lines).
-- Try `*auth` inside the shell — it re-attempts authentication for hosts that are not already authenticated. Add a username: `*auth root`.
+- Try `*auth` inside the shell—it re-attempts authentication for hosts that aren't already authenticated. Add a username: `*auth root`.
 
 ## Host key rejected
 
-If the key is unknown, RadSSH prompts you to accept it by default (the `ask` mode). Do not dismiss this prompt blindly. Options:
+If the key is unknown, RadSSH prompts you to accept it by default (the `ask` mode). don't dismiss this prompt blindly. Options:
 
 - Refresh known_hosts: `ssh <host>` once from a healthy machine.
-- `StrictHostKeyChecking yes` refuses any host whose key is not already recorded — the strict setting.
+- `StrictHostKeyChecking yes` refuses any host whose key isn't already recorded—the strict setting.
 - `StrictHostKeyChecking no` accepts every key without prompting.
-- Any other value, including `accept-new`, falls through to the interactive prompt: RadSSH does not implement OpenSSH's accept-new semantics, so you are asked on every new host. See [Explanation → Host key verification](../explanation/host-key-verification.md).
+- Any other value, including `accept-new`, falls through to the interactive prompt: RadSSH doesn't implement OpenSSH's accept-new semantics, so you are asked on every new host. See [Explanation → Host key verification](../explanation/host-key-verification.md).
 
 ## Plugins fail to load
 
@@ -36,9 +36,9 @@ Shows which plugins failed and why. Most failures are missing Python dependencie
 
 ## `*tty` hangs
 
-If the connection is a Cisco or Force10 switch, the default `force_tty=Cisco,force10networks` already matches its SSH server banner, and RadSSH runs it through a persistent tty. For any other exec_command-incompatible server, add its SSH server version string to `force_tty` — `*banner` prints the string each host sent. `*vars` reports the session's `%var%` values; for a config setting such as `force_tty`, check your settings file (`~/.radssh_config`) or run `python -m radssh.config` for the template.
+If the connection is a Cisco or Force10 switch, the default `force_tty=Cisco,force10networks` already matches its SSH server banner, and RadSSH runs it through a persistent tty. For any other exec_command-incompatible server, add its SSH server version string to `force_tty`—`*banner` prints the string each host sent. `*vars` reports the session's `%var%` values; for a config setting such as `force_tty`, check your settings file (`~/.radssh_config`) or run `python -m radssh.config` for the template.
 
-If a session does not come back promptly, check `plugin.star_tty.prompt_delay` (default `5`) and `force_tty.signoff` — a `term length 20` signoff may be too long for slower hardware.
+If a session doesn't come back promptly, check `plugin.star_tty.prompt_delay` (default `5`) and `force_tty.signoff`—a `term length 20` signoff may be too long for slower hardware.
 
 ## Output is truncated or missing
 
@@ -52,7 +52,7 @@ If `quota.bytes` or `quota.lines` is set, RadSSH aborts the command after the li
 
 ## "sudo requires a tty"
 
-RadSSH does not provide a tty on by default. Two ways to run commands that need interactive input:
+RadSSH doesn't provide a tty on by default. Two ways to run commands that need interactive input:
 
 - Command lines starting with `sudo` are handled automatically: the shell prompts once for the sudo password and feeds it to every host on stdin (see [FAQ](../reference/faq.md#can-i-run-sudo)).
 - For any other prompt, use the `*tty` plugin, which gives each host an interactive pty session:

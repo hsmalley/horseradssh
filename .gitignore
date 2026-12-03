@@ -24,3 +24,8 @@ env/
 
 # RadSSH shell session logs (default logdir=session_%Y%m%d_%H%M%S)
 session_*/
+
+# Vale: downloaded style packages are synced by `vale sync` (pre-commit
+# runs it); only the vocabulary is ours to version.
+styles/*
+!styles/config/

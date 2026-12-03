@@ -10,7 +10,7 @@ Run the shell on Python 3.14 or newer with Paramiko 4 or 5. See [How-to → Inst
 
 RadSSH imports every `.py` file in the system plugin directory and in any directory listed in the `plugins` setting. Each module is imported once; if it raises an exception, the load failure is logged as an error and the plugin is skipped. This means a broken plugin never blocks the rest of the shell.
 
-The system plugin directory is the `plugins` directory inside the installed `radssh` package (`radssh/shell.py` derives it from its own file location, so discovery works from any working directory and from any launcher). When you launch the shell as `python -m radssh.shell` from an installed package, that resolves to `site-packages/radssh/plugins`. Directories that do not exist are skipped silently.
+The system plugin directory is the `plugins` directory inside the installed `radssh` package (`radssh/shell.py` derives it from its own file location, so discovery works from any working directory and from any launcher). When you launch the shell as `python -m radssh.shell` from an installed package, that resolves to `site-packages/radssh/plugins`. Directories that don't exist are skipped silently.
 
 Add user directories via config. Separate multiple directories with a semicolon:
 
@@ -39,7 +39,7 @@ All of these are optional. A module that defines none of them is loaded but does
 
 ## Import path
 
-One path everywhere — source checkout or installed distribution:
+One path everywhere—source checkout or installed distribution:
 
 ```python
 from radssh.plugins import StarCommand
@@ -72,11 +72,11 @@ Give the handler a docstring, or pass `help_text=` to `StarCommand`. The class r
 
 Plugins can define `init(**kwargs)` to capture shell state. The current keyword arguments (subject to change) are:
 
-- `defaults` — dict of merged config settings
-- `auth` — the `AuthManager` used by the shell
-- `plugins` — dict of loaded plugin modules indexed by module name
-- `star_commands` — dict of `*command` name → `StarCommand`
-- `shell` — the shell entry function
+- `defaults`—dict of merged config settings
+- `auth`—the `AuthManager` used by the shell
+- `plugins`—dict of loaded plugin modules indexed by module name
+- `star_commands`—dict of `*command` name → `StarCommand`
+- `shell`—the shell entry function
 
 Treat these as read-only unless you know exactly what you are changing.
 

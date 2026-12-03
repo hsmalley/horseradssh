@@ -20,20 +20,20 @@ Cluster(hostlist, auth=None, console=None, mux=None, defaults=None, commandline_
 | `auth`                | An `AuthManager` for authentication. If omitted, `Cluster` creates one from environment defaults (`config.default_username()`: `$SSH_USER`, `$USER`, `$USERNAME`, then the OS-reported login) and `./.radssh_authfile`. |
 | `console`             | A `RadSSHConsole`. If omitted, RadSSH creates a default color console.                                                                                                                                                  |
 | `mux`                 | Multiplexing configuration dict, populated by `Cluster.multiplex()`. Each mux value is addressable as `<label>:<index>` in command templates.                                                                           |
-| `defaults`            | Optional settings dict. Any key you omit is filled from the built-in defaults, so a partial dict works; keys you supply win. The dict you pass is copied — RadSSH never writes into it.                                 |
+| `defaults`            | Optional settings dict. Any key you omit is filled from the built-in defaults, so a partial dict works; keys you supply win. The dict you pass is copied—RadSSH never writes into it.                                   |
 | `commandline_options` | Optional `--keyword=value` dict.                                                                                                                                                                                        |
 
 ### `run_command(template, initial_input=None)`
 
-Issues a command on all enabled, live hosts. Returns `{host: JobSummary}`. `initial_input`, when given, is written to each command's stdin as the session opens — it feeds prompts such as `sudo -S` on hosts without a tty. It is not sent to hosts on a persistent `force_tty` session (their line discipline would echo it back); those get a console message instead.
+Issues a command on all enabled, live hosts. Returns `{host: JobSummary}`. `initial_input`, when given, is written to each command's stdin as the session opens—it feeds prompts such as `sudo -S` on hosts without a tty. it's not sent to hosts on a persistent `force_tty` session (their line discipline would echo it back); those get a console message instead.
 
 ### `results()`
 
-Maps `last_result` through `HostResult.from_job`, returning `{host: HostResult}` — empty before the first command runs. Hosts that were not connected, were disabled, or prepared an empty command during the run are absent, exactly as in `last_result`; collectors that need completeness iterate their own target list and add `HostResult.unreachable(host)` entries.
+Maps `last_result` through `HostResult.from_job`, returning `{host: HostResult}`—empty before the first command runs. Hosts that weren't connected, were disabled, or prepared an empty command during the run are absent, exactly as in `last_result`; collectors that need completeness iterate their own target list and add `HostResult.unreachable(host)` entries.
 
 ### `settings(**overrides)`
 
-Context manager that applies temporary overrides and restores the previous values on exit — also when the block raises. Names are cluster attributes (`output_mode`, `ordered_placeholder`, `chunk_size`, `chunk_delay`, ...) or dotted paths into them (`quota.time_limit`, passed as `**{"quota.time_limit": 5}` since it is not a valid keyword). An unknown name raises before anything is applied, so a block never runs against a half-applied override.
+Context manager that applies temporary overrides and restores the previous values on exit—also when the block raises. Names are cluster attributes (`output_mode`, `ordered_placeholder`, `chunk_size`, `chunk_delay`, ...) or dotted paths into them (`quota.time_limit`, passed as `**{"quota.time_limit": 5}` since it's not a valid keyword). An unknown name raises before anything is applied, so a block never runs against a half-applied override.
 
 ```python
 with cluster.settings(output_mode="off"):
@@ -46,7 +46,7 @@ Pull completed transport creations into the connections dict.
 
 ### `reauth(user)`
 
-Reconnect and reauthenticate to hosts in the cluster that are not already established.
+Reconnect and reauthenticate to hosts in the cluster that aren't already established.
 
 ### `prep_command(cmd, target)`
 
@@ -78,7 +78,7 @@ Transfer a file to all enabled hosts.
 
 ### `close_connections()`
 
-Cleanly disconnect all sessions, then stop the dispatcher's worker threads. The cluster is finished afterwards: `submit()` refuses new work. Call this when you are done.
+Cleanly disconnect all sessions, then stop the dispatcher's worker threads. The cluster is finished afterward: `submit()` refuses new work. Call this when you are done.
 
 ## `radssh.authmgr.AuthManager`
 
@@ -93,11 +93,11 @@ AuthManager(
 )
 ```
 
-> **Note:** The API default `auth_file='./.radssh_authfile'` differs from the shell's `authfile` setting, which defaults to `~/.radssh_auth`. `include_agent` and `include_userkeys` are obsolete parameters — configure OpenSSH via `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`) instead.
+> **Note:** The API default `auth_file='./.radssh_authfile'` differs from the shell's `authfile` setting, which defaults to `~/.radssh_auth`. `include_agent` and `include_userkeys` are obsolete parameters—configure OpenSSH via `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`) instead.
 
 ### `authenticate(T, sshconfig=None)`
 
-Attempt authentication against a Paramiko transport `T`. Returns a truthy value on success — `True` from the auth_none probe, or the credential (key or password) that authenticated — and a falsy value when every offered method fails.
+Attempt authentication against a Paramiko transport `T`. Returns a truthy value on success—`True` from the auth_none probe, or the credential (key or password) that authenticated—and a falsy value when every offered method fails.
 
 ### `interactive_password()`
 
@@ -109,7 +109,7 @@ Prompts for a password (fallback when key/agent auth fails).
 RadSSHConsole(q=None, formatter=None, retain_recent=0)
 ```
 
-With the default `formatter=None`, the console picks `colorizer` when ANSI escapes render on stdout (a terminal, `TERM` not `dumb`, `NO_COLOR` unset; Windows additionally requires colorama to have been initialized — `radssh.shell` does this at startup) and `monochrome` otherwise. An explicit formatter function is used as given.
+With the default `formatter=None`, the console picks `colorizer` when ANSI escapes render on stdout (a terminal, `TERM` not `dumb`, `NO_COLOR` unset; Windows additionally requires colorama to have been initialized—`radssh.shell` does this at startup) and `monochrome` otherwise. An explicit formatter function is used as given.
 
 ### `message(message, label='CONSOLE')` / `progress(s)` / `replay_recent(label)` / `status(message)`
 
@@ -141,28 +141,28 @@ Exception raised by `async_results()` when the result queue stalls; carries `rem
 
 Frozen per-host record: the result model for scripts, runbooks, and the deferred MCP server. Built from a `(host, JobSummary)` pair with `HostResult.from_job(host, job)`; the wire types are unchanged.
 
-| Field         | Meaning                                                                                           |
-| ------------- | ------------------------------------------------------------------------------------------------- |
-| `host`        | Target label                                                                                      |
-| `status`      | `ok`, `failed`, or `unreachable` — the runbook vocabulary                                         |
-| `command`     | Command as prepared for the host; empty for a job that raised before producing one                |
-| `return_code` | Remote exit status, or `None` when none was obtained (job raised, aborted, or never started)      |
-| `stdout`      | Captured output as bytes; a `str` result (SFTP transfer note) is encoded                          |
-| `stderr`      | Captured error output as bytes                                                                    |
-| `start_time`  | Epoch seconds from the `JobSummary`; `None` on `unreachable()` records                            |
-| `end_time`    | Epoch seconds from the `JobSummary`; `None` on `unreachable()` records                            |
-| `detail`      | `exec_command`'s completion marker verbatim (`*** Complete ***`, quota aborts, Ctrl-C, and so on) |
-| `error`       | Exception text when the job itself raised                                                         |
+| Field         | Meaning                                                                                                     |
+| ------------- | ----------------------------------------------------------------------------------------------------------- |
+| `host`        | Target label                                                                                                |
+| `status`      | `ok`, `failed`, or `unreachable`—the runbook vocabulary                                                     |
+| `command`     | Command as prepared for the host; empty for a job that raised before producing one                          |
+| `return_code` | Remote exit status, or `None` when none was obtained (job raised, aborted, or never started)                |
+| `stdout`      | Captured output as bytes; a `str` result (SFTP transfer note) is encoded                                    |
+| `stderr`      | Captured error output as bytes                                                                              |
+| `start_time`  | Epoch seconds from the `JobSummary`; `None` on `unreachable()` records                                      |
+| `end_time`    | Epoch seconds from the `JobSummary`; `None` on `unreachable()` records                                      |
+| `detail`      | `exec_command`'s completion marker verbatim (`*** Complete ***`, quota aborts, Ctrl-C, and similar endings) |
+| `error`       | Exception text when the job itself raised                                                                   |
 
 `ok` is a property: `status == "ok"`.
 
 Derivation rules (`from_job`):
 
 - Job raised → `failed`; `error` holds `repr(exception)`; `return_code` `None`.
-- Job completed → `ok` only when `detail` starts with one of `exec_command`'s normal completion markers (`*** Complete ***`, `*** Returned To Prompt ***`, `*** Presumed Complete ***`) **and** `return_code == 0`; otherwise `failed`. The check fails closed: a completion marker added to `exec_command` later maps to `failed` until it is added to `radssh.results.NORMAL_COMPLETIONS`.
+- Job completed → `ok` only when `detail` starts with one of `exec_command`'s normal completion markers (`*** Complete ***`, `*** Returned To Prompt ***`, `*** Presumed Complete ***`) **and** `return_code == 0`; otherwise `failed`. The check fails closed: a completion marker added to `exec_command` later maps to `failed` until it's added to `radssh.results.NORMAL_COMPLETIONS`.
 - `HostResult.unreachable(host, command="")` builds the record for a target that never ran.
 
-**`force_tty` caveat:** persistent sessions have no exit status; `exec_command` assumes `return_code = 0`. `ok` on such a host means "went quiet with an assumed 0" — `detail` says how the session ended.
+**`force_tty` caveat:** persistent sessions have no exit status; `exec_command` assumes `return_code = 0`. `ok` on such a host means "went quiet with an assumed 0"—`detail` says how the session ended.
 
 ## `radssh.streambuffer.StreamBuffer`
 

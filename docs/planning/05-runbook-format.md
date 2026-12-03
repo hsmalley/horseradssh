@@ -8,7 +8,7 @@ Status: proposed schema, version `1`. Not yet implemented; the executor ships wi
 
 - Extension: `.runbook.yaml` (`.yml` accepted).
 - Encoding: UTF-8.
-- One document per file. Multi-document YAML (`---` separators) is not supported.
+- One document per file. Multi-document YAML (`---` separators) isn't supported.
 - Unknown fields at any level are a validation error. A typo must fail loudly, not be ignored.
 
 ## Document
@@ -78,12 +78,12 @@ If the preceding step was skipped, the step is also skipped. **Opinion, design c
 
 ### Step status
 
-| Status        | Meaning                                                             |
-| ------------- | ------------------------------------------------------------------- |
-| `ok`          | Ran, and all expectations held.                                     |
-| `failed`      | Ran, and an expectation failed, or the step timed out.              |
-| `skipped`     | Did not run: `when` was false, or a prior step on this host failed. |
-| `unreachable` | The host connection failed before the step could start.             |
+| Status        | Meaning                                                            |
+| ------------- | ------------------------------------------------------------------ |
+| `ok`          | Ran, and all expectations held.                                    |
+| `failed`      | Ran, and an expectation failed, or the step timed out.             |
+| `skipped`     | didn't run: `when` was false, or a prior step on this host failed. |
+| `unreachable` | The host connection failed before the step could start.            |
 
 A run's result is the final status per `(host, step)` pair plus an aggregate per host: `ok` if every executed step is `ok`, `failed` if any step failed, `incomplete` if stopped early, `unreachable` if the connection never succeeded.
 
@@ -95,17 +95,17 @@ Resume is what separates a runbook from a script fan-out: re-running skips steps
 - A step is skipped on resume only when its recorded status is `ok`.
 - If the runbook document hash differs from the recorded hash, the state is discarded and the runbook starts from step one on every host. Editing a runbook invalidates its progress; this is deliberate.
 - `failed`, `skipped`, and `unreachable` entries re-run on resume.
-- A `--fresh` execution ignores existing state. **Unknown:** the final CLI spelling is not decided; the executor's design will settle it.
+- A `--fresh` execution ignores existing state. **Unknown:** the final CLI spelling isn't decided; the executor's design will settle it.
 
 ## Design basis
 
-- Every step is a shell command, so a runbook executes on hosts without Python — the degraded-host requirement from [02-transport-evaluation.md](02-transport-evaluation.md) criterion 1.
+- Every step is a shell command, so a runbook executes on hosts without Python—the degraded-host requirement from [02-transport-evaluation.md](02-transport-evaluation.md) criterion 1.
 - Per-step records are plain data, so a future MCP front end (D8) reads the same results as the shell.
 - The format is intentionally not Turing complete: no loops, no expressions, no code execution beyond the `run` command lines.
 
 ## Verification
 
-A runbook whose steps are all expectations is a valid verification suite: command-level checks need nothing beyond this schema. Checks that need parsed state — package versions, file modes, socket listeners — belong in the separate verification lane (D10, [03-features-remediation-and-agents.md](03-features-remediation-and-agents.md)), not in a schema extension. Every step in this format stays a shell command; that property is load-bearing for degraded hosts.
+A runbook whose steps are all expectations is a valid verification suite: command-level checks need nothing beyond this schema. Checks that need parsed state—package versions, file modes, socket listeners—belong in the separate verification lane (D10, [03-features-remediation-and-agents.md](03-features-remediation-and-agents.md)), not in a schema extension. Every step in this format stays a shell command; that property is load-bearing for degraded hosts.
 
 ## Open items
 

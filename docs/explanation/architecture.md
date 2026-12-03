@@ -47,7 +47,7 @@ Queue-driven formatter. Each host gets a color tag. Output can be `stream`, `ord
 
 ### AuthManager
 
-Authentication is a separate concern from the connection. `AuthManager` enumerates candidate credentials (keys, agent, passwords, AuthFile) and tries them in order. A failure on one host does not affect the others.
+Authentication is a separate concern from the connection. `AuthManager` enumerates candidate credentials (keys, agent, passwords, AuthFile) and tries them in order. A failure on one host doesn't affect the others.
 
 ### KnownHosts
 
@@ -56,7 +56,7 @@ Host key verification is OpenSSH-compatible: `~/.ssh/known_hosts` is consulted w
 ## Session lifecycle
 
 1. Shell starts: loads settings (defaults, system file, user file, command line), then loads plugins.
-2. `Cluster` is created: it reads `~/.ssh/config`, submits one connection job per host, and drains `update_connections()` — connection, authentication, host key verification.
+2. `Cluster` is created: it reads `~/.ssh/config`, submits one connection job per host, and drains `update_connections()`—connection, authentication, host key verification.
 3. The interactive loop reads commands and submits one dispatch per host.
 4. Output flows to the console in real time (or per-host when ordered).
 5. On exit, `close_connections()` disconnects, and the session logs are written.

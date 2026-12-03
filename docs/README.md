@@ -2,7 +2,7 @@
 
 HorseradSSH is a parallel SSH command runner (the import package is `radssh`). It connects to clusters of hosts over SSH, authenticates the current user, and runs each command line in parallel on every live host. It ships with a loadable plugin system and a Python API.
 
-This documentation is organized with the [Diátaxis](https://diataxis.fr/) framework: the four kinds of documentation you can use independently, so you can stop hunting for "the doc that explains X".
+This documentation is organized with the [Diátaxis](https://diataxis.fr/) framework: the four kinds of documentation you can use independently, so you can stop hunting for "the doc that explains X."
 
 | Page                                            | Diátaxis quadrant                                   | Choose it when…                                                                                    |
 | ----------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -10,35 +10,37 @@ This documentation is organized with the [Diátaxis](https://diataxis.fr/) frame
 | [How-to guides](how-to/)                        | How-to guides                                       | You know RadSSH well enough to know what you want done, and need the recipe.                       |
 | [Reference](reference/)                         | Reference                                           | You need facts: a command, a setting, a signature, the exact file format.                          |
 | [Explanation](explanation/)                     | Explanation                                         | You want to understand why things are designed a certain way, or how the parts fit together.       |
-| [Planning](planning/00-vision-and-decisions.md) | Planning: vision, decisions, and the phased roadmap | You want to know what is planned, why, and what is decided versus open.                            |
+| [Planning](planning/00-vision-and-decisions.md) | Planning: vision, decisions, and the phased roadmap | You want to know what's planned, why, and what's decided versus open.                              |
 
 ## Quick orientation
 
 - **Never used RadSSH?** Start with the [getting started tutorial](tutorials/getting-started.md).
 - **Need to fix something specific?** Jump to [how-to guides](how-to/).
-- **Need exact facts?** Use the [reference](reference/) — commands, settings, formats, API signatures.
-- **Need to understand why?** Read [explanation](explanation/) — architecture, precedence, host keys, plugin model.
+- **Need exact facts?** Use the [reference](reference/)—commands, settings, formats, API signatures.
+- **Need to understand why?** Read [explanation](explanation/)—architecture, precedence, host keys, plugin model.
 
 ## Ground rules used by this documentation
 
+The Microsoft style guide is applied throughout, and the checkable parts of it run as a linter on every commit: `.vale.ini` wires [Vale](https://vale.sh) to the Microsoft package, `make lint` runs it (only error-level alerts block; warnings and suggestions are advisory), and `vale docs/ README.md CHANGELOG.md` prints the full report. Domain terms the spell checker must accept live in `styles/config/vocabularies/RadSSH/accept.txt`. Deviations from the guide need a stated reason in `.vale.ini`.
+
 The Microsoft style guide is applied throughout:
 
-- Use the active voice and the second person ("you", "run", "set"). Avoid passive constructions.
+- Use the active voice and the second person ("you," "run," "set"). Avoid passive constructions.
 - Use sentence-case headings.
 - Refer to UI elements in _italics_ and code in `backticks`.
 - Use plain English. Avoid unexplained jargon.
 - Keep steps in numbered order; state one action per step.
 - Name the product **HorseradSSH** in titles and first mentions; **RadSSH** is the accepted short form in body text (kept for continuity with the upstream project this forked from); `radssh` is the import package, the module namespace (`python -m radssh.shell`), and the settings-file family (`~/.radssh_config`). Never rename those code identifiers.
-- Prefer contractions (_don't_, _you'll_) and the present tense: describe what the product does, not what it will do. Skip _above_/_below_ cross-references — name the thing or use _the following_.
-- Keep consistent terminology: **host** = remote machine, **cluster** = the set of hosts in one session, **session** = one `radssh.shell` invocation, **StarCommand** (`*`) = an in-session meta-command. Also keep **plugin**, **known_hosts**, **key type**, and **virtual environment** — no synonyms.
-- Avoid filler and Latin: no _simply_, _easily_, _just_, _obviously_, _of course_, _in order to_, _leverage_, or _utilize_ (use _use_). Write _for example_, _that is_, _versus_, _etc._, not _e.g._, _i.e._, _vs._ Use the serial comma.
+- Prefer contractions (_don't_, _you'll_) and the present tense: describe what the product does, not what it will do. Skip _above_/_below_ cross-references—name the thing or use _the following_.
+- Keep consistent terminology: **host** = remote machine, **cluster** = the set of hosts in one session, **session** = one `radssh.shell` invocation, **StarCommand** (`*`) = an in-session meta-command. Also keep **plugin**, **known_hosts**, **key type**, and **virtual environment**—no synonyms.
+- Avoid filler and Latin: no `simply`, `easily`, `just`, `obviously`, `of course`, `in order to`, `leverage`, or `utilize` (use `use`). Write `for example`, `that is`, `versus`, `etc.`, not `e.g.`, `i.e.`, `vs.` Use the serial comma.
 - Use instruction verbs: _Run_ not _Execute_; _Enter_ not _Type_; _Install_ not _Get_.
 - Write placeholders in angle brackets (`<host>`, `<venv>`) and say what they mean. Put the literal command in a fenced block with a language label, not in prose.
 - Use normative keywords only with their normative meaning: _must_ (requirement), _may_ (permission), _should_ (recommendation), _can_ (capability).
 - Spell out one through nine in prose; use numerals for versions, counts, and measurements.
 - Label uncertainty where a reader would otherwise guess: **Verified**, **Inference**, **Opinion**, **Unknown**. Never present an inference as a verified fact.
 
-## Legacy material: the Sphinx tree (removed)
+## Legacy material: The Sphinx tree (removed)
 
 The legacy Sphinx tree was removed in the HorseradSSH fork. The Markdown under
 `docs/tutorials/`, `docs/how-to/`, `docs/reference/`, and `docs/explanation/`

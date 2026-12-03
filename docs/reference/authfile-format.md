@@ -13,9 +13,9 @@ An AuthFile (default `~/.radssh_auth`) stores collections of passwords and keys 
 
 Each accepted shape:
 
-- One field: `INSECURE` — default password for every host
-- Two fields: `password|also_insecure` — default password for every host
-- Three fields: `password|neptune|C0p3rn1cu5` — password for hosts matching `neptune`
+- One field: `INSECURE`—default password for every host
+- Two fields: `password|also_insecure`—default password for every host
+- Three fields: `password|neptune|C0p3rn1cu5`—password for hosts matching `neptune`
 
 The one- and two-field forms both register as default passwords; the three-field form's filter scopes the entry to matching hosts (see `AuthManager.add_password`).
 
@@ -57,6 +57,6 @@ To create entries, see [How-to → Secure credentials](../how-to/secure-credenti
 
 ## Security notes
 
-- Plaintext passwords are supported for convenience but should be avoided where possible. Use `PKCSOAEP256` entries with the `radssh.pkcs` utility instead. The older `PKCSOAEP` type (SHA-1 OAEP) is still read, but new entries should not use it.
-- On POSIX the file must be reachable by the shell user only: RadSSH refuses to load an auth file that group or others can read or write (an editor's `0644` default is the usual mistake) and says so — `chmod 600 <path>` — then continues without it, the same as a missing file. Windows exposes no comparable permission bits, so no check runs there.
+- Plaintext passwords are supported for convenience but should be avoided where possible. Use `PKCSOAEP256` entries with the `radssh.pkcs` utility instead. The older `PKCSOAEP` type (SHA-1 OAEP) is still read, but new entries shouldn't use it.
+- On POSIX the file must be reachable by the shell user only: RadSSH refuses to load an auth file that group or others can read or write (an editor's `0644` default is the usual mistake) and says so—`chmod 600 <path>`—then continues without it, the same as a missing file. Windows exposes no comparable permission bits, so no check runs there.
 - RadSSH never writes the authfile; it only reads it (`AuthManager.read_auth_file`).

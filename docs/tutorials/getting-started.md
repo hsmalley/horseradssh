@@ -15,9 +15,9 @@ You'll build the following:
 
 - Python 3.14 or newer, and Paramiko 4 or 5 (declared in `pyproject.toml` as `requires-python` and `paramiko>=4,<6`; see the [version matrix](../how-to/install.md#supported-python-versions))
 - `ssh` access to three hosts you control (see the note below)
-- `pip` or `uv` — either one resolves Paramiko automatically
+- `pip` or `uv`—either one resolves Paramiko automatically
 
-> **Note:** Pick hosts you can authenticate to with the standard OpenSSH config (`~/.ssh/config`) and known-hosts flow. If you don't have three hosts, you can use `localhost` three times — the connections go to the same destination, but the exercise still teaches the flow.
+> **Note:** Pick hosts you can authenticate to with the standard OpenSSH config (`~/.ssh/config`) and known-hosts flow. If you don't have three hosts, you can use `localhost` three times—the connections go to the same destination, but the exercise still teaches the flow.
 
 ## Step 1: Install RadSSH
 
@@ -42,7 +42,7 @@ Package RadSSH 1.3.0 from (.../radssh/__init__.py)
   ...
 ```
 
-If anything reports errors, resolve them before continuing — see the [installation how-to](../how-to/install.md).
+If anything reports errors, resolve them before continuing—see the [installation how-to](../how-to/install.md).
 
 ## Step 2: Confirm host key trust
 
@@ -63,9 +63,9 @@ python -m radssh.shell huey dewey louie
 
 You're prompted for a password if you don't have keys or a running `ssh-agent`. Once the connections complete, the **RadSSH $** prompt appears. The connection line of `.`, `O`, and `X` characters reports progress:
 
-- **`.`** — connected and authenticated
-- **`O`** — connected, but authentication failed
-- **`X`** — network connection failed
+- **`.`**—connected and authenticated
+- **`O`**—connected, but authentication failed
+- **`X`**—network connection failed
 
 > **Tip:** If you have a single host (or your cluster is configured to start in `*tty` mode), `auto_tty=on` in the config launches you straight into the `*tty` plugin instead of the prompt. The shipped defaults define `auto_tty=off`, so set it in your settings file or pass `--auto_tty=on` on the command line (see [Reference → Configuration settings](../reference/config-settings.md)).
 
@@ -81,7 +81,7 @@ RadSSH $ *info
      louie : (  0.313s) Authenticated as paul to 10.173.217.15
 ```
 
-Use this command often. It is the fastest way to check the state of the cluster.
+Use this command often. it's the fastest way to check the state of the cluster.
 
 ## Step 5: Run a parallel command
 
@@ -100,13 +100,13 @@ Each line is prefixed with the host label. The shell skips failed hosts without 
 
 Any line starting with `*` is intercepted by RadSSH rather than dispatched to remote hosts. Try:
 
-- `*status` — summary of the most recently run command (return code, execution time, per host)
-- `*result` — prints the full output of the most recent command from the buffer
-- `*help` — lists every available `*command` (built-in and from loaded plugins)
+- `*status`—summary of the most recently run command (return code, execution time, per host)
+- `*result`—prints the full output of the most recent command from the buffer
+- `*help`—lists every available `*command` (built-in and from loaded plugins)
 
 ## Step 7: Exit cleanly
 
-Type `*exit` to exit from the shell. (`exit` alone runs the command `exit` on every host and reports results — it does not exit the RadSSH session.)
+Type `*exit` to exit from the shell. (`exit` alone runs the command `exit` on every host and reports results—it doesn't exit the RadSSH session.)
 
 ```text
 RadSSH $ *exit
@@ -119,7 +119,7 @@ You have a verified RadSSH install, a session connected to multiple hosts, a par
 
 ## Next steps
 
-- [Install how-to](../how-to/install.md) — for production or virtual-env installation
-- [Customize configuration](../how-to/customize-configuration.md) — to set up your own settings
-- [Reference → StarCommands](../reference/star-commands.md) — for the full meta-command catalog
-- [Explanation → Architecture](../explanation/architecture.md) — for how the pieces fit together
+- [Install how-to](../how-to/install.md)—for production or virtual-env installation
+- [Customize configuration](../how-to/customize-configuration.md)—to set up your own settings
+- [Reference → StarCommands](../reference/star-commands.md)—for the full meta-command catalog
+- [Explanation → Architecture](../explanation/architecture.md)—for how the pieces fit together

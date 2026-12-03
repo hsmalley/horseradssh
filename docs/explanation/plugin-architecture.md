@@ -6,7 +6,7 @@ RadSSH is extensible through a small, well-documented plugin system. Plugins are
 
 Core features are intentionally minimal: parallel command dispatch, authentication, host key trust, and logging.
 
-Everything else — alias support, targeted grep, TTY mode, port forwarding, custom formatting — is a plugin. The goal is to keep the core small and the user experience flexible.
+Everything else—alias support, targeted grep, TTY mode, port forwarding, custom formatting—is a plugin. The goal is to keep the core small and the user experience flexible.
 
 ## Loading model
 
@@ -28,29 +28,29 @@ Called after a plugin is successfully imported. Receives `defaults`, `auth`, `pl
 
 ### `lookup(name)`
 
-A function that takes a symbolic name and returns an iterator of 3-tuples `(label, hostname_or_socket, socket_or_None)` — the same shape the [lookup how-to](../how-to/write-a-plugin.md#lookup-plugins) documents. The shell uses this to translate plugin-specific names into actual host connections. Returning `None` means "I don't recognize this name".
+A function that takes a symbolic name and returns an iterator of 3-tuples `(label, hostname_or_socket, socket_or_None)`—the same shape the [lookup how-to](../how-to/write-a-plugin.md#lookup-plugins) documents. The shell uses this to translate plugin-specific names into actual host connections. Returning `None` means the plugin doesn't recognize the name.
 
 ### `command_listener(cmd)`
 
-A function that takes a command line and returns the (possibly modified) command line. The shell uses this to inform plugins about each command as it is typed; plugins can also override the command.
+A function that takes a command line and returns the (possibly modified) command line. The shell uses this to inform plugins about each command as it's typed; plugins can also override the command.
 
 ### `star_commands`
 
-A dict mapping `'*command'` strings to `StarCommand` instances (or plain functions, which are auto-converted). The shell hands this dict to the `star_commands` module on import.
+A dict mapping `'*command'` strings to `StarCommand` instances (or plain functions, which are converted automatically). The shell hands this dict to the `star_commands` module on import.
 
 ## StarCommand class
 
 The `StarCommand` class provides:
 
-- `handler` — the callable
-- `synopsis` — one-line description
-- `help_text` — full help text (shown by `*help`)
-- `min_args` / `max_args` — argument count validation
-- `auto_help` — whether `-h`, `--help`, or `-?` among the arguments prints `help_text`; the `min_args`/`max_args` checks always print it when they fire, whether or not `auto_help` is set
-- `version` — optional version string (`radssh/plugins/__init__.py`)
-- `tab_completion` — optional function for tab completion
+- `handler`—the callable
+- `synopsis`—one-line description
+- `help_text`—full help text (shown by `*help`)
+- `min_args` / `max_args`—argument count validation
+- `auto_help`—whether `-h`, `--help`, or `-?` among the arguments prints `help_text`; the `min_args`/`max_args` checks always print it when they fire, whether or not `auto_help` is set
+- `version`—optional version string (`radssh/plugins/__init__.py`)
+- `tab_completion`—optional function for tab completion
 
-If the handler has no docstring and you pass no `help_text`, the fallback fills both attributes with a "not provided" placeholder, so `*help` always has something to print — but a real docstring or `help_text=` is better.
+If the handler has no docstring and you pass no `help_text`, the fallback fills both attributes with a "not provided" placeholder, so `*help` always has something to print—but a real docstring or `help_text=` is better.
 
 ## Settings plumbing
 
@@ -68,10 +68,10 @@ The shell updates the plugin's local `settings` dict before calling `init()`. Th
 
 - Import failures are logged as errors; the shell continues with the rest of the plugins.
 - `init()` failures are also logged, and the shell continues.
-- `lookup()` returning `None` is a signal that the plugin does not handle the name, not a failure.
-- `command_listener()` exceptions are **not** caught: the shell feeds each command line to listeners with no per-listener handler, and the session loop handles only `KeyboardInterrupt` and `EOFError`. A raising listener therefore propagates out of the session loop and ends the shell.
+- `lookup()` returning `None` is a signal that the plugin doesn't handle the name, not a failure.
+- `command_listener()` exceptions aren't** caught: the shell feeds each command line to listeners with no per-listener handler, and the session loop handles only `KeyboardInterrupt` and `EOFError`. A raising listener therefore propagates out of the session loop and ends the shell.
 
-A well-behaved plugin cannot crash the shell; a buggy one can. Keep listener and lookup code defensive.
+A well-behaved plugin can't crash the shell; a buggy one can. Keep listener and lookup code defensive.
 
 ## How to write one
 

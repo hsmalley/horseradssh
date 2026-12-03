@@ -1,6 +1,6 @@
 # Host key verification
 
-How RadSSH verifies remote host keys, and why it does not auto-accept.
+How RadSSH verifies remote host keys, and why it doesn't accept keys automatically.
 
 ## Standard OpenSSH behavior
 
@@ -11,23 +11,23 @@ RadSSH follows the same model as the OpenSSH client:
 - `UserKnownHostsFile` (or the global `GlobalKnownHostsFile`) provides the file to use.
 - The `known_hosts` file is the trust record of every host RadSSH has connected to.
 
-RadSSH reads that file and applies the mode; it does not maintain a separate trust database of its own.
+RadSSH reads that file and applies the mode; it doesn't maintain a separate trust database of its own.
 
 ## Modes
 
 The mode branches on two values only; every other value falls through to the prompt path:
 
-| Mode                                 | Behavior                                                                                                                                                                                                            |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `yes`                                | Refuse any host whose key is not already recorded. Never prompts — an unknown key raises `Missing known_hosts entry for: <host>` and the connection fails.                                                          |
-| `no`                                 | Accept new keys without prompting (adds the key unconditionally). Known-key mismatches still fail validation.                                                                                                       |
-| Anything else (the default is `ask`) | Prompt you to accept an unknown key; mismatches are rejected. `accept-new` and unrecognized values land here too — RadSSH does not implement OpenSSH's accept-new semantics, so you are prompted on every new host. |
+| Mode                                 | Behavior                                                                                                                                                                                                         |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `yes`                                | Refuse any host whose key isn't already recorded. Never prompts—an unknown key raises `Missing known_hosts entry for: <host>` and the connection fails.                                                          |
+| `no`                                 | Accept new keys without prompting (adds the key unconditionally). Known-key mismatches still fail validation.                                                                                                    |
+| Anything else (the default is `ask`) | Prompt you to accept an unknown key; mismatches are rejected. `accept-new` and unrecognized values land here too—RadSSH doesn't implement OpenSSH's accept-new semantics, so you are prompted on every new host. |
 
 The exact mode is controlled by `StrictHostKeyChecking` in the OpenSSH config, not by a RadSSH setting. The 1.x `hostkey.verify` setting is **obsolete** and ignored.
 
-## Why RadSSH prompts instead of auto-accepting
+## Why RadSSH prompts instead of accepting automatically
 
-Host key trust is the foundation of SSH security: an auto-accepted key is indistinguishable from a man-in-the-middle attack. RadSSH therefore defaults to `StrictHostKeyChecking ask`, which prompts before recording a new key.
+Host key trust is the foundation of SSH security: a key accepted automatically is indistinguishable from a man-in-the-middle attack. RadSSH therefore defaults to `StrictHostKeyChecking ask`, which prompts before recording a new key.
 
 ## The `hostkey.verify` setting
 
@@ -35,17 +35,17 @@ This is obsolete. Passing `hostkey.verify=accept_new` prints a warning and is ig
 
 ## Known limitations
 
-The parser in `radssh/known_hosts.py` reads `ssh-rsa`, `ssh-ed25519`, every `ecdsa-sha2-nistp*` curve, and OpenSSH certificate lines (`*-cert-v01@openssh.com` — the embedded key loads, so a cert-pinned host compares on the same name and fingerprint as its plain key).
+The parser in `radssh/known_hosts.py` reads `ssh-rsa`, `ssh-ed25519`, every `ecdsa-sha2-nistp*` curve, and OpenSSH certificate lines (`*-cert-v01@openssh.com`—the embedded key loads, so a cert-pinned host compares on the same name and fingerprint as its plain key).
 
 Lines that remain unreadable:
 
 - `ssh-dss` on Paramiko 4 and 5, where the DSA key class no longer exists
 - Security-key variants `sk-ecdsa-*` / `sk-ssh-ed25519@openssh.com` (paramiko has no key classes for them)
-- `@cert-authority` entries load, but certificate authority (CA) chain validation cannot be performed (paramiko exposes no CA-signature API), so a connection for which such an entry matches is refused outright — fail-closed, with an error naming the marker — rather than validated on a fingerprint comparison that never consulted the CA
+- `@cert-authority` entries load, but certificate authority (CA) chain validation can't be performed (paramiko exposes no CA-signature API), so a connection for which such an entry matches is refused outright—fail-closed, with an error naming the marker—rather than validated on a fingerprint comparison that never consulted the CA
 
 `@revoked` entries are honored: the key they name is refused under any `StrictHostKeyChecking`, matching OpenSSH.
 
-`KnownHosts.load()` logs one line per unreadable entry — `Skipping unloadable key line (<file>:<line>): <line> [<reason>]` — at the `ERROR` level, so the message shows at the default log level. The reason is what `from_line` worked out (`Unsupported key type`, `ssh-dss host keys require Paramiko with DSSKey support`, ...).
+`KnownHosts.load()` logs one line per unreadable entry—`Skipping unloadable key line (<file>:<line>): <line> [<reason>]`—at the `ERROR` level, so the message shows at the default log level. The reason is what `from_line` worked out (`Unsupported key type`, `ssh-dss host keys require Paramiko with DSSKey support`, ...).
 
 What happens to a host whose only pinned key is unreadable:
 
@@ -56,9 +56,9 @@ What happens to a host whose only pinned key is unreadable:
 | `no`                                                | No verification, so no symptom.                                                                                                                                                                     |
 | Any other value (`accept-new`, `off`, unrecognized) | Same as `ask`: you are prompted, and the file grows a duplicate line.                                                                                                                               |
 
-RadSSH also replaces the negotiated key-type preference list with `ssh-ed25519,ecdsa-sha2-nistp256` (or your `HostKeyAlgorithms` setting) when a host yields no readable entries — `ssh-rsa` is no longer offered, matching OpenSSH 8.8, which disabled SHA-1 host signatures; a legacy host with only RSA keys needs an explicit `HostKeyAlgorithms`. The server therefore offers a key type other than the one you pinned.
+RadSSH also replaces the negotiated key-type preference list with `ssh-ed25519,ecdsa-sha2-nistp256` (or your `HostKeyAlgorithms` setting) when a host yields no readable entries—`ssh-rsa` is no longer offered, matching OpenSSH 8.8, which disabled SHA-1 host signatures; a legacy host with only RSA keys needs an explicit `HostKeyAlgorithms`. The server therefore offers a key type other than the one you pinned.
 
-To check what a file parses, use the entry point the shell uses — the module-level `load()`, which substitutes an empty table when the file does not exist. (`matching_keys` yields one `HostKeyEntry` per matching line, never tuples; the `KnownHosts(...)` constructor itself raises `FileNotFoundError` on a missing file.)
+To check what a file parses, use the entry point the shell uses—the module-level `load()`, which substitutes an empty table when the file doesn't exist. (`matching_keys` yields one `HostKeyEntry` per matching line, never tuples; the `KnownHosts(...)` constructor itself raises `FileNotFoundError` on a missing file.)
 
 ```bash
 python -c "from radssh.known_hosts import load; print(list(load('$HOME/.ssh/known_hosts').matching_keys('web1.example.org')))"
