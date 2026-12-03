@@ -22,6 +22,8 @@ import logging
 import os
 import threading
 import warnings
+from collections.abc import Iterable
+from typing import Any
 
 import paramiko
 
@@ -36,10 +38,10 @@ class PlainText:
     PlainText simply saves the string, and returns it. Nothing fancy.
     """
 
-    def __init__(self, plaintext):
+    def __init__(self, plaintext: str) -> None:
         self.plaintext = plaintext
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.plaintext
 
 
@@ -57,16 +59,16 @@ class RSAES_OAEP_Text:
     _decoder_rings: dict[str, PKCS_OAEP] = {}
     _decoder_rings_lock = threading.Lock()
 
-    def __init__(self, ciphertext, oaep_hash="sha1"):
+    def __init__(self, ciphertext: str, oaep_hash: str = "sha1") -> None:
         # Do base64 decode at load time - no sense deferring that potential error
         self.ciphertext = base64.b64decode(ciphertext)
-        self.plaintext = None
+        self.plaintext: str | None = None
         self.oaep_hash = oaep_hash
         # Use a lock to avoid multiple threads decrypting
         self.lock = threading.Lock()
 
     @property
-    def decoder_ring(self):
+    def decoder_ring(self) -> PKCS_OAEP:
         """Shared PKCS_OAEP instance per OAEP hash, built on first use.
 
         Constructing this at class-definition time made the authmgr module
@@ -82,7 +84,7 @@ class RSAES_OAEP_Text:
                 ring = cls._decoder_rings[self.oaep_hash] = PKCS_OAEP(oaep_hash=self.oaep_hash)
             return ring
 
-    def __str__(self):
+    def __str__(self) -> str:
         with self.lock:
             if not self.plaintext:
                 # decrypt_binary returns bytes, and __str__ must return str:
@@ -99,7 +101,7 @@ class RSAES_OAEP_Text:
 _DSSKey = getattr(paramiko, "DSSKey", None)
 
 
-def _dsa_key(*args, **kwargs):
+def _dsa_key(*args: Any, **kwargs: Any) -> Any:
     """Load a DSA key when this Paramiko still ships DSSKey, else fail as SSHException."""
     if _DSSKey is None:
         raise paramiko.SSHException("DSA key support is not available in this Paramiko")
@@ -116,7 +118,9 @@ _KEY_TYPES = (
 )
 
 
-def _importKey(filename, allow_prompt=True, logger=None):
+def _importKey(
+    filename: str, allow_prompt: bool = True, logger: logging.Logger | None = None
+) -> Any:
     """
     Import an SSH private key, trying RSA, ECDSA, Ed25519, and DSA in order.
 
@@ -130,7 +134,7 @@ def _importKey(filename, allow_prompt=True, logger=None):
     deferred_keys - callers guard with os.path.exists().
     """
 
-    def try_types(passphrase, failures):
+    def try_types(passphrase: str | None, failures: list[str]) -> Any:
         """Return a key loaded with `passphrase`, or None if no type matched.
 
         PasswordRequiredException propagates: it means the file is encrypted,
@@ -148,7 +152,7 @@ def _importKey(filename, allow_prompt=True, logger=None):
                     logger.debug("Failed to load %s as %s key\n\t%s", filename, label, repr(e))
         return None
 
-    failures = []
+    failures: list[str] = []
     try:
         key = try_types(None, failures)
     except paramiko.PasswordRequiredException:
@@ -160,7 +164,7 @@ def _importKey(filename, allow_prompt=True, logger=None):
             return RuntimeError(f"private key is passphrase-protected: {filename}")
         for _attempt in range(3):
             passphrase = user_password(f"Enter passphrase for private key [{filename}]: ")
-            round_failures = []
+            round_failures: list[str] = []
             try:
                 key = try_types(passphrase, round_failures)
             except paramiko.PasswordRequiredException:
@@ -200,20 +204,20 @@ class AuthManager:
 
     def __init__(
         self,
-        default_user=None,
-        auth_file="./.radssh_authfile",
-        default_password=None,
-        try_auth_none=True,
-    ):
-        self.keys = []
-        self.passwords = []
-        self.default_passwords = {}
+        default_user: str | None = None,
+        auth_file: str | None = "./.radssh_authfile",
+        default_password: str | None = None,
+        try_auth_none: bool = True,
+    ) -> None:
+        self.keys: list[tuple[str | None, Any]] = []
+        self.passwords: list[tuple[str | None, Any]] = []
+        self.default_passwords: dict[str | None, Any] = {}
         self.try_auth_none = try_auth_none
         self.logger = logging.getLogger("radssh.auth")
         self.import_lock = threading.Lock()
         if default_password:
             self.add_password(PlainText(default_password))
-        self.deferred_keys = {}
+        self.deferred_keys: dict[str, Any] = {}
         if default_user:
             self.default_user = default_user
         else:
@@ -227,7 +231,7 @@ class AuthManager:
         if auth_file:
             self.read_auth_file(auth_file)
 
-    def read_auth_file(self, auth_file):
+    def read_auth_file(self, auth_file: str) -> None:
         """
         Read in settings from an authfile. See docs for example format.
         On POSIX, refuses to load an authfile that group or others can reach:
@@ -326,18 +330,18 @@ class AuthManager:
             # Quietly fail if auth_file cannot be read
             pass
 
-    def add_password(self, password, filter=None):
+    def add_password(self, password: Any, filter: str | None = None) -> None:
         """Append to list of passwords to try based on filtering, but only keep at most one default"""
         if filter:
             self.passwords.append((filter, password))
         else:
             self.default_passwords[None] = password
 
-    def add_key(self, key, filter=None):
+    def add_key(self, key: Any, filter: str | None = None) -> None:
         """Append to a list of explicit keys to try, separate from any agent keys"""
         self.keys.append((filter, key))
 
-    def authenticate(self, T, sshconfig=None):
+    def authenticate(self, T: Any, sshconfig: dict[str, Any] | None = None) -> Any:
         """
         Try available ways to authenticate a paramiko Transport.
         Attempts are made in the following progression:
@@ -471,12 +475,12 @@ class AuthManager:
             T.auth_handler.banner = T.save_banner
         return auth_success
 
-    def interactive_password(self):
+    def interactive_password(self) -> None:
         self.default_passwords[None] = PlainText(
             user_password(f"Please enter a password for ({self.default_user}) :")
         )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"<{self.__class__.__name__} for {self.default_user} : [{len(self.keys):d} Keys, Agent {'Enabled' if self.agent_available else 'Disabled'}, {len(self.passwords):d} Passwords]>"
 
     @property
@@ -489,7 +493,14 @@ class AuthManager:
         """
         return bool(self.agent_connection) and bool(os.environ.get("SSH_AUTH_SOCK"))
 
-    def try_auth(self, T, candidates, as_password=False, auth_user=None, allow_prompt=True):
+    def try_auth(
+        self,
+        T: Any,
+        candidates: Iterable[tuple[str | None, Any]],
+        as_password: bool = False,
+        auth_user: str | None = None,
+        allow_prompt: bool = True,
+    ) -> Any:
         if not auth_user:
             auth_user = self.default_user
         for filter, value in candidates:
@@ -568,7 +579,7 @@ class AuthManager:
         return None
 
 
-def dump_auth(sample, show_secrets=False):
+def dump_auth(sample: AuthManager, show_secrets: bool = False) -> None:
     """Print one AuthManager's contents for inspection.
 
     Passwords stay masked unless show_secrets: diagnostic output lands in
@@ -626,7 +637,7 @@ def dump_auth(sample, show_secrets=False):
         print(f"Authfile includes a default password [{shown}]{hint}")
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> None:
     import sys
 
     argv = list(sys.argv[1:] if argv is None else argv)
