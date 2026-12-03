@@ -18,6 +18,7 @@ of just padding out the local Send-Q buffer with unsendable data.
 
 import struct
 import threading
+from typing import Any
 
 import paramiko
 
@@ -71,7 +72,7 @@ class KeepAlive:
     sends some response, even if it is a failure, to set the Event.
     """
 
-    def __init__(self, transport, threshold=5):
+    def __init__(self, transport: Any, threshold: int = 5) -> None:
         self.transport = transport
         self.threshold = threshold
         # Save the slot this overwrites: the docstring above names the risk
@@ -81,14 +82,14 @@ class KeepAlive:
         self.transport.completion_event = threading.Event()
         self.pending_count = 0
 
-    def restore(self):
+    def restore(self) -> None:
         """Put transport.completion_event back the way KeepAlive found it."""
         if self._prior_event is _ABSENT:
             self.transport.__dict__.pop("completion_event", None)
         else:
             self.transport.completion_event = self._prior_event
 
-    def ping(self):
+    def ping(self) -> bool:
         m = paramiko.Message()
         m.add_byte(struct.pack("b", paramiko.common.MSG_GLOBAL_REQUEST))
         m.add_string("keepalive@openssh.com")

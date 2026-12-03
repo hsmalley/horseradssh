@@ -28,6 +28,7 @@ import platform
 import sys
 import threading
 import time
+from typing import Any, cast
 
 import cryptography
 import paramiko
@@ -39,14 +40,14 @@ import radssh
 # 4+ and no longer consulted anywhere.
 
 
-def start_thread(event):
+def start_thread(event: threading.Event) -> threading.Thread:
     """
     Start a thread that waits on a given event, then terminates.
     Used for determining how many threads can be successfully
     started before Python or OS reaches an upper limit.
     """
 
-    def dummy_thread(event):
+    def dummy_thread(event: threading.Event) -> None:
         """
         Simply wait on event to keep thread active.
         """
@@ -57,7 +58,7 @@ def start_thread(event):
     return t
 
 
-def linux_distribution_info():
+def linux_distribution_info() -> tuple[str, ...] | None:
     """Best-effort (name, version, id) tuple from the optional distro module.
 
     Returns None when distro is not installed, when it no longer provides
@@ -73,7 +74,7 @@ def linux_distribution_info():
     if getter is None:
         return None
     try:
-        return getter()
+        return cast(tuple[str, ...] | None, getter())
     except Exception:
         return None
 
@@ -102,7 +103,7 @@ if __name__ == "__main__":
     # Test runtime limits of open files and threads
     print("\nChecking runtime limits...")
     # Bare annotation: the list holds file handles first, then threads
-    lim: list = []
+    lim: list[Any] = []
     t0 = time.time()
     try:
         for _x in range(10000):
