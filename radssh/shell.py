@@ -142,6 +142,9 @@ def shell(cluster, logdir=None, playbackfile=None, defaults=None):
                 try:
                     cmd = next(playbackfile)
                     print("{} {}".format(defaults["shell.prompt"], cmd.strip()))
+                    # Recorded lines are already post-rewrite; safeguards
+                    # still get the same line the recorder checked
+                    raw_cmd = cmd
                 except StopIteration:
                     return
             else:
@@ -150,6 +153,11 @@ def shell(cluster, logdir=None, playbackfile=None, defaults=None):
                 except KeyboardInterrupt:
                     print("\n<Ctrl-C> during input\nUse EOF (<Ctrl-D>) or *exit to exit shell\n")
                     continue
+                # Safeguards match the line as typed: capture it before any
+                # listener rewrites it (star_cd's "cd <dir>; " prefix used to
+                # turn `reboot` into `cd /var; reboot`, making
+                # commands.forbidden/restricted see "cd")
+                raw_cmd = cmd
                 # Feed command line to any registered listeners from plugins
                 for feed in command_listeners:
                     feed_result = feed(cmd)
@@ -162,12 +170,14 @@ def shell(cluster, logdir=None, playbackfile=None, defaults=None):
                 if logdir:
                     with open(os.path.join(logdir, "session.commands"), "a") as f:
                         f.write(f"{cmd}\n")
-            args = cmd.split()
-            if len(args) > 0:
-                if os.path.basename(args[0]) == "sudo" and len(args) > 1:
-                    initial_command = os.path.basename(args[1])
+            # Safeguards run against the line as entered, ahead of the
+            # listener rewrite in effect (see raw_cmd above)
+            safeguard_args = raw_cmd.split()
+            if safeguard_args:
+                if os.path.basename(safeguard_args[0]) == "sudo" and len(safeguard_args) > 1:
+                    initial_command = os.path.basename(safeguard_args[1])
                 else:
-                    initial_command = os.path.basename(args[0])
+                    initial_command = os.path.basename(safeguard_args[0])
                 if initial_command in defaults["commands.forbidden"].split(","):
                     print(f"You really don't want to run {initial_command} without a TTY, do you?")
                     continue
@@ -181,6 +191,8 @@ def shell(cluster, logdir=None, playbackfile=None, defaults=None):
                     confirm = input("Enter '100%' if completely sure: ")
                     if confirm != "100%":
                         continue
+            args = cmd.split()
+            if len(args) > 0:
                 if args[0].startswith("#"):
                     # Comment
                     continue

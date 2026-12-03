@@ -1,0 +1,85 @@
+"""Safeguard ordering: forbidden/restricted match the line as typed.
+
+The checks used to run after the command_listeners loop, so *cd's rewrite
+(`reboot` -> `cd /var; reboot`) made initial_command "cd" and both lists
+slid past. These tests drive the real shell() loop with a scripted stdin
+and *cd's listener active, and pin both that the bypass is closed and that
+the rewrite itself still reaches dispatch.
+"""
+
+import radssh.plugins.star_cd as star_cd_plugin
+import radssh.shell
+from radssh import config
+from radssh.console import RadSSHConsole, monochrome
+from radssh.ssh import Cluster
+
+
+def _run_shell(monkeypatch, lines, *, forbidden="", restricted="", playback=None):
+    defaults = config.load_default_settings()
+    defaults["commands.forbidden"] = forbidden
+    defaults["commands.restricted"] = restricted
+    defaults["show_altered_commands"] = "off"
+    # curr_dir != "~" is what makes the listener rewrite every line
+    monkeypatch.setitem(star_cd_plugin.settings, "curr_dir", "/var")
+    monkeypatch.setattr(radssh.shell, "command_listeners", [star_cd_plugin.command_listener])
+
+    scripted = iter(lines)
+
+    def fake_input(prompt=""):
+        try:
+            return next(scripted)
+        except StopIteration:
+            raise EOFError from None
+
+    monkeypatch.setattr("builtins.input", fake_input)
+    cluster = Cluster(
+        [],
+        console=RadSSHConsole(formatter=monochrome),
+        defaults={"ssh_config": "", "output_mode": "stream"},
+    )
+    run_calls = []
+    monkeypatch.setattr(
+        cluster, "run_command", lambda cmd, initial_input=None: run_calls.append(cmd) or {}
+    )
+    radssh.shell.shell(cluster, logdir=None, playbackfile=playback, defaults=defaults)
+    return run_calls
+
+
+def test_restricted_command_still_prompts_after_star_cd_rewrite(monkeypatch, capsys):
+    run_calls = _run_shell(monkeypatch, ["reboot", ""], restricted="reboot")
+    out = capsys.readouterr().out
+    assert 'STOP! "reboot" is listed as a restricted command' in out
+    assert run_calls == []  # declined at the prompt: nothing dispatched
+
+
+def test_forbidden_command_blocks_after_star_cd_rewrite(monkeypatch, capsys):
+    run_calls = _run_shell(monkeypatch, ["vi /etc/hosts"], forbidden="vi")
+    out = capsys.readouterr().out
+    assert "You really don't want to run vi" in out
+    assert run_calls == []
+
+
+def test_sudo_relative_restriction_matches_the_typed_line(monkeypatch, capsys):
+    # sudo reboot: the safeguard resolves args[1] ("reboot"), and the *cd
+    # prefix must not bury it either
+    run_calls = _run_shell(monkeypatch, ["sudo reboot", ""], restricted="reboot")
+    out = capsys.readouterr().out
+    assert 'STOP! "reboot"' in out
+    assert run_calls == []
+
+
+def test_unrestricted_command_still_dispatches_with_the_rewrite(monkeypatch, capsys):
+    # Moving the checks must not stop the listener: dispatch still sees
+    # the rewritten line
+    run_calls = _run_shell(monkeypatch, ["uptime"])
+    capsys.readouterr()
+    assert run_calls == ["cd /var; uptime"]
+
+
+def test_playback_lines_are_still_enforced(monkeypatch, capsys):
+    # Playback skips the listeners (lines are recorded post-rewrite), but
+    # the safeguard still applies to them
+    run_calls = _run_shell(monkeypatch, [""], restricted="reboot", playback=iter(["reboot"]))
+    out = capsys.readouterr().out
+    assert 'STOP! "reboot"' in out
+    assert run_calls == []
