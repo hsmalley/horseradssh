@@ -4,8 +4,11 @@ import os
 import warnings
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 
-from radssh.authmgr import AuthManager
+from radssh.authmgr import AuthManager, RSAES_OAEP_Text
+from radssh.pkcs import PKCS_OAEP
 
 posix_only = pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
 
@@ -34,6 +37,38 @@ def test_default_user_keeps_the_documented_env_precedence(monkeypatch):
     assert AuthManager(auth_file=None, try_auth_none=False).default_user == "from_user"
     monkeypatch.setenv("SSH_USER", "from_ssh_user")
     assert AuthManager(auth_file=None, try_auth_none=False).default_user == "from_ssh_user"
+
+
+def test_pkcs_password_line_decrypts_to_text(tmp_path, monkeypatch):
+    # Pre-fix: RSAES_OAEP_Text.__str__ returned the raw bytes from
+    # decrypt_binary; str() then raised TypeError and try_auth's defensive
+    # "Unusable password value" catch skipped the entry — every PKCSOAEP
+    # line silently failed to authenticate in Python 3
+    home = tmp_path / "home"
+    (home / ".ssh").mkdir(parents=True)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    keyfile = home / ".ssh" / "id_rsa"
+    keyfile.write_bytes(
+        key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.TraditionalOpenSSL,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+    )
+    monkeypatch.setenv("HOME", str(home))
+    # Fresh ring so it is built against this test's key, not whatever an
+    # earlier test in the session decrypted with
+    monkeypatch.setattr(RSAES_OAEP_Text, "_decoder_ring", None)
+
+    legacy = PKCS_OAEP(str(keyfile)).encrypt("legacy-pw")
+    authfile = tmp_path / "auth"
+    authfile.write_text(f"PKCSOAEP|*|{legacy}\n")
+    authfile.chmod(0o600)
+
+    manager = AuthManager(auth_file=str(authfile), try_auth_none=False)
+
+    loaded = {str(entry) for _filter, entry in manager.passwords}
+    assert loaded == {"legacy-pw"}
 
 
 def test_read_auth_file_expands_home(tmp_path, monkeypatch):

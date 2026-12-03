@@ -79,7 +79,11 @@ class RSAES_OAEP_Text:
     def __str__(self):
         with self.lock:
             if not self.plaintext:
-                self.plaintext = self.decoder_ring.decrypt_binary(self.ciphertext)
+                # decrypt_binary returns bytes, and __str__ must return str:
+                # the TypeError that raised was swallowed by try_auth's
+                # "Unusable password value" skip, so every PKCSOAEP entry
+                # silently failed to authenticate in Python 3
+                self.plaintext = self.decoder_ring.decrypt_binary(self.ciphertext).decode()
         return self.plaintext
 
 
