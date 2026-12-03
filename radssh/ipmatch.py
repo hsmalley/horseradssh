@@ -9,6 +9,7 @@ raises ValueError (netaddr raised AddrFormatError, which callers caught).
 
 import ipaddress
 from collections.abc import Iterator
+from typing import Any
 
 __all__ = ["parse_address", "parse_network", "glob_addresses", "glob_contains"]
 
@@ -63,3 +64,17 @@ def glob_addresses(value: str) -> Iterator[ipaddress.IPv4Address | ipaddress.IPv
 def glob_contains(value: str, address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     """True if address falls inside the fourth-octet glob (at most 256 checks)."""
     return any(candidate == address for candidate in glob_addresses(value))
+
+
+def peer_address(t: Any) -> tuple[Any, Any]:
+    """(host, port) of the connection's far end.
+
+    A tunneled Transport wraps a Channel whose getpeername() reports the
+    jump host's socket - the wrong answer for %ip%, *enable, *info, the
+    CheckHostIP pass, and authfile filter matching. connection_worker
+    stamps the configured target on such transports as radssh_peer; direct
+    sockets fall back to getpeername(). This is the only way to name a
+    connection's far end.
+    """
+    peer = getattr(t, "radssh_peer", None)
+    return peer if peer is not None else t.getpeername()

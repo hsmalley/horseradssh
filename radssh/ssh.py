@@ -36,7 +36,7 @@ from . import config, known_hosts
 from .authmgr import AuthManager
 from .console import RadSSHConsole, user_password
 from .dispatcher import Dispatcher, UnfinishedJobs
-from .ipmatch import glob_addresses, parse_address, parse_network
+from .ipmatch import glob_addresses, parse_address, parse_network, peer_address
 from .keepalive import KeepAlive, ServerNotResponding
 from .results import HostResult
 from .streambuffer import StreamBuffer
@@ -249,19 +249,6 @@ def limit_transport_algorithms(sshconfig, transport, setting, attribute, label, 
             log.debug("Ignoring %s %s (not supported by Paramiko)", noun, name)
     setattr(transport, attribute, tuple(preferred))
     log.debug("Setting Paramiko %s to %s", attribute, getattr(transport, attribute))
-
-
-def peer_address(t):
-    """(host, port) of the connection's far end.
-
-    A tunneled Transport wraps a Channel whose getpeername() reports the
-    jump host's socket - the wrong answer for %ip%, *enable, *info, and the
-    CheckHostIP pass. connection_worker stamps the configured target on
-    such transports as radssh_peer; direct sockets fall back to
-    getpeername().
-    """
-    peer = getattr(t, "radssh_peer", None)
-    return peer if peer is not None else t.getpeername()
 
 
 def connection_worker(host, conn, auth, sshconfig=None):

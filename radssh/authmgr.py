@@ -27,7 +27,7 @@ import paramiko
 
 from .config import default_username
 from .console import user_password
-from .ipmatch import glob_contains, parse_address, parse_network
+from .ipmatch import glob_contains, parse_address, parse_network, peer_address
 from .pkcs import PKCS_OAEP
 
 
@@ -507,7 +507,10 @@ class AuthManager:
                 self.logger.error("Remote dropped connection")
                 return None
             if filter and filter != "*":
-                remote_ip = parse_address(T.getpeername()[0])
+                # peer_address, not getpeername: on a tunneled transport
+                # the socket is the jump host, and the filter scopes a
+                # password to the TARGET's network
+                remote_ip = parse_address(peer_address(T)[0])
                 try:
                     if not glob_contains(filter, remote_ip):
                         continue
@@ -528,7 +531,7 @@ class AuthManager:
                         continue
 
                     self.logger.debug(
-                        "Trying password (%s) for %s", "*" * len(key), T.getpeername()[0]
+                        "Trying password (%s) for %s", "*" * len(key), peer_address(T)[0]
                     )
                     # Quirky Force10 servers seem to request further password attempt
                     # for a second stage - retry password as long as it is listed as an option
@@ -542,7 +545,7 @@ class AuthManager:
                     # deferred loading, so don't try to lookup in dict as its not hashable, and
                     # can't be used as a dict key.
                     self.logger.debug(
-                        "Trying private key (%s) for %s", repr(value), T.getpeername()[0]
+                        "Trying private key (%s) for %s", repr(value), peer_address(T)[0]
                     )
                     if isinstance(value, paramiko.AgentKey) or value not in self.deferred_keys:
                         # Not deferred - the value IS the key

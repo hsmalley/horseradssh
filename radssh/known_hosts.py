@@ -29,6 +29,7 @@ from collections import defaultdict
 import paramiko
 
 from .console import user_input
+from .ipmatch import peer_address
 
 # Keep a dict of the files we have loaded
 _loaded_files: dict = {}
@@ -191,11 +192,10 @@ def verify_transport_key(t, hostname, port, sshconfig):
     add_ip_entry = False
     verify_ip = None
     if sshconfig.get("checkhostip", "no") == "yes":
-        # Tunneled transports carry the configured target (radssh_peer, see
-        # ssh.peer_address); getpeername there reports the jump host, which
-        # would compare the target's key against the jump host's line
-        peer = getattr(t, "radssh_peer", None)
-        verify_ip = peer[0] if peer else t.getpeername()[0]
+        # peer_address carries the configured target for tunneled transports;
+        # getpeername there reports the jump host, which would compare the
+        # target's key against the jump host's line
+        verify_ip = peer_address(t)[0]
         add_ip_entry = check_record(verify_ip, is_ip=True)
 
     if not add_host_entry and not add_ip_entry:

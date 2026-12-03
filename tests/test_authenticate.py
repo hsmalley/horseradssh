@@ -102,3 +102,29 @@ def test_auth_none_uses_the_ssh_config_user():
     sshconfig = dict(_SSH_CONFIG, user="bob")
     assert auth.authenticate(transport, sshconfig)
     assert transport.auth_none_calls == ["bob"]
+
+
+def test_try_auth_filters_match_the_tunneled_target_not_the_jump_host():
+    # R2: try_auth resolved the peer with getpeername(), which on a
+    # tunneled Transport reports the jump host's socket - a password
+    # scoped to one network was offered to hosts in another, and a
+    # target-scoped password was skipped.
+    class _TunneledTransport(_StubTransport):
+        def __init__(self):
+            super().__init__()
+            self.passwords = []
+            self.radssh_peer = ("192.0.2.7", 22)  # stamped configured target
+
+        def getpeername(self):
+            return ("10.9.9.9", 22)  # the jump host's socket
+
+        def auth_password(self, username, password):
+            self.passwords.append((username, password))
+            return []  # no further password stage
+
+    transport = _TunneledTransport()
+    auth = AuthManager("tester", auth_file=None)
+    candidates = [("192.0.2.*", "target-secret"), ("10.9.9.*", "jump-secret")]
+    auth.try_auth(transport, candidates, as_password=True, auth_user="bob")
+    # The target's filter matched; the jump-scoped password never went out
+    assert transport.passwords == [("bob", "target-secret")]
