@@ -56,6 +56,10 @@ version = { attr = "radssh.version" }
 # Syntax floor equals requires-python (the oldest supported Python). The
 # development interpreter is .python-version; ruff may emit anything valid
 # on 3.14.
+# Note: Python 3.14's grammar accepts `except A, B:` as a tuple catch, so
+# ruff format normalizes parenthesized multi-type except clauses to that bare
+# form and will strip hand-added parens. Write multi-type excepts bare (or
+# split them into separate clauses); re-parenthesizing fights the formatter.
 target-version = "py314"
 line-length = 100
 extend-exclude = [

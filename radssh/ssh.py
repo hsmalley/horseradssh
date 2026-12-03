@@ -309,15 +309,18 @@ def prime_persistent_session(s, stdout):
         # Read the queued data as the remote host prompt
         # to check for command completion if we get the prompt again
         data = s.recv(2048)
-        # recv() yields bytes: splitting on the str "\n" raised TypeError,
-        # which the except clause below does not catch
-        prompt_lines = [x.strip() for x in data.split(b"\n") if x.strip()]
-        prompt = prompt_lines[-1]
-        stdout.push(f"\n=== Start of Exec: Prompt is [{prompt}] ===\n\n")
-        return prompt
-    except TimeoutError, IndexError:
+    except TimeoutError:
+        pass
+    # recv() yields bytes: splitting on the str "\n" raised TypeError, which
+    # nothing used to catch. Timeout and "no usable prompt line" are separate
+    # outcomes here rather than one merged handler, so neither can mask the other.
+    prompt_lines = [x.strip() for x in data.split(b"\n") if x.strip()]
+    if not prompt_lines:
         stdout.push(f"\n=== Start of Exec: Failed to read prompt [{data}] ===\n\n")
         return None
+    prompt = prompt_lines[-1]
+    stdout.push(f"\n=== Start of Exec: Prompt is [{prompt}] ===\n\n")
+    return prompt
 
 
 def _uses_persistent_session(t):
