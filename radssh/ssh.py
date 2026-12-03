@@ -645,8 +645,6 @@ class Cluster:
         # Transient connect failures (reset/EOF while a fleet is still booting)
         # get bounded, jittered second chances before the session starts
         self._retry_failed_connects()
-        # Start remainder of dispatcher threads
-        self.dispatcher.start_threads(len(self.connections))
 
     @contextlib.contextmanager
     def settings(self, **overrides):

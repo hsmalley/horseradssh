@@ -39,13 +39,6 @@ import radssh
 # 4+ and no longer consulted anywhere.
 
 
-def open_file(name):
-    """
-    Return an open file object.
-    """
-    return open(name)
-
-
 def start_thread(event):
     """
     Start a thread that waits on a given event, then terminates.
@@ -108,11 +101,14 @@ if __name__ == "__main__":
 
     # Test runtime limits of open files and threads
     print("\nChecking runtime limits...")
-    lim = []
+    # Bare annotation: the list holds file handles first, then threads
+    lim: list = []
     t0 = time.time()
     try:
         for _x in range(10000):
-            lim.append(open_file(os.devnull))
+            # The point of this loop is to hold the handles open until the
+            # finally block closes them — a context manager measures nothing
+            lim.append(open(os.devnull))  # noqa: SIM115
     except Exception as e:
         print(f"  System is able to open a maximum of {len(lim):d} concurrent files")
         print(f"    Attempting to open file #{len(lim) + 1:d} reported ({repr(e)})")
