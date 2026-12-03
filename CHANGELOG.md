@@ -4,6 +4,10 @@ A concise index of what changed, in [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-03
+
+Second fork release, cut the same day as 2.0.0: the code review round (thirteen fixes, each with a regression test behind it) plus three fixes that missed the first cut. It also carries the removal of the long-deprecated `include_agent`/`include_userkeys` arguments—a breaking change in a minor release, decided by the maintainer.
+
 - **Authfile dump keeps its promise:** `python -m radssh.authmgr --show-secrets` printed `<PlainText object at 0x…>` for the default-password slot instead of the secret it reveals everywhere else. The slot prints the value now.
 
 - **Deprecated API removed:** `AuthManager()` no longer accepts `include_agent`/`include_userkeys`. Both were ignored under a `FutureWarning` since the second review—`ssh_config` (`IdentitiesOnly`/`IdentityFile`) owns that policy—and no caller passed them. Callers still passing either now get a `TypeError`.
