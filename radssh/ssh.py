@@ -864,26 +864,27 @@ class Cluster:
             "%host%": str(target),
             "%ip%": t.getpeername()[0] if isinstance(t, paramiko.Transport) else "0.0.0.0",  # nosec B104
             "%ssh_version%": t.remote_version
-            if isinstance(t, paramiko.Transport)
+            if isinstance(t, paramiko.Transport) and t.remote_version
             else "No Connection",
             "%uuid%": str(self.uuid),
         }
         if self.mux:
-            auto_vars["%mux%"] = self.mux.get(target, "")
+            mux_value = self.mux.get(target, "")
+            if isinstance(mux_value, bytes):
+                # multiplex() stores raw stdout fragments (bytes); the command
+                # line below is str, and replace() rejects bytes outright
+                mux_value = mux_value.decode(self.defaults["character_encoding"], "replace")
+            auto_vars["%mux%"] = mux_value
         if target in self.reverse_port:
             port = self.reverse_port[target]
             auto_vars["%port%"] = f"{int(port):d}"
             auto_vars["%tunnel%"] = f"127.0.0.1:{int(port):d}"
 
+        # Every auto value is a str (decoded or guarded above), so plain
+        # replace() cannot fail; user variables come from input() or *vars
         for v in vars:
             if v in auto_vars:
-                try:
-                    cmd = cmd.replace(v, auto_vars[v])
-                except Exception as e:
-                    self.console.q.put(
-                        (("EXCEPTION", True), f"Substituting {v} for {target}: {str(e)}")
-                    )
-                    return None
+                cmd = cmd.replace(v, auto_vars[v])
             else:
                 if v not in self.user_vars:
                     x = input(f"Missing variable setting for {v}\nEnter value : ")

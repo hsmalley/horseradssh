@@ -197,3 +197,43 @@ def test_run_command_abandons_batch_when_result_polling_keeps_failing():
         assert any("Abandoned" in text for _tag, text in messages)
     finally:
         cluster.close_connections()
+
+
+def test_prep_command_substitutes_mux_bytes_instead_of_skipping_the_host():
+    from radssh.console import RadSSHConsole, monochrome
+
+    cluster = ssh.Cluster(
+        [], console=RadSSHConsole(formatter=monochrome), defaults={"ssh_config": ""}
+    )
+    try:
+        cluster.connections = {"node1": object()}
+        # multiplex() stores raw stdout fragments: bytes
+        cluster.mux = {"node1": b"/mnt/brickA /mnt/brickB"}
+        # Pre-fix: replace() got bytes, raised TypeError, and prep_command
+        # returned None — run_command then skipped the host entirely, so any
+        # template using %mux% ran on none of the multiplexed hosts
+        assert cluster.prep_command("mount %mux%", "node1") == "mount /mnt/brickA /mnt/brickB"
+    finally:
+        cluster.close_connections()
+
+
+def test_prep_command_names_the_missing_version_for_a_transport_that_never_identified():
+    from radssh.console import RadSSHConsole, monochrome
+
+    class _SilentTransport(paramiko.Transport):
+        # Transport.__init__ never ran (no socket), so remote_version is unset
+        def __init__(self):
+            self.remote_version = None
+
+        def getpeername(self):
+            return ("10.0.0.9", 22)
+
+    cluster = ssh.Cluster(
+        [], console=RadSSHConsole(formatter=monochrome), defaults={"ssh_config": ""}
+    )
+    try:
+        cluster.connections = {"node1": _SilentTransport()}
+        # Pre-fix: remote_version None went straight into replace() and raised
+        assert cluster.prep_command("echo %ssh_version%", "node1") == "echo No Connection"
+    finally:
+        cluster.close_connections()
