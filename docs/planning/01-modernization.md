@@ -14,8 +14,8 @@ Prerequisite for everything below: nothing new gets built until the package impo
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | 0.1 | Replace `imp` with `importlib.util.spec_from_file_location` + `module_from_spec` + `exec_module`; keep `load_plugin()` and `discover_plugin()` signatures | `radssh/core_plugins/__init__.py:89,154-155`                                      |
 | 0.2 | Replace `paramiko.__version_info__` with a release-tolerant version read                                                                                  | `radssh/__main__.py:36`                                                           |
-| 0.3 | Gate DSA behind `getattr(paramiko, 'DSSKey', None)`; drop `ssh-dss` from default key preferences                                                          | `radssh/authmgr.py:156-177`, `radssh/known_hosts.py:386-395`, `radssh/ssh.py:258` |
-| 0.4 | Fix `StarCommand` help attribute typo (`self.synopsis` to `self.help_text`)                                                                               | `radssh/core_plugins/__init__.py:117`                                             |
+| 0.3 | Gate DSA behind `getattr(paramiko, 'DSSKey', None)`; drop `ssh-dss` from the keys preferred by default                                                    | `radssh/authmgr.py:156-177`, `radssh/known_hosts.py:386-395`, `radssh/ssh.py:258` |
+| 0.4 | Fix the typo in `StarCommand`'s help attribute (`self.synopsis` to `self.help_text`)                                                                      | `radssh/core_plugins/__init__.py:117`                                             |
 | 0.5 | Add `auto_tty` to embedded defaults; read with `.get()`                                                                                                   | `radssh/config.py`, `radssh/shell.py:486`                                         |
 | 0.6 | Make `PKCS_OAEP` construction lazy; accept `BEGIN OPENSSH PRIVATE KEY` format                                                                             | `radssh/authmgr.py:50`, `radssh/pkcs.py:115-129`                                  |
 | 0.7 | Guard history expansion against `IndexError` (`!$` empty history, `!nnn` past end)                                                                        | `radssh/core_plugins/alias.py:71,77-79`                                           |
@@ -29,7 +29,7 @@ Exit test: on Python 3.14+, `python -m radssh` prints the diagnostic report inst
 | #   | Change                                                                                                                 | Files                           |
 | --- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | 1.1 | `pyproject.toml` with `requires-python`, real Paramiko bounds, build metadata; `setup.py` becomes a shim or is deleted | new `pyproject.toml`            |
-| 1.2 | Derive the system plugin directory from the package location, not `sys.argv[0]`                                        | `radssh/shell.py:347-350`       |
+| 1.2 | Derive the built-in plugin directory from the package location, not `sys.argv[0]`                                      | `radssh/shell.py:347-350`       |
 | 1.3 | Single package layout: one import path for plugins; remove the build-time copy into `radssh/plugins/`                  | `setup.py:23-33`                |
 | 1.4 | Console script entry points, only after 1.2                                                                            | `pyproject.toml`                |
 | 1.5 | Dev toolchain: `.python-version`, `uv.lock`, dev group with `pytest`, `ruff`, `mypy`                                   | new files                       |
@@ -44,7 +44,7 @@ Exit test: `uv sync && uv run radssh *help` lists plugins in a fresh `uv` enviro
 | --- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | 2.1 | Convert `tests/dispatcher.py` and `tests/pkcs.py` to pytest; add one regression test per Phase 0 fix | The audit existed because nothing caught the pre-fork critical defects |
 | 2.2 | CI matrix: Python 3.14-3.15, Paramiko 4.x and 5.x, `ruff`, `mypy`                                    | Latent failures are scheduled, not hypothetical                        |
-| 2.3 | Packaging job: build sdist and wheel, assert the plugin tree ships                                   | Would have caught the pre-fork wheel missing the plugin tree           |
+| 2.3 | Packaging job: build sdist and wheel, assert the plugin tree is packaged                             | Would have caught the pre-fork wheel missing the plugin tree           |
 | 2.4 | **Scale baseline benchmark** (done: [baseline.md](baseline.md))—see below                            | Gate on D4                                                             |
 
 ### Scale baseline benchmark (new work, not in the audit)
@@ -55,7 +55,7 @@ The benchmark must record, for N in 10, 100, 500, 1000:
 
 - wall time to establish all connections
 - wall time for one short command (`hostname`) to complete on all hosts
-- peak thread count, file-descriptor count, and RSS
+- the peak number of threads, file-descriptor count, and RSS
 - failure count and error classes at each N
 
 Suggested harness: a containerized fleet of `sshd` containers on one host (loopback latency, so the numbers measure RadSSH overhead, not the network) plus one real-cluster run for external validity.

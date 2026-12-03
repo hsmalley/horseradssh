@@ -81,7 +81,7 @@ chmod 600 ~/.radssh_auth
 
 ## Audit the AuthFile
 
-> **Warning:** `python -m radssh.authmgr <file>` prints every stored password in cleartext to the terminal. Run it only where nobody can read your screen, and clear your scrollback afterward.
+> **Warning:** `python -m radssh.authmgr <file>` prints every stored password in cleartext to the terminal. Only run it where nobody can read your screen, and clear your scrollback afterward.
 
 With no arguments, the command prints its usage text only:
 

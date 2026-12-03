@@ -4,7 +4,7 @@
 
 ### What's RadSSH?
 
-A Python package that builds on Paramiko to give you a parallel shell-like environment: connect to dozens or hundreds of hosts, run commands in parallel, and get consolidated output.
+A Python package that builds on Paramiko to give you a parallel shell-like environment: connect to dozens or hundreds of hosts, run commands in parallel, and get combined output.
 
 ### How do I install RadSSH?
 
@@ -28,11 +28,11 @@ No. RadSSH targets Linux and macOS: the shell imports `readline`, `fcntl`, and `
 
 Linux, macOS, and other Unix hosts, plus Linux-based appliances and Cisco switches running Internetwork Operating System (IOS). Switches and similar devices may need explicit configuration—add the SSH server version string to `force_tty` (see the next question), and some devices need `try_auth_none=on`.
 
-### Can I use wildcard host names?
+### Can I use wildcards for host names?
 
 No direct expansion. Use bash expansion: `webfarm_{001..025}`, or pass a file with `cat hosts.txt`. Custom plugins can also translate names into hosts.
 
-Connect arguments also accept a single IP address, a Classless Inter-Domain Routing (CIDR) network, or a fourth-octet glob (`10.0.0.5`, `10.0.0.0/24`, `192.168.65.100-120`). Keep networks small: a CIDR expands to every address in the range and RadSSH attempts a connection to each one. Networks larger than 65536 addresses (anything below `/16`) are refused with a message instead of expanded, so `10.0.0.0/8` is rejected rather than turned into 16 million connection attempts.
+Connect arguments also accept a single IP address, a Classless Inter-Domain Routing (CIDR) network, or a fourth-octet glob (`10.0.0.5`, `10.0.0.0/24`, `192.168.65.100-120`). Keep networks small: a CIDR expands to every address in the range and RadSSH connects to each one. Networks larger than 65536 addresses (anything below `/16`) are refused with a message instead of expanded, so `10.0.0.0/8` is rejected rather than turned into 16 million connections.
 
 ### Does RadSSH work with Cisco or force10 switches?
 
@@ -62,7 +62,7 @@ Yes. The default resolves `$SSH_USER` first, then `$USER` or `$USERNAME`, then t
 
 By default RadSSH prompts before trusting a host whose key isn't in `~/.ssh/known_hosts` (it refuses only when `StrictHostKeyChecking yes` is set). Run `ssh <host>` once to record the key, or relax `StrictHostKeyChecking` in `~/.ssh/config`—that trades some security for convenience. For the full picture, see [Explanation → Host key verification](../explanation/host-key-verification.md) and [How-to → Secure credentials](../how-to/secure-credentials.md).
 
-### Plugins failed to load
+### Plugins didn't load
 
 Plugins are optional. A load failure is a warning, not an error. Use `python -m radssh.plugins list` to see which failed and why. Most failures mean a plugin needs a Python module that's not installed—the bundled plugins need only the standard library, while third-party plugins can depend on anything. Install the missing dependency, or add the plugin name to `disable_plugins`.
 

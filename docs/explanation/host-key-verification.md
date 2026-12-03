@@ -27,9 +27,9 @@ The exact mode is controlled by `StrictHostKeyChecking` in the OpenSSH config, n
 
 ## Why RadSSH prompts instead of accepting automatically
 
-Host key trust is the foundation of SSH security: a key accepted automatically is indistinguishable from a man-in-the-middle attack. RadSSH therefore defaults to `StrictHostKeyChecking ask`, which prompts before recording a new key.
+Host key trust is the foundation of SSH security: a key accepted automatically is indistinguishable from a man-in-the-middle attack. For that reason, RadSSH defaults to `StrictHostKeyChecking ask`, which prompts before recording a new key.
 
-Answering `a` (accept every subsequent key) sets a process-wide flag: every later host key in the same process is recorded without asking. A new shell session resets it at startup (`radssh_shell_main`), so the scope is one session for the shell. API users who embed `Cluster` share one flag for the life of the process - don't leave `a` armed across connects to hosts you haven't verified.
+Answering `a` (accept every key after this one) sets a process-wide flag: every later host key in the same process is recorded without asking. A new shell session resets it at startup (`radssh_shell_main`), so the scope is one session for the shell. API users who embed `Cluster` share one flag for the life of the process - don't leave `a` armed across connects to hosts you haven't verified.
 
 ## The `hostkey.verify` setting
 
@@ -39,13 +39,13 @@ This is obsolete. Passing `hostkey.verify=accept_new` prints a warning and is ig
 
 The parser in `radssh/known_hosts.py` reads `ssh-rsa`, `ssh-ed25519`, every `ecdsa-sha2-nistp*` curve, and OpenSSH certificate lines (`*-cert-v01@openssh.com`—the embedded key loads, so a cert-pinned host compares on the same name and fingerprint as its plain key).
 
-ECDSA lines load with paramiko's `validate_point=False`: curve-point validation is skipped as a load-time speed trade-off for local trust files. The comment at the load site records the same reason.
+ECDSA lines load with paramiko's `validate_point=False`: curve-point validation is skipped as a load-time speed trade-off for local trust files. At the load site, the comment records the same reason.
 
 Lines that remain unreadable:
 
 - `ssh-dss` on Paramiko 4 and 5, where the Digital Signature Algorithm (DSA) key class no longer exists
 - Security-key variants `sk-ecdsa-*` / `sk-ssh-ed25519@openssh.com` (paramiko has no key classes for them)
-- `@cert-authority` entries load, but certificate authority (CA) chain validation can't be performed: paramiko exposes no CA-signature API. A connection matching such an entry is refused outright—fail-closed, with an error naming the marker. No fingerprint fallback ever consults the CA
+- `@cert-authority` entries load, but certificate authority (CA) chains can't be validated: paramiko exposes no CA-signature API. A connection matching such an entry is refused outright—fail-closed, with an error naming the marker. No fingerprint fallback ever consults the CA
 
 `@revoked` entries are honored: the key they name is refused under any `StrictHostKeyChecking`, matching OpenSSH.
 
@@ -60,7 +60,7 @@ What happens to a host whose only pinned key is unreadable:
 | `no`                                                | No verification, so no symptom.                                                                                                                                                                     |
 | Any other value (`accept-new`, `off`, unrecognized) | Same as `ask`: you are prompted, and the file grows a duplicate line.                                                                                                                               |
 
-RadSSH also replaces the negotiated key-type preference list with `ssh-ed25519,ecdsa-sha2-nistp256` (or your `HostKeyAlgorithms` setting) when a host yields no readable entries. `ssh-rsa` is no longer offered, matching OpenSSH 8.8, which disabled host signatures based on the Secure Hash Algorithm (SHA), specifically SHA-1. A legacy host with only RSA keys needs an explicit `HostKeyAlgorithms`. The server therefore offers a key type other than the one you pinned.
+RadSSH also replaces the negotiated key-type preference list with `ssh-ed25519,ecdsa-sha2-nistp256` (or your `HostKeyAlgorithms` setting) when a host yields no readable entries. `ssh-rsa` is no longer offered, matching OpenSSH 8.8, which disabled host signatures based on the Secure Hash Algorithm (SHA), specifically SHA-1. A legacy host with only RSA keys needs an explicit `HostKeyAlgorithms`. As a result, the server offers a key type other than the one you pinned.
 
 To check what a file parses, use the entry point the shell uses: the module-level `load()`. It substitutes an empty table when the file doesn't exist, and reloads when size or mtime changes. A key added by another tool mid-session then reaches the next verification. (`matching_keys` yields one `HostKeyEntry` per matching line, never tuples; the `KnownHosts(...)` constructor itself raises `FileNotFoundError` on a missing file.)
 
@@ -68,7 +68,7 @@ To check what a file parses, use the entry point the shell uses: the module-leve
 python -c "from radssh.known_hosts import load; print(list(load('$HOME/.ssh/known_hosts').matching_keys('web1.example.org')))"
 ```
 
-Ed25519 works for _client_ authentication (see `radssh/authmgr.py`). The limitation applies to host keys only. Adding the missing key types is tracked in [Explanation → Migration and roadmap](migration-and-roadmap.md).
+Ed25519 works for _client_ authentication (see `radssh/authmgr.py`). The limitation applies to host keys only. Adding the missing host-key types is tracked in [Explanation → Migration and roadmap](migration-and-roadmap.md).
 
 ## The `known_hosts.py` module
 

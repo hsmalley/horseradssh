@@ -8,9 +8,9 @@ Run the shell on Python 3.14 or newer with Paramiko 4 or 5. See [How-to → Inst
 
 ## How plugins load
 
-RadSSH imports every `.py` file in the system plugin directory and in any directory listed in the `plugins` setting. Each module is imported once; if it raises an exception, the load failure is logged as an error and the plugin is skipped. This means a broken plugin never blocks the rest of the shell.
+RadSSH imports every `.py` file in the built-in plugin directory and in any directory listed in the `plugins` setting. Each module is imported once; if it raises an exception, the load failure is logged as an error and the plugin is skipped. This means a broken plugin never blocks the rest of the shell.
 
-The system plugin directory is the `plugins` directory inside the installed `radssh` package (`radssh/shell.py` derives it from its own file location, so discovery works from any working directory and from any launcher). When you launch the shell as `python -m radssh.shell` from an installed package, that resolves to `site-packages/radssh/plugins`. Directories that don't exist are skipped silently.
+The built-in plugin directory is the `plugins` directory inside the installed `radssh` package (`radssh/shell.py` derives it from its own file location, so discovery works from any working directory and from any launcher). When you launch the shell as `python -m radssh.shell` from an installed package, that resolves to `site-packages/radssh/plugins`. Directories that don't exist are skipped silently.
 
 Add user directories via config. Separate multiple directories with a semicolon:
 
@@ -80,7 +80,7 @@ Plugins can define `init(**kwargs)` to capture shell state. The current keyword 
 - `auth`—the `AuthManager` used by the shell
 - `plugins`—dict of loaded plugin modules indexed by module name
 - `star_commands`—dict of `*command` name → `StarCommand`
-- `shell`—the shell entry function
+- `shell`—the entry function for the shell
 
 Treat these as read-only unless you know exactly what you are changing.
 
@@ -106,7 +106,7 @@ Start the shell and list the command. Use the module form of the plugin tool:
 python -m radssh.plugins list
 ```
 
-This lists loaded plugins and reports any that failed to import. To check a plugin file in isolation:
+This lists loaded plugins and reports any that didn't import. To check a plugin file in isolation:
 
 ```bash
 python -c "import importlib.util,sys; s=importlib.util.spec_from_file_location('greet',\"$HOME/radssh_plugins/greet.py\"); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.star_commands)"

@@ -34,13 +34,13 @@ The Microsoft style guide is applied throughout:
 - Avoid filler and Latin: no `simply`, `easily`, `just`, `obviously`, `of course`, `in order to`, `leverage`, or `utilize` (use `use`). Write `for example`, `that is`, `versus`, `etc.`, not `e.g.`, `i.e.`, `vs.` Use the serial comma.
 - Use instruction verbs: _Run_ not _Execute_; _Enter_ not _Type_; _Install_ not _Get_.
 - Write placeholders in angle brackets (`<host>`, `<venv>`) and say what they mean. Put the literal command in a fenced block with a language label, not in prose.
-- Use normative keywords only with their normative meaning: _must_ (requirement), _may_ (permission), _should_ (recommendation), _can_ (capability).
+- Use normative keywords only with their normative meaning: _must_ (requirement), _may_ (permission), _should_ (recommendation), _can_ (possibility).
 - Spell out one through nine in prose; use numerals for versions, counts, and measurements.
 - Label uncertainty where a reader would otherwise guess: **Verified**, **Inference**, **Opinion**, **Unknown**. Never present an inference as a verified fact.
 
 The checkable parts of that guide run as a linter on every commit. `.vale.ini` wires [Vale](https://vale.sh) to established styles: [Microsoft](https://github.com/vale-cli/Microsoft) for voice, [Diataxis](https://github.com/jdkato/diataxis) for each quadrant's kind—a how-to guide that teaches, a tutorial that explains. [Changelog](https://github.com/jdkato/changelog) checks the Keep a Changelog format behind `CHANGELOG.md`, and [Prompts](https://github.com/jdkato/prompts) checks the instruction file `AGENTS.md`. [A11y](https://github.com/jdkato/a11y) guards the Web Content Accessibility Guidelines (WCAG) text rules—alt text, link text, heading order—so a regression surfaces at review instead of shipping. `make lint` runs it (only error-level alerts block; warnings and suggestions are advisory), and `vale docs/ README.md CHANGELOG.md` prints the full report.
 
-[PlainLanguage](https://github.com/vale-cli/PlainLanguage) runs last as the fallback for the plain-language checks no other style makes: noun stacks, jargon, simple words. Every rule it ships is suggestion- or warning-tier, so it can never block a commit. The six rules that would double-report a style already in the list are off, with their reasons in `.vale.ini`.
+[PlainLanguage](https://github.com/vale-cli/PlainLanguage) runs last as the fallback for the plain-language checks no other style makes: noun stacks, jargon, simple words. Every rule it ships is suggestion- or warning-tier, so it can never block a commit. The rules that would double-report a style already in the list are off, and so is the one that rejects FAQ pages—`docs/reference/faq.md` is a deliberate, indexed page. Each reason is in `.vale.ini`.
 
 Domain terms the spell checker must accept live in `styles/config/vocabularies/RadSSH/accept.txt`. The filler this page bans lives beside it in `reject.txt`, where Vale reports every occurrence as an error—that rule gates `make lint` too. Deviations from the guide need a stated reason in `.vale.ini`.
 

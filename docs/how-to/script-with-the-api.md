@@ -29,7 +29,7 @@ The `Cluster` object is the main entry point. It owns:
 
 ## Lifecycle
 
-1. Create the cluster (`Cluster([(label, hostname_or_socket), ...])`). Construction blocks until every connection attempt has been made: the constructor submits the hosts and drains `update_connections()`, so `cluster.status()` is meaningful as soon as `Cluster(...)` returns.
+1. Create the cluster (`Cluster([(label, hostname_or_socket), ...])`). Construction blocks until every connection has been tried: the constructor submits the hosts and drains `update_connections()`, so `cluster.status()` is meaningful as soon as `Cluster(...)` returns.
 2. `cluster.run_command(cmd)` issues a command in parallel and returns a dict `{host: JobSummary}`.
 3. `cluster.status()` or `cluster.connection_summary()` reports cluster state.
 4. `cluster.log_result(logdir)` writes session logs to disk.
@@ -77,7 +77,7 @@ cluster = Cluster(hosts, auth=auth)
 Scripted runs (cron, CI, systemd) have no terminal to answer prompts, and this API has two prompts: the host-key confirmation and the interactive password prompt. Prepare for both before you start:
 
 - **Host keys:** a first connection to a new host needs confirmation. Either connect once from a terminal to accept the key, or pre-populate known_hosts and set `stricthostkeychecking` in `ssh_config`. `yes` refuses unknown keys instead of prompting. `no` accepts new keys without asking (weigh that trust trade-off deliberately). The default `ask` prompts. When stdin isn't a terminal and a prompt would fire, the job fails with an error that names the host, the key fingerprint, and this recipe.
-- **Passwords:** set `batchmode` to `yes` in `ssh_config` to disable interactive password prompts, and supply credentials ahead of time: an auth file entry, `AuthManager.add_password()`, or your key material.
+- **Passwords:** set `batchmode` to `yes` in `ssh_config` to disable interactive password prompts, and supply credentials ahead of time: an entry in the auth file, `AuthManager.add_password()`, or your key material.
 
 With both prepared, `run_command` never blocks waiting for input: every outcome comes back through `cluster.results()` as the error-handling section describes.
 
@@ -87,4 +87,4 @@ With both prepared, `run_command` never blocks waiting for input: every outcome 
 cluster.log_result(logdir="session_20260101_120000")
 ```
 
-Writes per-host stdout/stderr and a consolidated `out.log`/`err.log` in the logdir.
+Writes per-host stdout/stderr and a combined `out.log`/`err.log` in the logdir.

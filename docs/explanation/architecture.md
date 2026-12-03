@@ -47,7 +47,7 @@ Queue-driven formatter. Each host gets a color tag. Output can be `stream`, `ord
 
 ### AuthManager
 
-Authentication is a separate concern from the connection. `AuthManager` enumerates candidate credentials (keys, agent, passwords, AuthFile) and tries them in order. A failure on one host doesn't affect the others.
+Authentication is a separate concern from the connection. `AuthManager` lists candidate credentials (keys, agent, passwords, AuthFile) and tries them in order. A failure on one host doesn't affect the others.
 
 ### KnownHosts
 

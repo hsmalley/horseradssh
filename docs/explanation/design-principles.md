@@ -8,11 +8,11 @@ Simple to install, simple to use, simple to understand. No complex configuration
 
 ## Powerful
 
-Parallel execution across a cluster. RadSSH isn't a single-host tool with a `for` loop—it's designed for a single command to fan out to hundreds of hosts with bounded concurrency and consolidated output.
+Parallel execution across a cluster. RadSSH isn't a single-host tool with a `for` loop—it's designed for a single command to fan out to hundreds of hosts with bounded concurrency and combined output.
 
 ## Resilient
 
-No operational environment is perfect. RadSSH continues to operate when connections fail. A session with 50 live hosts out of 100 is still a session; per-host failures are reported, not fatal. `*auth` re-attempts authentication for unreachable hosts.
+No operational environment is perfect. RadSSH continues to operate when connections fail. A session with 50 live hosts out of 100 is still a session; per-host failures are reported, not fatal. `*auth` tries authentication again for unreachable hosts.
 
 ## Flexible
 
@@ -34,7 +34,7 @@ The mechanics of each extension point are in [Explanation → Plugin architectur
 ## What these principles don't mean
 
 - RadSSH isn't a real shell. State doesn't persist between commands (the `*cd` plugin provides its own session-level working directory), there is no tty by default, and there is no persistent environment. it's a command dispatcher with a shell-like interface.
-- RadSSH isn't a cluster manager. it's a parallel command runner with a session state, nothing more.
+- RadSSH isn't a cluster manager. It runs commands in parallel with a session state, nothing more.
 - RadSSH isn't a CI tool. it's for interactive operations and scripts.
 
 How the pieces are laid out to deliver these principles is in [Explanation → Architecture](architecture.md).

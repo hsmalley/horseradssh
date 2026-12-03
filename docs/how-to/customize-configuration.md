@@ -29,7 +29,7 @@ Uncomment the lines you want to change, and set values. Some useful starting poi
 - `socket.timeout=60`—longer connection/read timeout
 - `max_threads=120`—thread pool size for connections and command dispatch
 - `logdir=session_%Y%m%d_%H%M%S`—session logging directory (expands datetime elements)
-- `show_altered_commands=on`—print when a plugin modifies your command
+- `show_altered_commands=on`—print when a plugin changes your command
 - `plugin.star_tty.prompt_delay=10`—slower `*tty` prompt delay
 - `quota.bytes=10485760`—cap captured output per host at 10 MiB; the default `0` keeps every host's full output in memory
 
@@ -45,11 +45,11 @@ python -m radssh.shell --output_mode=ordered --socket.timeout=60 huey dewey loui
 
 Command-line options override user and system settings—provided `user.settings` is configured (which is the default).
 
-A `--setting` that matches no key prints a warning rather than being read by nothing, and names the closest real setting when there is one: `--logglevel=DEBUG` suggests `--loglevel=DEBUG`. For the command line help itself, run `python -m radssh.shell --help` (or `horseradssh --help`).
+A `--setting` that matches no key prints a warning rather than being read by nothing, and names the closest real setting when there is one: `--logglevel=DEBUG` suggests `--loglevel=DEBUG`. For the command-line help itself, run `python -m radssh.shell --help` (or `horseradssh --help`).
 
 ## Disable user settings (system-admin mode)
 
-Set `user.settings=` to a blank value in `/etc/radssh_config`. RadSSH then ignores the user config file entirely and ignores command-line settings.
+Set `user.settings=` to a blank value in `/etc/radssh_config`. RadSSH then ignores the config file for the user entirely and ignores command-line settings.
 
 ## Validate
 
@@ -59,4 +59,4 @@ Set `user.settings=` to a blank value in `/etc/radssh_config`. RadSSH then ignor
 python -m radssh.shell --loglevel=INFO huey dewey louie
 ```
 
-The settings block the shell prints at startup is the effective configuration. Add `--show_altered_commands=on` to also see each command a plugin modifies.
+The settings block the shell prints at startup is the effective configuration. Add `--show_altered_commands=on` to also see each command a plugin changes.

@@ -13,7 +13,7 @@ Measured with `benchmarks/scale_baseline.py` against `benchmarks/sshd_fleet.sh` 
 | 500  | 1.481                  | 0.333                  | 0.443                  | 0.311                        | 500/500   | 625          | 505      | 107           |
 | 1000 | 2.780                  | 0.316                  | 0.392                  | 0.666                        | 1000/1000 | 1123         | 1006     | 157           |
 
-**Verified:** zero connection failures, zero command failures, and no error classes at any N up to 1000 on loopback.
+**Verified:** no connection failures, no command failures, and no error classes at any N up to 1000 on loopback.
 
 ## Environment
 
@@ -34,7 +34,7 @@ Measured with `benchmarks/scale_baseline.py` against `benchmarks/sshd_fleet.sh` 
 ## Not covered (open)
 
 - **External validity: no real-network run.** Loopback removes network RTT on purpose (measures RadSSH overhead), but the plan calls for one real-cluster run to confirm the shape under WAN latency. Harness accepts any host list via `--base-port`/inventory adaptation—run it against your infrastructure and append the table.
-- N > 1000 not attempted (fleet supports it via `up <count>`; the plan's ladder stops at 1000).
+- N > 1000 not tried (fleet supports it via `up <count>`; the plan's ladder stops at 1000).
 - Paramiko 4.x on the same ladder: CI tests functional compatibility at 4.x, but these timings are 5.1.0 only.
 
 ## Reproduce
@@ -47,7 +47,7 @@ uv run python benchmarks/scale_baseline.py --counts 10 100 500 1000
 
 ## Known-host lookup micro-bench (round 4, R5)
 
-Recorded 2026-12-03 on the same host, local-only (no fleet): generated known_hosts files driven through `radssh.known_hosts.KnownHosts.matching_keys`, timed with `time.perf_counter` over 1000 lookups. The hit loop uses 500 plain entries (one key line re-parsed per call before R5); the miss loop uses 250 entries hashed with per-line salts (the HMAC scan, which one connect repeats four times per host).
+Recorded 2026-12-03 on the same host, local-only (no fleet): generated known_hosts files driven through `radssh.known_hosts.KnownHosts.matching_keys`, timed with `time.perf_counter` over 1000 lookups. The hit loop reads 500 plain entries (one key line re-parsed per call before R5); the miss loop reads 250 entries hashed with per-line salts (the HMAC scan, which one connect repeats four times per host).
 
 | Loop (1000 lookups)                         | Before R5           | After R5 |
 | ------------------------------------------- | ------------------- | -------- |
@@ -55,4 +55,4 @@ Recorded 2026-12-03 on the same host, local-only (no fleet): generated known_hos
 | Miss against 250 hashed entries (HMAC/line) | 720.3 ms            | 0.25 ms  |
 | Index keys created by the miss loop         | 1 per distinct miss | 0        |
 
-**Verified:** both loops run once per `(hostname, port)` afterward - the memo absorbs the repeats, and `add()`/`load()`/`clear()` drop it so a newly accepted key is still found (pinned by test). The hashed scan still runs on a _cold_ lookup: OpenSSH salts every line independently, so a dict probe can't replace the scan - only the memo removes the repeat cost, which is the shape the review's per-connect 4x figure described.
+**Verified:** both loops run once per `(hostname, port)` afterward - the memo absorbs the repeats, and `add()`/`load()`/`clear()` drop it so a newly accepted key is still found (pinned by test). The hashed scan still runs on a _cold_ lookup: OpenSSH salts every line independently, so no dict probe can replace the scan - only the memo removes the repeat cost, which is the shape the review's per-connect 4x figure described.

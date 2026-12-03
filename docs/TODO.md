@@ -1,6 +1,6 @@
 # To-do list
 
-Open work only. Closed items leave this file: the detailed record lives in [RELEASE_NOTES.md](../RELEASE_NOTES.md), the modernization completion evidence in [Planning → 01](planning/01-modernization.md), and the behavior itself in the test suite. The repository audits are retired—every finding closed; the reports remain in git history.
+Open work only. Closed items leave this file: the detailed record lives in [RELEASE_NOTES.md](../RELEASE_NOTES.md), the completion evidence for the modernization in [Planning → 01](planning/01-modernization.md), and the behavior itself in the test suite. The repository audits are retired—every finding closed; the reports remain in git history.
 
 ## Open
 
@@ -10,8 +10,8 @@ Open work only. Closed items leave this file: the detailed record lives in [RELE
   - [ ] `ssh.py`—`Channel.status_event`
   - [ ] `keepalive.py`—`Transport.completion_event` (shared with rekey), `Transport._send_user_message`
   - [ ] `authmgr.py`—`Transport.save_banner`, `transport.auth_handler.banner`
-- [ ] **Extend the mypy annotation ratchet.** `results`, `config`, `dispatcher`, `ipmatch`, and `star_commands` require every def annotated (per-module overrides in `pyproject.toml`). Next: `ssh.py`, `shell.py`, then the plugin tree. `--strict` reported 485 errors at the second review.
+- [ ] **Extend the annotation ratchet for mypy.** `results`, `config`, `dispatcher`, `ipmatch`, and `star_commands` require every def annotated (per-module overrides in `pyproject.toml`). Next: `ssh.py`, `shell.py`, then the plugin tree. `--strict` reported 485 errors at the second review.
 - [ ] **Close the named coverage holes.** Overall 66% branch coverage, deliberately ungated (`make coverage`): `shell.py` 41%, `star_tty.py` 22%, `keepalive.py` 53%, `authmgr.py` 66%, `plugins/__main__.py` 41%, and 0% in `plugins/file_lookup.py`, `plugins/formatters.py`.
-- [ ] **Decide a nonzero default `quota.bytes`.** It would bound the per-host memory the quotas note describes, but a default cap truncates `*get` and `*tar` of large files, which stream through the same quota - blocked on exempting those two commands or making the cap explicit per command.
+- [ ] **Decide a nonzero default `quota.bytes`.** It would bound the per-host memory described in the quotas note, but a default cap would truncate `*get` and `*tar` of large files, which stream through the same quota - blocked on exempting those two commands or making the cap explicit per command.
 
 Feature sequencing lives in the [planning documents](planning/00-vision-and-decisions.md), each with its own Status line: modernization delivered, the transport spike hasn't run, feature steps 3-5 planned, the runbook schema proposed.

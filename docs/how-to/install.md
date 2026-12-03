@@ -49,7 +49,7 @@ uv run python -m radssh.shell <hosts...>
 
 ## Install for development
 
-`uv sync` creates an editable environment from `uv.lock`, including the `dev` group (pytest, ruff, mypy), so edits to the checkout take effect without reinstalling:
+`uv sync` creates an editable environment from `uv.lock`, including the `dev` group (pytest, ruff, mypy), so edits to the checkout apply without reinstalling:
 
 ```bash
 uv sync
@@ -107,10 +107,10 @@ If you see an error, it means dependencies are missing or mismatched. Resolve th
 
 ## Common failure modes
 
-- **`Plugins directory not found - *commands disabled`.** The plugin framework failed to import at startup. Confirm the package is installed with `python -c "import radssh.plugins"` and read the `RuntimeWarning` text for the failing module.
+- **`Plugins directory not found - *commands disabled`.** The plugin framework didn't import at startup. Confirm the package is installed with `python -c "import radssh.plugins"` and read the `RuntimeWarning` text for the failing module.
 - **`AttributeError: module 'paramiko' has no attribute '__version_info__'`.** You are running the unmaintained upstream `radssh` or a pre-modernization checkout. Install this fork from source: `uv pip install .`.
 - **DSA keys don't load.** Paramiko 4 and 5 removed the DSA key type; HorseradSSH skips those paths. Generate a new key with `ssh-keygen -t ed25519`.
-- **Paramiko install fails.** Try `pip install paramiko` first; pre-install Paramiko with your distribution's package manager (`apt`/`dnf`/`yum`) if the wheel build fails.
+- **Paramiko install fails.** Try `pip install paramiko` first; pre-install Paramiko with your distribution's package manager (`apt`/`dnf`/`yum`) if the build of the wheel fails.
 - **Cryptography fails to build.** Install `python3-dev`, `libssl-dev`, `libffi-dev` (or the platform equivalents), then retry `pip install cryptography`.
 
 ## Uninstall

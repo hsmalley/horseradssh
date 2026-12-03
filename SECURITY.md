@@ -27,7 +27,7 @@ ships.
 
 ## Supported versions
 
-Security fixes land on the default branch and the newest release line
+Security fixes land on the default branch and on the branch for the newest release
 only.
 
 | Version              | Supported            |

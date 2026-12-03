@@ -4,7 +4,7 @@ Status: in progress—sequencing steps 1-2 have shipped (`radssh.results.HostRes
 
 Phase 3 feature plan, derived from session answer 3: run and push scripts, run commands, and run runbooks—while staying a parallel shell (D1). The MCP server from that same answer is deferred to the wish list (D8); this document records its shape but doesn't plan it.
 
-## Architecture: One engine, one front end today
+## Architecture: One engine, one front end for now
 
 **Opinion, structural recommendation:** build the engine as a library with a documented API, and let front ends—the interactive shell today, an MCP server later (D8)—call it. The alternative—an MCP server parsing terminal output—can't report structured results and would break on every console change. The engine-first call stands regardless of when MCP ships: scripts and runbooks need the same structured access the deferred MCP server would want.
 
@@ -38,11 +38,11 @@ Design points:
 - Reuse the transport `put()` seam from [02](02-transport-evaluation.md); the back end decides SFTP vs Mitogen file transfer vs `kubectl cp` later.
 - Results need a first-class record: host, script hash, start/end, exit code, output paths. Today results live in the console; agents and runbooks need them as data.
 - **Inference:** a `*push` plugin follows the existing `radssh.plugins` pattern; the collection/report format is the real design decision.
-- **Shipped:** on the existing `sftp` plugin rather than as a new plugin—`*run` already pushed and executed scripts, so a second command would have duplicated it. The delta was the record and report (one `HostResult` per target: put-skips become `unreachable`, and a failed put outranks the exec outcome so a stale copy can't mask a script that never arrived), the sha256 header, session-log output, and cleanup by default with `--keep` to retain. `*push` is the primary name; `*run` remains as an alias.
+- **Shipped:** on the existing `sftp` plugin rather than as a new plugin—`*run` already pushed and executed scripts, so a second command would have duplicated it. The delta was the record and report (one `HostResult` per target: put-skips become `unreachable`, and a failed put outranks the exec outcome so a stale copy never masks a script that never arrived), the sha256 header, session-log output, and cleanup by default unless you pass `--keep`. `*push` is the primary name; `*run` remains as an alias.
 
 ### 3. Runbooks
 
-A runbook is a multi-step remediation procedure executed across many hosts. The **format** is its on-disk representation, and it decides three capabilities: per-step per-host status (a fan-out script yields only one exit code per host), branching on step results, and resume (a re-run skips steps already passed on each host). Resume is what separates a runbook from re-running a script.
+A runbook is a multi-step remediation procedure executed across many hosts. The **format** is its on-disk representation, and it decides three things: per-step per-host status (a fan-out script yields only one exit code per host), branching on step results, and resume (a re-run skips steps already passed on each host). Resume is what separates a runbook from re-running a script.
 
 **Unknown (Q2):** the format is undecided. Options:
 
@@ -93,11 +93,11 @@ Test nodes against an expected state: packages installed, services running and e
 Design points:
 
 - **Approach:** pytest-testinfra suites run against the current cluster targets, via a `*verify` plugin. Testinfra assertions run locally on the control node; only commands run on the target, so the degraded-host requirement (shell, not Python) still holds.
-- **Timing:** evaluate only after the runbook executor ships, and adopt only if YAML `expect_*` checks prove too limiting in practice.
-- **Optional extra, never core.** **Verified:** the testinfra README states the project is "currently not actively maintained." If it disappears, the check suites remain plain pytest and portable.
-- **Connection duplication:** testinfra builds its own connections from hostspecs; it doesn't reuse the engine's existing connections. **Unknown:** whether its back end accepts a pre-existing transport—the public API is hostspec-only, so assume no. Paying a second handshake per verify run is acceptable but must be measured at N hosts (methodology: Phase 2.4 baseline, [01](01-modernization.md)).
+- **Timing:** evaluate only after the runbook executor has shipped, and adopt only if YAML `expect_*` checks prove too limiting in practice.
+- **Optional extra, never core.** **Verified:** the testinfra README states the project is `currently not actively maintained`. If it disappears, the check suites remain plain pytest and portable.
+- **Connection duplication:** testinfra builds its own connections from hostspecs; it doesn't reuse the engine's existing connections. **Unknown:** whether its back end accepts a pre-existing transport—the public API is hostspec-only, so assume no. Paying a second handshake per verify run is acceptable but must be measured at N hosts (method: Phase 2.4 baseline, [01](01-modernization.md)).
 - **Scale path:** pytest-xdist (`pytest -n`), not the engine dispatcher—a second concurrency model to tune.
-- **Rejected placement:** testinfra step types inside the runbook schema. That would couple the format to a maintenance-mode dependency and break the every-step-is-a-shell-command property.
+- **Rejected placement:** steps from testinfra inside the runbook schema. That would couple the format to a maintenance-mode dependency and break the every-step-is-a-shell-command property.
 
 ## Sequencing
 

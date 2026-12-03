@@ -4,7 +4,7 @@ RadSSH is extensible through a small, well-documented plugin system because ever
 
 ## Why plugins
 
-Core features are intentionally minimal: parallel command dispatch, authentication, host key trust, and logging.
+Core features are intentionally minimal: dispatching commands in parallel, authentication, host key trust, and logging.
 
 Everything else—alias support, targeted grep, TTY mode, port forwarding, custom formatting—is a plugin. The goal is to keep the core small and the user experience flexible.
 
@@ -13,7 +13,7 @@ Everything else—alias support, targeted grep, TTY mode, port forwarding, custo
 At startup, the shell:
 
 1. Imports every `.py` file from each directory listed in the `plugins` setting, in order, then from the bundled `radssh/plugins/` and `radssh/extra_plugins/` directories.
-2. Skips a module whose bare filename was already loaded, or whose name appears in `disable_plugins`. First directory wins, so a user plugin file overrides a bundled plugin with the same name.
+2. Skips a module whose bare filename was already loaded, or whose name appears in `disable_plugins`. First directory wins, so a plugin file from the user overrides a bundled plugin with the same name.
 3. Logs any import failure as an error (`logger.error`); the plugin is skipped.
 4. Applies plugin settings from the merged config (`plugin.<name>.<key>`) before calling `init()`.
 5. Invokes each plugin's `init(**kwargs)` function (if defined).
@@ -32,7 +32,7 @@ A function that takes a symbolic name and returns an iterator of 3-tuples `(labe
 
 ### `command_listener(cmd)`
 
-A function that takes a command line and returns the (possibly modified) command line. The shell uses this to tell plugins about each command as it's typed; plugins can also override the command.
+A function that takes a command line and returns the (possibly changed) command line. The shell uses this to tell plugins about each command as it's typed; plugins can also override the command.
 
 ### `star_commands`
 
@@ -69,7 +69,7 @@ The shell updates the plugin's local `settings` dict before calling `init()`. Th
 - Import failures are logged as errors; the shell continues with the rest of the plugins.
 - `init()` failures are also logged, and the shell continues.
 - `lookup()` returning `None` is a signal that the plugin doesn't handle the name, not a failure.
-- `command_listener()` exceptions aren't** caught: the shell feeds each command line to listeners with no per-listener handler, and the session loop handles only `KeyboardInterrupt` and `EOFError`. A raising listener therefore propagates out of the session loop and ends the shell.
+- `command_listener()` exceptions aren't** caught: the shell feeds each command line to listeners with no per-listener handler, and only the loop over the session handles `KeyboardInterrupt` and `EOFError`. A raising listener propagates out of the session loop and ends the shell.
 
 A well-behaved plugin can't crash the shell; a buggy one can. Keep listener and lookup code defensive.
 

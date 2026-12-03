@@ -32,7 +32,7 @@ Validate an AuthFile and print a summary of its contents (entry types, filters, 
 
 ## `python -m radssh.plugins list`
 
-List loaded plugins (and any that failed to load, with the error).
+List loaded plugins (and any that didn't load, with the error).
 
 ## `python -m radssh.plugins install <plugin> [<dest>]`
 

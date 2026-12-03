@@ -51,7 +51,7 @@ keyfile|db*|/home/mysqldba/admin/id_ed25519
 - IPv4 subnet: `192.168.65.0/24`
 - IPv4 glob: `192.168.65.100-120`
 
-Any combination can match; the first matching entry wins.
+Any combination can match; the entry that matches first wins.
 
 To create entries, see [How-to → Secure credentials](../how-to/secure-credentials.md).
 
@@ -59,4 +59,4 @@ To create entries, see [How-to → Secure credentials](../how-to/secure-credenti
 
 - Plaintext passwords are supported for convenience but should be avoided where possible. Use `PKCSOAEP256` entries with the `radssh.pkcs` utility instead. The older `PKCSOAEP` type uses the Secure Hash Algorithm (SHA) in its SHA-1 form with OAEP and is still read, but new entries shouldn't use it.
 - The file must be reachable by the shell user only on Portable Operating System Interface (POSIX) systems. RadSSH refuses to load an auth file that group or others can read or write (an editor's `0644` default is the usual mistake). It says so—`chmod 600 <path>`—then continues without the file, the same as a missing one.
-- RadSSH never writes the authfile; it only reads it (`AuthManager.read_auth_file`).
+- RadSSH only reads the authfile, never writes it (`AuthManager.read_auth_file`).

@@ -1,12 +1,12 @@
 # Kubernetes (wish list)
 
-Deferred by session answers 7-8: node SSH is sufficient for now, pod exec is desirable, `kubectl` is the discovery mechanism, and this whole document ranks behind [01](01-modernization.md)-[03](03-features-remediation-and-agents.md).
+Deferred by session answers 7-8: node SSH is enough for now, pod exec is desirable, `kubectl` is the discovery mechanism, and this whole document ranks behind [01](01-modernization.md)-[03](03-features-remediation-and-agents.md).
 
 ## Scope
 
-Three separable capabilities, in increasing order of effort:
+Three separable features, in increasing order of effort:
 
-| #   | Capability                      | What changes                                                                                                     | Priority |
+| #   | Feature                         | What changes                                                                                                     | Priority |
 | --- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------- |
 | K1  | Target discovery from `kubectl` | New inventory source: label selector or namespace resolves to a target list, fed into the existing cluster state | First    |
 | K2  | Node access over SSH            | Nothing—nodes are SSH hosts (session answer 7)                                                                   | Free     |
@@ -25,7 +25,7 @@ Design points:
 
 ## K3—pod exec transport
 
-If the Mitogen back end ships ([02](02-transport-evaluation.md)), pod exec is largely pre-built: **Verified fact:** Mitogen exposes `Router.kubectl(pod, kubectl_path, kubectl_args)`, bootstrapping its Python interpreter inside the container through `kubectl exec`. That path requires Python in the container image.
+If the back end for Mitogen arrives ([02](02-transport-evaluation.md)), pod exec is largely pre-built: **Verified fact:** Mitogen exposes `Router.kubectl(pod, kubectl_path, kubectl_args)`, bootstrapping its Python interpreter inside the container through `kubectl exec`. That path requires Python in the container image.
 
 If Paramiko remains the only back end, pod exec needs one of:
 
@@ -40,8 +40,8 @@ Verification into pods has a third path worth knowing: **Verified fact:** testin
 
 - **No host keys.** Pod identity comes from the API server's authentication; `known_hosts.py` policy doesn't apply. The transport interface must treat host-key verification as SSH-specific, not connection-generic.
 - **Ephemeral targets.** Pods die and reschedule; a target list goes stale mid-session. Requires the cluster state to tolerate `unreachable` as normal, not error (the runbook semantics in [03](03-features-remediation-and-agents.md) already use `unreachable`).
-- **Container users and shells.** Minimal images may lack a shell, and the exec user is fixed by the pod spec. Degraded-host survival (criterion 1 in [02](02-transport-evaluation.md)) applies here too: a container without Python still needs dumb-command capability.
-- **Fan-out limits.** `kubectl exec` subprocess-per-pod may hit process/fd limits at the same N where SSH does—reuses the Phase 2.4 baseline methodology from [01](01-modernization.md).
+- **Container users and shells.** Minimal images may lack a shell, and the exec user is fixed by the pod spec. Degraded-host survival (criterion 1 in [02](02-transport-evaluation.md)) applies here too: a container without Python still needs the ability to run dumb commands.
+- **Fan-out limits.** `kubectl exec` subprocess-per-pod may hit process/fd limits at the same N where SSH does—reuses the Phase 2.4 baseline method from [01](01-modernization.md).
 
 ## Entry criteria
 
@@ -49,4 +49,4 @@ Work on this document starts when:
 
 1. Phases 0-2 of [01-modernization.md](01-modernization.md) are done (package runs, tests exist).
 2. The transport interface in [02-transport-evaluation.md](02-transport-evaluation.md) exists and has at least one back end behind it.
-3. There is a concrete use case in session scope: pod exec is needed for a real workload, not a hypothetical one.
+3. There is a use case in session scope: pod exec is needed for a real workload, not a hypothetical one.

@@ -1,6 +1,6 @@
 # Runbook format
 
-Reference for the RadSSH runbook file format: a declarative YAML step list (decision D9). A runbook describes a multi-step remediation procedure that RadSSH executes independently on each target host, with per-step status and resume.
+Reference for the format of a RadSSH runbook: a declarative YAML step list (decision D9). A runbook describes a multi-step remediation procedure that RadSSH executes independently on each target host, with per-step status and resume.
 
 Status: proposed schema, version `1`. Not yet implemented; the executor ships with [03-features-remediation-and-agents.md](03-features-remediation-and-agents.md).
 
@@ -67,12 +67,12 @@ steps:
 | `previous_ok`     | The preceding step finished `ok` on this host.     |
 | `previous_failed` | The preceding step finished `failed` on this host. |
 
-If the preceding step was skipped, the step is also skipped. **Opinion, design constraint:** v1 has no expression language. Branching is limited to these three values; a step that needs richer logic belongs in the `run` command itself.
+If the preceding step was skipped, the step is also skipped. **Opinion, design constraint:** v1 has no expression language. Branching is limited to these three values; put a step that needs richer logic in the `run` command itself.
 
 ## Execution semantics
 
 - Steps execute in file order. Each host runs the runbook independently; hosts never synchronize with each other.
-- The default failure rule: a `failed` step stops that host's remaining steps. Other hosts continue unaffected.
+- The default rule for failures: a `failed` step stops that host's remaining steps. Other hosts continue unaffected.
 - `expect_output_contains` and `expect_output_matches`, when both are present, must both hold.
 - Output is combined stdout and stderr, consistent with how the shell presents command results today.
 
@@ -93,7 +93,7 @@ Resume is what separates a runbook from a script fan-out: re-running skips steps
 
 - State is stored per run, keyed by runbook `name` and a hash of the normalized runbook document.
 - A step is skipped on resume only when its recorded status is `ok`.
-- If the runbook document hash differs from the recorded hash, the state is discarded and the runbook starts from step one on every host. Editing a runbook invalidates its progress; this is deliberate.
+- If the document hash of the runbook differs from the recorded hash, the state is discarded and the runbook starts from step one on every host. Editing a runbook invalidates its progress; this is deliberate.
 - `failed`, `skipped`, and `unreachable` entries re-run on resume.
 - A `--fresh` execution ignores existing state. **Unknown:** the final CLI spelling isn't decided; the executor's design will settle it.
 
