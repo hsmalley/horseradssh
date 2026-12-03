@@ -48,7 +48,9 @@ def test_prepare_sudo_empty_password_feeds_nothing(monkeypatch):
 def test_run_command_forwards_initial_input(monkeypatch):
     seen = []
 
-    def fake_exec(host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=None):
+    def fake_exec(
+        host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=None, abort_event=None
+    ):
         seen.append((host, initial_input))
         return fake_result(cmd)
 
@@ -62,7 +64,9 @@ def test_run_command_forwards_initial_input(monkeypatch):
 def test_run_command_omits_input_when_not_given(monkeypatch):
     seen = []
 
-    def fake_exec(host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=None):
+    def fake_exec(
+        host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=None, abort_event=None
+    ):
         seen.append(initial_input)
         return fake_result(cmd)
 
@@ -77,7 +81,9 @@ def test_run_command_refuses_input_for_persistent_session(monkeypatch):
     seen = []
     messages = []
 
-    def fake_exec(host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=None):
+    def fake_exec(
+        host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=None, abort_event=None
+    ):
         seen.append((host, initial_input))
         return fake_result(cmd)
 

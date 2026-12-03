@@ -354,6 +354,37 @@ class _FakeTransport(paramiko.Transport):
         return self._session
 
 
+def test_abort_event_is_per_cluster():
+    # Pre-fix: a module-global Event meant Ctrl-C in one cluster aborted
+    # in-flight commands of every other cluster in the process — reachable
+    # through *get's nested run, multiplex(), tunnel_connections(), and the
+    # jumpbox plugin's own Cluster
+    first = ssh.Cluster([], defaults={"ssh_config": ""})
+    second = ssh.Cluster([], defaults={"ssh_config": ""})
+    try:
+        assert first.user_abort is not second.user_abort
+        first.user_abort.set()
+        assert not second.user_abort.is_set()
+    finally:
+        first.close_connections()
+        second.close_connections()
+
+
+def test_exec_command_honors_a_caller_supplied_abort_event():
+    # The per-cluster event reaches the read loop: run_command submits it,
+    # and a set event stops the command with the Ctrl-C completion marker
+    ssh.user_abort.clear()
+    abort = threading.Event()
+    abort.set()
+    channel = _FakeChannel(recv_script=[b"data\n"])
+
+    result = ssh.exec_command(
+        "node1", _FakeTransport(channel), "long-running", ssh.Quota(), None, abort_event=abort
+    )
+
+    assert result.status == "*** <Ctrl-C> Abort ***"
+
+
 def test_exec_command_streams_output_and_reads_the_return_code():
     # exec_command is the core execution loop and was previously only ever
     # exercised through mocks: completion status, exit code, both streams,

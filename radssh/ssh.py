@@ -41,8 +41,10 @@ from .keepalive import KeepAlive, ServerNotResponding
 from .results import HostResult
 from .streambuffer import StreamBuffer
 
-# If main thread gets KeyboardInterrupt, use this to signal
-# running background threads to terminate prior to command completion
+# Fallback abort event for direct exec_command callers. Cluster.run_command
+# checks its own per-cluster event (Cluster.user_abort), so a Ctrl-C in one
+# cluster cannot abort another cluster's in-flight commands in the same
+# process (*get, multiplex(), tunnel_connections(), the jumpbox plugin).
 user_abort = threading.Event()
 
 FILTER_TTY_ATTRS_RE = re.compile(b"\x1b\\[(\\d)+(;(\\d+))*m")
@@ -378,7 +380,9 @@ def _uses_persistent_session(t):
     )
 
 
-def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=None):
+def exec_command(
+    host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=None, abort_event=None
+):
     """Run a command across a transport via exec_cmd. Capture stdout, stderr, and return code, streaming to an optional output queue.
 
     initial_input, when given, is written to the command's stdin right after
@@ -386,7 +390,12 @@ def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=N
     reads, so this feeds prompts (such as sudo -S) without a tty. It is only
     sent on a fresh exec channel: a persistent force_tty session echoes its
     line discipline back into the captured output.
+
+    abort_event, when given, is the Ctrl-C abort switch for this command;
+    run_command passes the cluster's own event. Direct callers fall back to
+    the module-level user_abort.
     """
+    abort = abort_event if abort_event is not None else user_abort
     return_code = None
     if isinstance(t, paramiko.Transport) and t.is_authenticated():
         stdout = StreamBuffer(streamQ, (str(host), False), blocksize=2048, encoding=encoding)
@@ -467,7 +476,7 @@ def exec_command(host, t, cmd, quota, streamQ, encoding="UTF-8", initial_input=N
             if quota.lines_exceeded(stdout.line_count):
                 process_completion = f"*** Line Limit ({int(quota.line_limit):d}) Reached ***"
                 break
-            if user_abort.is_set():
+            if abort.is_set():
                 process_completion = "*** <Ctrl-C> Abort ***"
                 break
             # Make a guess if the command completed, since persistent sessions
@@ -589,6 +598,9 @@ class Cluster:
         self.dispatcher = Dispatcher(outQ=queue.Queue(), threadpool_size=thread_count)
         self.pending = {}
         self.uuid = uuid.uuid1()
+        # Per-cluster abort switch: run_command's Ctrl-C handler sets it,
+        # exec_command checks it. Never shared between Cluster objects.
+        self.user_abort = threading.Event()
         self.connections = {}
         # Original (label, conn) pairs, kept so reconnects reuse the addressing
         # the session started with instead of re-deriving it from the label
@@ -1116,6 +1128,7 @@ class Cluster:
                             self.console.q,
                             self.defaults["character_encoding"],
                             host_input,
+                            self.user_abort,
                         )
                     ] = k
                 else:
@@ -1129,6 +1142,7 @@ class Cluster:
                             None,
                             self.defaults["character_encoding"],
                             host_input,
+                            self.user_abort,
                         )
                     ] = k
             # Wait for background jobs to complete
@@ -1175,7 +1189,7 @@ class Cluster:
                 except KeyboardInterrupt:
                     self.console.status("<Ctrl-C>")
                     if time.time() - last_interrupt < 2.0:
-                        user_abort.set()
+                        self.user_abort.set()
                         # break
                     else:
                         last_interrupt = time.time()
@@ -1230,7 +1244,7 @@ class Cluster:
         self.console.status("Ready")
         # join(True) here causes the last_lines buffer to be cleared
         self.console.join(True)
-        user_abort.clear()
+        self.user_abort.clear()
         self.last_result = result
         return result
 
