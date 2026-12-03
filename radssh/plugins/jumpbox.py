@@ -72,13 +72,13 @@ def add_jumpbox(host):
             print(f"Failed to authenticate to Jumpbox ({host})")
             jb_user = input(f"Enter username for [{host}]: ")
             jb_passwd = getpass.getpass(f"Enter password for {jb_user}@{host}: ")
-            reauth = AuthManager(
-                jb_user,
-                auth_file=None,
-                include_agent=False,
-                include_userkeys=False,
-                default_password=jb_passwd,
-            )
+            # The typed password is the credential this loop exists for.
+            # include_agent/include_userkeys used to claim this reauth
+            # withheld keys — AuthManager deprecated them because ssh_config
+            # owns that policy now (IdentitiesOnly/IdentityFile are honored
+            # in authenticate()), and passing them only warned and did
+            # nothing.
+            reauth = AuthManager(jb_user, auth_file=None, default_password=jb_passwd)
             t = ssh.connection_worker(host, None, reauth)
             retries -= 1
 

@@ -6,6 +6,7 @@ AttributeError, which abandoned the hosts queued behind the failure:
 ordered output stopped printing, and *grep/*lines/*match aborted.
 """
 
+import warnings
 from types import SimpleNamespace
 
 import radssh.plugins.jumpbox as jumpbox
@@ -120,3 +121,34 @@ def test_jumpbox_add_survives_connection_failure(monkeypatch):
     monkeypatch.setattr(jumpbox.ssh, "connection_worker", boom)
     jumpbox.add_jumpbox("badhop")
     assert "badhop" not in jumpbox.jb.cluster.connections
+
+
+def test_jumpbox_reauth_carries_the_typed_password_without_deprecated_kwargs(monkeypatch):
+    # Pre-fix: include_agent=False/include_userkeys=False warned
+    # (FutureWarning) and were ignored — the code claimed a keyless reauth
+    # it did not perform, and the interactive jump path printed the warning
+    jumpbox.init(defaults={"ssh_config": ""}, auth=AuthManager(auth_file=None, try_auth_none=False))
+    try:
+        attempts = []
+
+        def always_unauthenticated(host, transport, auth):
+            attempts.append(auth)
+            return SimpleNamespace(is_authenticated=lambda: False, close=lambda: None)
+
+        monkeypatch.setattr(jumpbox.ssh, "connection_worker", always_unauthenticated)
+        monkeypatch.setattr("builtins.input", lambda _prompt: "jane")
+        monkeypatch.setattr(jumpbox.getpass, "getpass", lambda _prompt: "typed-pw")
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            jumpbox.add_jumpbox("hop1")
+
+        # One initial attempt plus three prompted retries, each reauth
+        # carrying the password the operator typed
+        assert len(attempts) == 4
+        assert all(a.default_user == "jane" for a in attempts[1:])
+        # default_password lands in default_passwords (add_password without
+        # a filter keeps at most one default)
+        assert all(str(a.default_passwords[None]) == "typed-pw" for a in attempts[1:])
+    finally:
+        jumpbox.jb.cluster.close_connections()
