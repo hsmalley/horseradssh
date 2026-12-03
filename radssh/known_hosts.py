@@ -31,7 +31,7 @@ from typing import Any
 import paramiko
 
 from .console import user_input
-from .ipmatch import peer_address
+from .ipmatch import parse_address, peer_address
 
 # Keep a dict of the files we have loaded
 _loaded_files: dict[str, KnownHosts] = {}
@@ -206,7 +206,17 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
         # getpeername there reports the jump host, which would compare the
         # target's key against the jump host's line
         verify_ip = peer_address(t)[0]
-        add_ip_entry = check_record(verify_ip, is_ip=True)
+        # CheckHostIP compares IP ADDRESSES: a ProxyCommand peer reports
+        # "unknown" and a tunneled radssh_peer may carry a DNS name. Checked
+        # as IPs, strict=yes demanded a known_hosts entry for the literal
+        # "unknown" (and "host,unknown" could be written). The IP pass runs
+        # only for a parseable address.
+        try:
+            parse_address(str(verify_ip))
+        except ValueError:
+            verify_ip = None
+        if verify_ip is not None:
+            add_ip_entry = check_record(verify_ip, is_ip=True)
 
     if not add_host_entry and not add_ip_entry:
         return
@@ -221,7 +231,13 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
             entries.append(verify_ip)
         else:
             entries.append(f"[{verify_ip}]:{port}")
-    if sshconfig.get("stricthostkeychecking", "ask") == "no":
+    strict = sshconfig.get("stricthostkeychecking", "ask")
+    if strict in ("no", "off", "accept-new"):
+        # "accept-new" was falling through to the prompting path ("ask") and
+        # "off" behaved as "ask" too - both silently mis-handled the setting.
+        # "off" lands here deliberately stricter than OpenSSH (whose off
+        # skips checks): pass 2 above still refuses a conflicting key under
+        # ANY mode, and @revoked beats everything
         # add returns a HostKeyEntry, conditional_add a bool: callers here
         # read truthiness only
         add_key: Any = user_known_hosts.add
@@ -329,8 +345,8 @@ class KnownHosts:
         not cleared.  So multiple calls to `load` will produce a concatenation
         of the loaded files, in order.
         """
-        self._match_memo.clear()  # lines and indexes are about to change
         with _lock:
+            self._match_memo.clear()  # lines and indexes are about to change
             # Stat BEFORE reading: recording the signature the file had
             # before the read can only over-report staleness (a rebuild from
             # disk that converges), while recording after the read could
@@ -346,7 +362,7 @@ class KnownHosts:
                 for lineno, line in enumerate(f):
                     self._lines.append(line.rstrip("\n"))
                     try:
-                        e = HostKeyEntry.from_line(line, lineno)
+                        e = HostKeyEntry.from_line(line, offset + lineno)
                         if e is not None:
                             self._index_entry(e, offset + lineno)
                     except (UnreadableKey, TypeError) as e:
@@ -508,22 +524,31 @@ class KnownHosts:
         with _lock:
             results = self._match_memo.get(memo_key)
             if results is None:
-                results = []
-                for lineno in self._index.get(hostname, ()):
+                built: list[HostKeyEntry] = []
+                # One line can carry an exact name AND a wildcard ("web1,*"):
+                # the three scans below must yield that line once, not twice
+                # (duplicate entries reached check_record and find_first_key)
+                seen: set[int] = set()
+
+                def emit(lineno: int, negation_matters: bool) -> None:
+                    if lineno in seen:
+                        return
                     e = HostKeyEntry.from_line(self._lines[lineno], lineno, self._filename)
-                    if e and not e.negated(hostname):
-                        results.append(e)
+                    if e is None or (negation_matters and e.negated(hostname)):
+                        return
+                    seen.add(lineno)
+                    built.append(e)
+
+                for lineno in self._index.get(hostname, ()):
+                    emit(lineno, True)
                 for h, lineno in self._hashed_hosts:
                     if h.startswith("|1|") and paramiko.HostKeys.hash_host(hostname, h) == h:
-                        e = HostKeyEntry.from_line(self._lines[lineno], lineno, self._filename)
-                        if e:
-                            results.append(e)
+                        emit(lineno, False)
                 for pattern, lineno in self._wildcards:
                     if HostKeyEntry.wildcard_match(hostname, pattern):
-                        e = HostKeyEntry.from_line(self._lines[lineno], lineno, self._filename)
-                        if e and not e.negated(hostname):
-                            results.append(e)
-                self._match_memo[memo_key] = results
+                        emit(lineno, True)
+                self._match_memo[memo_key] = built
+                results = built
         yield from results
 
     def check(self, hostname: str, key: Any) -> bool:

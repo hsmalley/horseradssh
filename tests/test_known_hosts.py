@@ -580,3 +580,46 @@ def test_load_stops_caching_a_deleted_file(tmp_path):
     path.unlink()
     assert len(kh.load(str(path))._lines) == 0
     assert kh.find_first_key("bye.example", [str(path)]) is None
+
+
+def test_checkhostip_ignores_a_non_ip_peer(tmp_path):
+    # A ProxyCommand peer reports ("unknown", 0) and a tunneled radssh_peer
+    # may hold a DNS name; as CheckHostIP "IPs" they demanded a known_hosts
+    # entry for the literal "unknown" under strict=yes - or wrote
+    # "host,unknown" into the file (round-2 review, Major 8.1).
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    recorded = _write_kh(tmp_path / "known_hosts", [_line(key, "h.test")])
+    before = Path(recorded).read_text()
+    config = _sshconfig(recorded, str(tmp_path / "no_sys_file"), checkhostip="yes")
+    for peer in ("unknown", "gateway.example.org"):
+        kh.verify_transport_key(_fake_transport(key, peer=peer), "h.test", 22, config)
+    assert Path(recorded).read_text() == before  # no IP pass, nothing written
+
+
+def test_strict_off_and_accept_new_add_without_prompting(tmp_path):
+    # Both fell through to the "ask" path: under a headless stdin that is a
+    # HostKeyError, not the silent add the setting promises (round-2
+    # review, Major 8.2). "off" is deliberately stricter than OpenSSH -
+    # conflicts are still refused, only the PROMPT disappears.
+    import radssh.known_hosts as kh
+
+    for mode in ("off", "accept-new"):
+        key = paramiko.RSAKey.generate(2048)
+        target = tmp_path / f"kh_{mode}"
+        target.write_text("")
+        config = _sshconfig(str(target), str(tmp_path / "no_sys_file"), strict=mode)
+        kh.verify_transport_key(_fake_transport(key), "new.test", 22, config)
+        assert "new.test" in target.read_text()
+
+
+def test_a_line_matching_by_name_and_wildcard_yields_once(tmp_path):
+    # "web1,* ..." is indexed under the exact name AND the wildcard scan;
+    # matching_keys yielded the same lineno twice, so check_record and
+    # find_first_key saw duplicate entries (round-2 review, Major 8.4).
+    key = paramiko.RSAKey.generate(2048)
+    path = _write_kh(tmp_path / "known_hosts", [f"web1,* {key.get_name()} {key.get_base64()}"])
+    hosts = KnownHosts(str(path))
+    assert len(list(hosts.matching_keys("web1"))) == 1
+    assert len(list(hosts.matching_keys("web2"))) == 1  # wildcard-only still matches
