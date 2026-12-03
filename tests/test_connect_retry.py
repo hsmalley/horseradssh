@@ -278,3 +278,17 @@ def test_fast_results_do_not_trigger_a_phantom_stall(monkeypatch):
         assert elapsed < 2.0, f"update_connections stalled {elapsed:.1f}s on finished jobs"
     finally:
         cluster.close_connections()
+
+
+def test_proxyjump_is_refused_with_the_translation():
+    # F2: ProxyJump was silently ignored - a direct connection that never
+    # touched the jump host, failing as "host unreachable" with no hint.
+    # Refusing must name the fix, not just the failure.
+    with pytest.raises(ValueError, match="ProxyJump is not supported") as exc:
+        ssh.connection_worker(
+            "web1",
+            "web1.example.org",
+            SimpleNamespace(default_user="u"),
+            sshconfig={"proxyjump": "bastion"},
+        )
+    assert "ProxyCommand ssh -W %h:%p bastion" in str(exc.value)

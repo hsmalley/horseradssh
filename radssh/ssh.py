@@ -263,6 +263,15 @@ def connection_worker(host, conn, auth, sshconfig=None):
     if isinstance(conn, str):
         hostname = sshconfig.get("hostname", conn)
         port = sshconfig.get("port", "22")
+        jump = sshconfig.get("proxyjump")
+        if jump:
+            # Ignoring it made a ProxyJump stanza a direct connection:
+            # no jump host, no warning, and a failure that read as
+            # "host unreachable". Refuse with the translation instead.
+            raise ValueError(
+                f"ProxyJump is not supported (configured: {jump}); "
+                f"use the equivalent ProxyCommand ssh -W %h:%p {jump}"
+            )
         proxy = sshconfig.get("proxycommand")
         if proxy:
             logging.getLogger("radssh").info(

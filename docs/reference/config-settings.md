@@ -79,7 +79,7 @@ Columns: setting key, default value, description.
 | `userknownhostsfile`, `globalknownhostsfile` | The known_hosts files to read and update                                                                                                                                |
 | `permitlocalcommand`, `localcommand`         | `permitlocalcommand yes` runs `localcommand` locally at connect time, expanding `%d`, `%h`, `%l`, `%n`, `%p`, `%r`, `%u`, and `%C` (executed directly, without a shell) |
 
-Anything else in the file is ignored. `ProxyJump` is one of the ignored keywords: RadSSH reads `proxycommand` only, so a `ProxyJump` stanza connects directly to the target with no warning. Until RadSSH translates it, write the equivalent `ProxyCommand ssh -W %h:%p bastion`.
+Anything else in the file is ignored. `ProxyJump` isn't ignored, though—it isn't supported: a `ProxyJump` stanza fails the connection with a message naming the translation, so write the equivalent `ProxyCommand ssh -W %h:%p bastion` instead.
 
 ## Quotas
 
