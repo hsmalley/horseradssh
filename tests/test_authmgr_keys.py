@@ -120,3 +120,31 @@ def test_import_survives_stock_modern_key_and_keeps_the_decoder_ring_lazy(tmp_pa
     # The rings must still be unbuilt after import: eager construction prints
     # a PKCS_OAEP instance here, or dies before printing anything at all
     assert "OK ring={}" in proc.stdout
+
+
+def test_dump_masks_passwords_unless_show_secrets(capsys):
+    # F11: the diagnostic dump printed repr() of every password into
+    # terminals, scrollback, and CI logs with no warning
+    auth = authmgr.AuthManager("tester", auth_file=None)
+    auth.add_password("s3cret-value", filter="10.0.0.1")
+    authmgr.dump_auth(auth)
+    out = capsys.readouterr().out
+    assert "s3cret-value" not in out
+    assert "--show-secrets" in out
+    authmgr.dump_auth(auth, show_secrets=True)
+    assert "s3cret-value" in capsys.readouterr().out
+
+
+def test_dump_prints_a_key_that_has_no_deferred_entry(capsys):
+    # key_info was assigned only inside `if keyfile in deferred_keys`, so
+    # a key added through AuthManager.add_key() made the print raise
+    auth = authmgr.AuthManager("tester", auth_file=None)
+    auth.add_key("/nonexistent/never-deferred", filter="10.0.0.1")
+    authmgr.dump_auth(auth)  # pre-fix: NameError
+    assert "/nonexistent/never-deferred" in capsys.readouterr().out
+
+
+def test_main_prints_usage_with_the_flag_documented(capsys):
+    authmgr.main([])
+    out = capsys.readouterr().out
+    assert "Usage: python -m radssh.authmgr [--show-secrets] <authfile> [...]" in out

@@ -577,50 +577,74 @@ class AuthManager:
         return None
 
 
-if __name__ == "__main__":
-    import sys
+def dump_auth(sample, show_secrets=False):
+    """Print one AuthManager's contents for inspection.
 
+    Passwords stay masked unless show_secrets: diagnostic output lands in
+    terminals, scrollback, CI logs, and pastebins. (The dump used to print
+    repr() of every password entry and of the default-password dict.)
+    """
     from .known_hosts import printable_fingerprint
 
+    hint = "" if show_secrets else "; pass --show-secrets to reveal"
+    print(sample)
+    if sample.keys:
+        print(f"Explicit keys ({len(sample.keys):d})")
+        for filter, keyfile in sample.keys:
+            # Fallback for a key registered without a deferred entry
+            # (AuthManager.add_key): key_info used to be assigned only in
+            # the deferred branch, and this print raised NameError
+            key_info = str(keyfile)
+            if keyfile in sample.deferred_keys:
+                try:
+                    key = _importKey(keyfile, allow_prompt=False)
+                    key_info = f"{keyfile} ({key.get_name()}:{int(key.get_bits()):d} bit)"
+                except Exception:
+                    key_info = f"{keyfile} (Passphrase-Protected)"
+            if not filter:
+                filter = "(ALL)"
+            print("\t", key_info, "for hosts matching:", filter)
+    else:
+        print("No explicit keys loaded")
+    if sample.agent_connection:
+        agent_keys = sample.agent_connection.get_keys()
+        print(f"SSH Agent available (contains {len(agent_keys):d} keys)")
+        for key in agent_keys:
+            print("\t", key.get_name(), printable_fingerprint(key))
+    else:
+        print("No SSH Agent connection")
+    if sample.passwords:
+        print(f"Explicit passwords ({len(sample.passwords):d}){hint}")
+        for filter, password in sample.passwords:
+            if not filter:
+                filter = "(ALL)"
+            shown = repr(str(password)) if show_secrets else "<hidden>"
+            print("\t", shown, "for hosts matching:", filter)
+    else:
+        print("No explicit passwords loaded")
+    if sample.default_passwords:
+        shown = repr(sample.default_passwords) if show_secrets else "<hidden>"
+        print(f"Authfile includes a default password [{shown}]{hint}")
+
+
+def main(argv=None):
+    import sys
+
+    argv = list(sys.argv[1:] if argv is None else argv)
+    show_secrets = "--show-secrets" in argv
+    argv = [a for a in argv if a != "--show-secrets"]
     logging.basicConfig(level=logging.ERROR)
-    if not sys.argv[1:]:
+    if not argv:
         print("RadSSH AuthManager")
-        print("Usage: python -m radssh.authmgr <authfile> [...]")
-    for authfile in sys.argv[1:]:
+        print("Usage: python -m radssh.authmgr [--show-secrets] <authfile> [...]")
+    for authfile in argv:
         authfile = os.path.expanduser(authfile)
-        # Bandit B106: empty string by design — this CLI dumps an authfile
+        # Bandit B106: empty string by design - this CLI dumps an authfile
         # and holds no credential of its own
         sample = AuthManager(os.path.basename(authfile), auth_file=authfile, default_password="")  # nosec B106
         print("\nLoaded authfile:", authfile)
-        print(sample)
-        if sample.keys:
-            print(f"Explicit keys ({len(sample.keys):d})")
-            for filter, keyfile in sample.keys:
-                if keyfile in sample.deferred_keys:
-                    try:
-                        key = _importKey(keyfile, allow_prompt=False)
-                        key_info = f"{keyfile} ({key.get_name()}:{int(key.get_bits()):d} bit)"
-                    except Exception:
-                        key_info = f"{keyfile} (Passphrase-Protected)"
-                if not filter:
-                    filter = "(ALL)"
-                print("\t", key_info, "for hosts matching:", filter)
-        else:
-            print("No explicit keys loaded")
-        if sample.agent_connection:
-            agent_keys = sample.agent_connection.get_keys()
-            print(f"SSH Agent available (contains {len(agent_keys):d} keys)")
-            for key in agent_keys:
-                print("\t", key.get_name(), printable_fingerprint(key))
-        else:
-            print("No SSH Agent connection")
-        if sample.passwords:
-            print(f"Explicit passwords ({len(sample.passwords):d})")
-            for filter, password in sample.passwords:
-                if not filter:
-                    filter = "(ALL)"
-                print("\t", repr(password), "for hosts matching:", filter)
-        else:
-            print("No explicit passwords loaded")
-        if sample.default_passwords:
-            print(f"Authfile includes a default password [{repr(sample.default_passwords)}]")
+        dump_auth(sample, show_secrets=show_secrets)
+
+
+if __name__ == "__main__":
+    main()
