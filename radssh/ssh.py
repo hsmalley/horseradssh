@@ -36,6 +36,7 @@ from .console import RadSSHConsole, user_password
 from .dispatcher import Dispatcher, UnfinishedJobs
 from .ipmatch import glob_addresses, parse_address, parse_network
 from .keepalive import KeepAlive, ServerNotResponding
+from .results import HostResult
 from .streambuffer import StreamBuffer
 
 # If main thread gets KeyboardInterrupt, use this to signal
@@ -1061,6 +1062,18 @@ class Cluster:
         user_abort.clear()
         self.last_result = result
         return result
+
+    def results(self) -> dict[str, HostResult]:
+        """Map last_result through HostResult.from_job — {} before the first command runs.
+
+        Absent hosts stay absent (not connected, disabled, or an empty
+        prepared command), exactly as in last_result. Collectors that need
+        completeness iterate their own target list and add
+        HostResult.unreachable() entries for hosts with no record.
+        """
+        if not self.last_result:
+            return {}
+        return {host: HostResult.from_job(host, job) for host, job in self.last_result.items()}
 
     @staticmethod
     def _append_log(logdir, filename, header, chunks, encoding):

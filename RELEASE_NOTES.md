@@ -85,6 +85,8 @@ Code and documentation work on top of the 1.3.0 baseline. The documentation pass
 
 - Improved support for specifying explicit port and username with URI style formatting (user@host:port).
 
+- **Result model:** new frozen `radssh.results.HostResult` — one record per host with `status` (`ok`/`failed`/`unreachable`, the runbook vocabulary), output, timings, `detail`, and `error` as fields, derived from a `JobSummary` via `HostResult.from_job`; `Cluster.results()` maps `last_result` into it. The wire types (`JobSummary`, `CommandResult`) are unchanged — this is a read layer, chosen over rewriting the exception-in-result convention, which stays a separate decision (see the review record). Sequencing step 1 of the feature plan; `*push` and the runbook executor build on it. Documented in the API reference. 146 → 157 tests.
+
 ## Issues fixed
 
 - #49 Runtime information no longer calls `platform.linux_distribution()` which was removed from the standard library. Now it will use `distro.linux_distribution()`, if available, or just `platform.platform()` if distro module is not available.

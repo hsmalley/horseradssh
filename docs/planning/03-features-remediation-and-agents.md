@@ -1,6 +1,6 @@
 # Remediation features
 
-Status: planned — nothing in this document ships yet; the sequencing under _Sequencing_ is current.
+Status: in progress — sequencing step 1 has shipped (`radssh.results.HostResult`); slices 2-5 remain planned.
 
 Phase 3 feature plan, derived from session answer 3: run and push scripts, run commands, and run runbooks — while staying a parallel shell (D1). The MCP server from that same answer is deferred to the wish list (D8); this document records its shape but does not plan it.
 
@@ -21,7 +21,7 @@ Phase 3 feature plan, derived from session answer 3: run and push scripts, run c
             +------------------+
 ```
 
-The engine API already half-exists: `Cluster`, `Dispatcher`, `CommandResult`, `JobSummary` in `radssh/ssh.py` and `radssh/dispatcher.py` are the seed. **Verified:** audit finding 19 (`Cluster()` could not be constructed with defaults) and finding 20 (the dispatcher `StopIteration`) are fixed in the current tree — what remains of API hardening is defining the result model.
+The engine API already half-exists: `Cluster`, `Dispatcher`, `CommandResult`, `JobSummary` in `radssh/ssh.py` and `radssh/dispatcher.py` are the seed. **Verified:** audit finding 19 (`Cluster()` could not be constructed with defaults) and finding 20 (the dispatcher `StopIteration`) are fixed in the current tree, and the result model shipped as `radssh.results.HostResult` (documented in the API reference).
 
 ## Feature slices
 
@@ -100,7 +100,7 @@ Design points:
 
 ## Sequencing
 
-1. Engine API hardening: define the result model (the finding 19 `Cluster()` defaults fix and the finding 20 dispatcher `StopIteration` fix have shipped).
+1. Engine API hardening: **done** — the result model shipped as `radssh.results.HostResult`, after the finding 19 (`Cluster()` defaults) and finding 20 (dispatcher `StopIteration`) fixes.
 2. Script push (`*push`) — smallest new feature, exercises `put()` and the result model.
 3. Runbook executor implementing [05-runbook-format.md](05-runbook-format.md), with resumable state.
 4. Verification lane (Phase 3, D10) — gated on step 3 shipping and evidence that `expect_*` checks are too limiting.

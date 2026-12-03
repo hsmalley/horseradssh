@@ -69,7 +69,7 @@ cluster = Cluster(hosts, auth=auth)
 
 ## Error handling
 
-`run_command` does not raise on connection failures. `JobSummary.completed` and `JobSummary.result.return_code` tell you the per-host outcome. Any host that fails to connect is skipped for that command.
+`run_command` does not raise on connection failures. `JobSummary.completed` and `JobSummary.result.return_code` tell you the per-host outcome. Any host that fails to connect is skipped for that command. For a normalized record per host — `status` in `ok`/`failed`/`unreachable`, with output, timings, and error text as fields — use `cluster.results()`; see the API reference.
 
 ## Session logs
 

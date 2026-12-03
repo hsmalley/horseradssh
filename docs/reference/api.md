@@ -27,6 +27,10 @@ Cluster(hostlist, auth=None, console=None, mux=None, defaults=None, commandline_
 
 Issues a command on all enabled, live hosts. Returns `{host: JobSummary}`. `initial_input`, when given, is written to each command's stdin as the session opens — it feeds prompts such as `sudo -S` on hosts without a tty. It is not sent to hosts on a persistent `force_tty` session (their line discipline would echo it back); those get a console message instead.
 
+### `results()`
+
+Maps `last_result` through `HostResult.from_job`, returning `{host: HostResult}` — empty before the first command runs. Hosts that were not connected, were disabled, or prepared an empty command during the run are absent, exactly as in `last_result`; collectors that need completeness iterate their own target list and add `HostResult.unreachable(host)` entries.
+
 ### `settings(**overrides)`
 
 Context manager that applies temporary overrides and restores the previous values on exit — also when the block raises. Names are cluster attributes (`output_mode`, `ordered_placeholder`, `chunk_size`, `chunk_delay`, ...) or dotted paths into them (`quota.time_limit`, passed as `**{"quota.time_limit": 5}` since it is not a valid keyword). An unknown name raises before anything is applied, so a block never runs against a half-applied override.
@@ -132,6 +136,33 @@ Per-job record returned as `{host: JobSummary}`: fields `job_id`, `result` (the 
 ### `radssh.dispatcher.UnfinishedJobs`
 
 Exception raised by `async_results()` when the result queue stalls; carries `remaining` and `total` as its constructor args and the message `Waiting on <remaining> of <total> results`.
+
+## `radssh.results.HostResult`
+
+Frozen per-host record: the result model for scripts, runbooks, and the deferred MCP server. Built from a `(host, JobSummary)` pair with `HostResult.from_job(host, job)`; the wire types are unchanged.
+
+| Field         | Meaning                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------- |
+| `host`        | Target label                                                                                      |
+| `status`      | `ok`, `failed`, or `unreachable` — the runbook vocabulary                                         |
+| `command`     | Command as prepared for the host; empty for a job that raised before producing one                |
+| `return_code` | Remote exit status, or `None` when none was obtained (job raised, aborted, or never started)      |
+| `stdout`      | Captured output as bytes; a `str` result (SFTP transfer note) is encoded                          |
+| `stderr`      | Captured error output as bytes                                                                    |
+| `start_time`  | Epoch seconds from the `JobSummary`; `None` on `unreachable()` records                            |
+| `end_time`    | Epoch seconds from the `JobSummary`; `None` on `unreachable()` records                            |
+| `detail`      | `exec_command`'s completion marker verbatim (`*** Complete ***`, quota aborts, Ctrl-C, and so on) |
+| `error`       | Exception text when the job itself raised                                                         |
+
+`ok` is a property: `status == "ok"`.
+
+Derivation rules (`from_job`):
+
+- Job raised → `failed`; `error` holds `repr(exception)`; `return_code` `None`.
+- Job completed → `ok` only when `detail` starts with one of `exec_command`'s normal completion markers (`*** Complete ***`, `*** Returned To Prompt ***`, `*** Presumed Complete ***`) **and** `return_code == 0`; otherwise `failed`. The check fails closed: a completion marker added to `exec_command` later maps to `failed` until it is added to `radssh.results.NORMAL_COMPLETIONS`.
+- `HostResult.unreachable(host, command="")` builds the record for a target that never ran.
+
+**`force_tty` caveat:** persistent sessions have no exit status; `exec_command` assumes `return_code = 0`. `ok` on such a host means "went quiet with an assumed 0" — `detail` says how the session actually ended.
 
 ## `radssh.streambuffer.StreamBuffer`
 
