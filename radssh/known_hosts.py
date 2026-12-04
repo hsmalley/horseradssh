@@ -141,12 +141,15 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
         # key of the same type that differs (silent key replacement).
         # Marker lines never take part: a revocation of key A must neither
         # vouch for nor conflict with a different offered key B.
-        for entry in keys:
-            if not same_type(entry) or entry.marker:
-                continue
+        # All same-type entries are read before judging: an exact match
+        # anywhere wins (a rotation leaves old+new lines for one host);
+        # only "no line matches" is a conflict.
+        plain = [entry for entry in keys if same_type(entry) and not entry.marker]
+        for entry in plain:
             if entry.key.get_fingerprint() == hostkey.get_fingerprint():
                 return False
-            # Key types match, but not fingerprint
+        if plain:
+            entry = plain[0]
             message = (
                 f"Host {hostname}{context} failed SSH key validation - "
                 f"conflicting entry [{entry.filename}:{int(entry.lineno):d}]"

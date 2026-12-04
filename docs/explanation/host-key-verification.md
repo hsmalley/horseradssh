@@ -25,6 +25,8 @@ The mode branches on two values only; every other value falls through to the pro
 
 The exact mode is controlled by `StrictHostKeyChecking` in the OpenSSH config, not by a RadSSH setting. The 1.x `hostkey.verify` setting is **obsolete** and ignored.
 
+A host can carry more than one line of the same key type (a rotation leftover, an `ssh-keyscan` append). Every same-type entry is checked before a conflict is declared: the offered key verifies if any recorded line matches it, whatever the order the lines sit in. `conflicting entry` means a same-type line exists but none matched—the changed-key case.
+
 ## Why RadSSH prompts instead of accepting automatically
 
 Host key trust is the foundation of SSH security: a key accepted automatically is indistinguishable from a man-in-the-middle attack. For that reason, RadSSH defaults to `StrictHostKeyChecking ask`, which prompts before recording a new key.
