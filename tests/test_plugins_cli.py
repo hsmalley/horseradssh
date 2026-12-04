@@ -114,3 +114,10 @@ def test_list_plugins_defaults_to_the_package_directory(capsys):
     # the shipped tree lists itself: the sftp plugin defines *propagate
     assert "Plugins in" in out
     assert "*propagate" in out
+
+
+def test_list_plugins_tolerates_a_missing_directory(tmp_path, capsys):
+    # os.listdir on a configured plugins dir that was never created
+    # raised out of the listing (round-2 P3)
+    plugin_cli.list_plugins(str(tmp_path / "never-created"))
+    assert "(directory not found)" in capsys.readouterr().out

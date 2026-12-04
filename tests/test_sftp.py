@@ -283,3 +283,25 @@ def test_cleanup_quotes_the_remote_path(script, tmp_path, monkeypatch, capsys):
     rm_call = cluster.run_calls[-1]
     assert rm_call == "rm -f " + shlex.quote(dst)
     assert shlex.split(rm_call) == ["rm", "-f", dst]  # one path argument
+
+
+def test_sftp_completer_local_remote_boundaries():
+    # split() drops the trailing space: "*sftp " (1 token) used to complete
+    # REMOTE and "*sftp /data " (2 tokens) LOCAL - both backwards
+    # (round-2 P3). after_space separates "still on arg 1" from "arg 2".
+    calls = []
+    fake = SimpleNamespace(
+        complete_local_path=lambda *a: calls.append("local"),
+        complete_remote_path=lambda *a: calls.append("remote"),
+    )
+    sftp_plugin.custom_completer(fake, "*sftp ", "/data", "", 0)
+    assert calls == ["local"]  # first argument not started yet
+    calls.clear()
+    sftp_plugin.custom_completer(fake, "*sftp /da", "/da", "", 0)
+    assert calls == ["local"]  # first argument partial
+    calls.clear()
+    sftp_plugin.custom_completer(fake, "*sftp /data ", "/ot", "", 0)
+    assert calls == ["remote"]  # second argument
+    calls.clear()
+    sftp_plugin.custom_completer(fake, "*sftp --keep ", "/d", "", 0)
+    assert calls == ["local"]  # --keep shifts, still first path

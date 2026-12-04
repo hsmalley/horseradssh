@@ -98,6 +98,8 @@ authfile=~/.radssh_auth
 # Network Tweaks
 socket.timeout=30
 keepalive=180
+# Suffix search list for *auth re-dials when a hostname doesn't resolve
+domains=
 
 # Extensions to the shell via plugins
 # System plugin collections always loaded from ${EXEC}/plugins

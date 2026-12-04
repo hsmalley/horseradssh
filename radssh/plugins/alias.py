@@ -17,6 +17,7 @@ Really crude support for shorthand !$ and !! expansion
 import contextlib
 import os
 import readline
+import shutil
 import subprocess  # nosec B404
 from typing import Any
 
@@ -47,31 +48,43 @@ aliases: dict[str, str] = {}
 
 def init(**kwargs: Any) -> None:
     """Use subprocess to get shell to source a likely alias defining file"""
-    cmd = None
+    # zsh first when it has an rc: a zsh user's bash files (from a shared
+    # dotfile repo) rarely hold the aliases they actually use
+    candidates = []
+    if os.path.exists(os.path.expanduser("~/.zshrc")) and shutil.which("zsh"):
+        candidates.append(["zsh", "-ic", "source ~/.zshrc; alias| sed -e 's/^alias //'"])
     if os.path.exists(os.path.expanduser("~/.bash_profile")):
-        cmd = ["bash", "-ic", "source ~/.bash_profile; alias| sed -e 's/^alias //'"]
-    elif os.path.exists(os.path.expanduser("~/.bashrc")):
-        cmd = ["bash", "-ic", "source ~/.bashrc; alias| sed -e 's/^alias //'"]
-    elif os.path.exists(os.path.expanduser("~/.profile")):
-        cmd = ["sh", "-ic", ". ~/.profile; alias| sed -e 's/^alias //'"]
-    if cmd:
-        # run() drains stdout while the child writes. The previous
-        # Popen(...).wait() then read pattern deadlocked as soon as the
-        # alias list plus anything .bashrc printed filled the pipe buffer
-        # (64 KiB): the child blocks writing, the parent blocks waiting.
-        result = subprocess.run(cmd, stdout=subprocess.PIPE)  # nosec B603
-        for line in result.stdout.splitlines():
-            decoded = line.decode(errors="replace")
-            name, sep, value = decoded.partition("=")
-            name = name.strip()
-            if not sep or not name or " " in name:
-                # Not an alias line: a .bashrc that prints to stdout, or an
-                # unprefixed name only if sed ever failed
-                continue
-            value = value.strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-                value = value[1:-1]
-            aliases[name] = value.replace("'\\''", "'")
+        candidates.append(["bash", "-ic", "source ~/.bash_profile; alias| sed -e 's/^alias //'"])
+    if os.path.exists(os.path.expanduser("~/.bashrc")):
+        candidates.append(["bash", "-ic", "source ~/.bashrc; alias| sed -e 's/^alias //'"])
+    if os.path.exists(os.path.expanduser("~/.profile")):
+        candidates.append(["sh", "-ic", ". ~/.profile; alias| sed -e 's/^alias //'"])
+    if not candidates:
+        return
+    cmd = candidates[0]
+    # run() drains stdout while the child writes. The previous
+    # Popen(...).wait() then read pattern deadlocked as soon as the
+    # alias list plus anything .bashrc printed filled the pipe buffer
+    # (64 KiB): the child blocks writing, the parent blocks waiting.
+    # timeout: an rc file that prompts or hangs must not stall shell
+    # startup forever either.
+    try:
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, timeout=15)  # nosec B603
+    except (subprocess.TimeoutExpired, OSError) as e:
+        print(f"Skipping alias source ({cmd[0]} rc): {e}")
+        return
+    for line in result.stdout.splitlines():
+        decoded = line.decode(errors="replace")
+        name, sep, value = decoded.partition("=")
+        name = name.strip()
+        if not sep or not name or " " in name:
+            # Not an alias line: a .bashrc that prints to stdout, or an
+            # unprefixed name only if sed ever failed
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        aliases[name] = value.replace("'\\''", "'")
 
 
 def command_listener(cmd: str) -> str | None:

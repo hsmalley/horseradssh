@@ -153,6 +153,11 @@ class PKCS_OAEP:
             elif (
                 b"BEGIN RSA PRIVATE KEY" in self.keydata
                 or b"BEGIN OPENSSH PRIVATE KEY" in self.keydata
+                # PKCS#8: what cryptography, openssl genpkey, and most
+                # modern tools emit - load_pem_private_key accepts it;
+                # only this header gate refused it
+                or b"BEGIN ENCRYPTED PRIVATE KEY" in self.keydata
+                or b"BEGIN PRIVATE KEY" in self.keydata
             ):
                 # Defer loading the key, in case a passphrase is required
                 # Handle that when/if the key is needed to instantiate the cipher.

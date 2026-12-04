@@ -171,3 +171,19 @@ def test_prompted_passphrase_is_encoded_for_cryptography(tmp_path, monkeypatch):
     ring = PKCS_OAEP(str(private))
     monkeypatch.setattr("radssh.pkcs.user_password", lambda _prompt: "correct horse")
     assert ring.decrypt(ring.encrypt("s3cret")) == "s3cret"
+
+
+def test_pkcs8_pem_headers_are_accepted(tmp_path):
+    # load_pem_private_key accepts PKCS#8; only PKCS_OAEP.__init__'s
+    # header gate refused "BEGIN PRIVATE KEY" / "BEGIN ENCRYPTED PRIVATE
+    # KEY" - what openssl genpkey and most modern tools emit (round-2 P3)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    path = tmp_path / "id_pkcs8"
+    path.write_bytes(pem)
+    ring = PKCS_OAEP(str(path))
+    assert ring.decrypt(ring.encrypt("pw8")) == "pw8"

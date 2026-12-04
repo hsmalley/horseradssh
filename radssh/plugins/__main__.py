@@ -82,7 +82,14 @@ def list_plugins(*args: str) -> None:
     dirs = list(args) or [os.path.dirname(radssh.plugins.__file__)]
     for d in dirs:
         print("Plugins in", d)
-        for src in sorted(os.listdir(d)):
+        try:
+            entries = sorted(os.listdir(d))
+        except OSError:
+            # a configured plugins dir that was never created: name it
+            # and move on instead of raising out of the listing
+            print("    (directory not found)")
+            continue
+        for src in entries:
             if src.endswith(".py") and not src.startswith("__"):
                 try:
                     init, lookup, cmds = radssh.plugins.discover_plugin(os.path.join(d, src))

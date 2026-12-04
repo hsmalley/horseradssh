@@ -102,3 +102,41 @@ def test_history_expansion_guards_do_not_crash():
     # consult last_command, so the first call cannot poison the second.
     assert alias_plugin.command_listener("echo !$") is None
     assert alias_plugin.command_listener("!999") is None
+
+
+def test_init_survives_a_hanging_shell_rc(monkeypatch, tmp_path):
+    # subprocess.run had no timeout: an rc file that prompts or hangs
+    # stalled shell startup forever (round-2 P3)
+    (tmp_path / ".bashrc").write_text("alias ll='ls -l'\n")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(alias_plugin, "aliases", {})
+    seen = {}
+
+    def hang(cmd, stdout=None, timeout=None):
+        seen["timeout"] = timeout
+        raise alias_plugin.subprocess.TimeoutExpired(cmd, timeout)
+
+    monkeypatch.setattr(alias_plugin.subprocess, "run", hang)
+    alias_plugin.init()
+    assert seen.get("timeout")  # a bound was passed at all
+    assert alias_plugin.aliases == {}  # skipped, not crashed
+
+
+def test_init_prefers_zshrc_when_zsh_is_the_shell(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    (tmp_path / ".zshrc").write_text("alias zz='zig'\n")
+    (tmp_path / ".bashrc").write_text("alias bb='zag'\n")  # must not win
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(alias_plugin.shutil, "which", lambda name: "/bin/zsh")
+    monkeypatch.setattr(alias_plugin, "aliases", {})
+    seen = {}
+
+    def fake_run(cmd, stdout=None, timeout=None):
+        seen["cmd"] = cmd
+        return SimpleNamespace(stdout=b"zz='zig'\n")  # post-sed shape
+
+    monkeypatch.setattr(alias_plugin.subprocess, "run", fake_run)
+    alias_plugin.init()
+    assert seen["cmd"][0] == "zsh"
+    assert alias_plugin.aliases == {"zz": "zig"}

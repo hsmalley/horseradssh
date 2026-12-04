@@ -245,9 +245,17 @@ def propagate_file(cluster: Any, logdir: str | None, cmd: str, *args: str) -> No
 def custom_completer(completer: Any, buffer: str, lead_in: str, text: str, state: int) -> Any:
     words = buffer.split()
     # Shift to local path completion only for the 1st parameter (2nd arg),
-    # or the 2nd parameter when a leading --keep shifts everything over
+    # or the 2nd parameter when a leading --keep shifts everything over.
+    # split() drops the trailing space, so "after_space" separates
+    # "still on arg 1" from "arg 1 done, arg 2 next" (round-2 P3:
+    # "*sftp " completed REMOTE - and "*sftp /data " completed LOCAL)
     first_arg_is_flag = len(words) > 1 and words[1] == "--keep"
-    if len(words) == (3 if first_arg_is_flag else 2):
+    after_space = buffer.endswith((" ", "\t"))
+    if first_arg_is_flag:
+        on_first_arg = (len(words) == 2 and after_space) or (len(words) == 3 and not after_space)
+    else:
+        on_first_arg = len(words) == 1 or (len(words) == 2 and not after_space)
+    if on_first_arg:
         return completer.complete_local_path(lead_in, text, state)
     return completer.complete_remote_path(lead_in, text, state)
 
