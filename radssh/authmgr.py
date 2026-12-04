@@ -437,8 +437,13 @@ class AuthManager:
                 ):
                     k = os.path.expanduser(keyfile)
                     if os.path.exists(k):
-                        if k not in self.deferred_keys:
-                            self.deferred_keys[k] = None
+                        # setdefault, not check-then-set: between a `not in`
+                        # test and the write, another thread can import this
+                        # key, and the None placeholder would clobber the
+                        # loaded object. (try_auth's own import is already
+                        # double-checked under import_lock - that path was
+                        # never racy.)
+                        self.deferred_keys.setdefault(k, None)
                         identity_keys.append((None, k))
                 auth_success = self.try_auth(
                     T, identity_keys, False, auth_user, allow_prompt=allow_prompt
