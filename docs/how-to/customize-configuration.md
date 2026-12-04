@@ -11,6 +11,26 @@ RadSSH reads settings from four sources, in increasing order of precedence (see 
 3. User file `~/.radssh_config` (if it exists)—controlled by the `user.settings` setting
 4. Command-line `--keyword=value` options (highest precedence, and only honored if `user.settings` is set)
 
+## Edit with the setup tool
+
+```bash
+python -m radssh.setup
+```
+
+Opens a full-screen editor over every setting. Each row shows the value in force and where it comes from — your file, `/etc/radssh_config`, or the built-in default — plus what the key means. Settings with fixed choices (`on`/`off`, `loglevel`, the 256-color console formatters) offer their values to pick from; free-text values are validated as you enter them. `s` to save, `r` to drop an override back to its default, `q` to quit.
+
+Saving copies the previous file to `~/.radssh_config.bak`, writes only your overrides (anything you leave unset keeps its default), and sets the file to `0600`.
+
+The same operations are available without a terminal:
+
+```bash
+python -m radssh.setup --set loglevel=DEBUG --set auto_tty=on
+python -m radssh.setup --get loglevel
+python -m radssh.setup --check
+```
+
+The three steps below are the manual route to the same file.
+
 ## Step 1: Dump the default template
 
 Run the config utility and save the output:
@@ -53,7 +73,7 @@ Set `user.settings=` to a blank value in `/etc/radssh_config`. RadSSH then ignor
 
 ## Validate
 
-`python -m radssh.config` prints the built-in default template—useful when creating a settings file, but it doesn't show what a session loaded. To see the merged result of all four layers, start a session with a raised loglevel:
+`python -m radssh.config` prints the built-in default template—useful when creating a settings file, but it doesn't show what a session loaded. `python -m radssh.setup --list` shows each setting's value in force and its source. To see the merged result of all four layers, start a session with a raised loglevel:
 
 ```bash
 python -m radssh.shell --loglevel=INFO huey dewey louie

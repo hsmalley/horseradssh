@@ -1,6 +1,6 @@
 # CLI modules reference
 
-RadSSH ships six command-line modules, each invoked as `python -m radssh.<module>`. The install also provides one console script, `horseradssh`, which starts the interactive shell (it maps to `radssh.shell:radssh_shell_main` in `pyproject.toml`).
+RadSSH ships seven command-line modules, each invoked as `python -m radssh.<module>`. The install also provides one console script, `horseradssh`, which starts the interactive shell (it maps to `radssh.shell:radssh_shell_main` in `pyproject.toml`).
 
 Run these on Python 3.14 or newer with Paramiko 4 or 5; see [How-to → Install](../how-to/install.md#supported-python-versions) for the version matrix. Digital Signature Algorithm (DSA) key paths (`ssh-dss`) are unavailable on Paramiko 4 and 5, which removed the DSA key class; RadSSH skips those paths instead of failing.
 
@@ -19,6 +19,25 @@ Prints the default settings template (comment-only). Save to `~/.radssh_config` 
 ```bash
 python -m radssh.config > ~/.radssh_config
 ```
+
+## `python -m radssh.setup [options]`
+
+Create and edit the user settings file (`~/.radssh_config`, or whatever `user.settings` names).
+
+With no options on a terminal it opens a full-screen editor: every setting, the value in force — yours, the system file's, or the built-in default, each marked — and what the key means. Settings with fixed choices (`on`/`off`, `loglevel`, `output_mode`, and `shell.console` with its 256-color formatters such as `formatters.ansi256`) open a picker listing the valid values on `Enter`; free-text settings open a validated prompt. `r` drops an override back to its default, `s` saves, `q` quits. Saving copies the previous file to `<file>.bak` first, writes only your overrides (anything unset keeps its default), and sets the file to `0600`.
+
+Scripted use — one mode per invocation, except `--set` and `--unset`, which combine:
+
+| Option            | Effect                                                                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--list`          | Print every setting, the value in force, and its source (user file, system file, default)                                                                                              |
+| `--get KEY`       | Print one setting's value in force; an unknown key exits 1 with the closest real name                                                                                                  |
+| `--set KEY=VALUE` | Set an override (repeatable). An invalid value writes nothing and exits 2                                                                                                              |
+| `--unset KEY`     | Remove one override (repeatable)                                                                                                                                                      |
+| `--check`         | Validate the file. Invalid values and obsolete keys exit 1; a key RadSSH doesn't know is noted but kept                                                                               |
+| `--dump`          | Print the file as the tool would write it                                                                                                                                             |
+
+Without a terminal the editor is not attempted: a bare invocation prints the scripted alternatives and exits 2. The embedded defaults and the annotated template stay available through `python -m radssh.config`, which this module does not replace.
 
 ## `python -m radssh.pkcs [--encrypt|--decrypt] [--key=<path>] [--sha1|--sha256] <plaintext>`
 

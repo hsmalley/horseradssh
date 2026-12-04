@@ -52,7 +52,7 @@ Two limits: a compound line with several `sudo` prompts gets only the first pass
 
 ### How do I change my configuration settings?
 
-All settings can be set in `~/.radssh_config` or on the command line (`--keyword=value`). A settings file isn't mandatory: anything you can put in the file can also be passed on the command line. Keep a file only when you tire of repeating the same options. Print the template with `python -m radssh.config`.
+All settings can be set in `~/.radssh_config` or on the command line (`--keyword=value`). A settings file isn't mandatory: anything you can put in the file can also be passed on the command line. Keep a file only when you tire of repeating the same options. Print the template with `python -m radssh.config`, or edit the file interactively with `python -m radssh.setup`.
 
 ### Can I change the username RadSSH uses for login?
 

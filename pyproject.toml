@@ -159,6 +159,7 @@ module = [
     "radssh.pkcs",
     "radssh.authmgr",
     "radssh.keepalive",
+    "radssh.setup",
     "radssh.__main__",
     "radssh.plugins",
     "radssh.plugins.*",

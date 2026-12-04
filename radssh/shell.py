@@ -528,6 +528,8 @@ options
 
 more help
   python -m radssh.config     print the annotated settings template
+  python -m radssh.setup      edit your settings file, interactively
+                             or with --set/--get/--list/--check
   *help                       in the shell: list the shell commands
   *exit  /  Ctrl-D            leave the shell
   Every setting, described:
