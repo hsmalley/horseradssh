@@ -130,10 +130,30 @@ class Dispatcher:
         self.requests += 1
         return job_id
 
-    def wait(self) -> None:
-        if not self.terminated.is_set():
+    def wait(self, timeout: float | None = None) -> bool:
+        """Drain the input queue; with a timeout, give up and say so.
+
+        The unbounded form is inQ.join(), which never returns while one
+        job is stuck (an interactive password prompt, a socket with no
+        timeout) - close_connections bounds the drain so one stuck worker
+        cannot hold the session open at shutdown. Returns whether the
+        queue drained.
+        """
+        if self.terminated.is_set():
+            return True
+        if timeout is None:
             self.inQ.join()
             self.requests = 0
+            return True
+        deadline = time.monotonic() + timeout
+        while self.inQ.unfinished_tasks:
+            if time.monotonic() >= deadline:
+                return False
+            # 50ms poll: Queue exposes no timed join, and the alternative
+            # (a watcher thread per close) costs more than the wakeup
+            time.sleep(0.05)
+        self.requests = 0
+        return True
 
     def async_results(self, timeout: float = 3) -> Iterator[Any]:
         """Poll for results - can be used as iterator"""

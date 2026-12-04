@@ -119,6 +119,36 @@ def test_close_connections_stops_the_dispatcher_threads():
     assert not any(worker.is_alive() for worker in workers)
 
 
+def test_close_connections_gives_up_on_a_stuck_dispatch_job(monkeypatch, caplog):
+    # dispatcher.wait() was inQ.join(): one close job parked forever (an
+    # interactive password prompt, a socket with no timeout) held the
+    # session open at shutdown with no way out. The drain is bounded now,
+    # and the stragglers are abandoned with a warning.
+    import logging
+
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    stuck = threading.Event()
+    cluster.dispatcher.submit(stuck.wait)
+    monkeypatch.setattr(ssh, "CLOSE_DRAIN_TIMEOUT", 0.2)
+
+    finished = threading.Event()
+
+    def close():
+        cluster.close_connections()
+        finished.set()
+
+    with caplog.at_level(logging.WARNING, logger="radssh"):
+        closer = threading.Thread(target=close, daemon=True)
+        closer.start()
+        # Generous against the 0.2s bound: on regression (the unbounded
+        # join) this comes back False instead of hanging the suite forever
+        closed = finished.wait(timeout=5)
+    stuck.set()  # release the worker so it can consume its terminate sentinel
+    assert closed
+    assert cluster.dispatcher.terminated.is_set()
+    assert any("abandoning" in record.getMessage() for record in caplog.records)
+
+
 def test_cluster_without_auth_builds_when_the_environment_has_no_user(monkeypatch):
     # Pre-fix: Cluster(auth=None) constructs AuthManager(), which read
     # os.environ["USER"] directly and raised KeyError on cron/systemd/

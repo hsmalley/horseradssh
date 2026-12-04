@@ -26,6 +26,10 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 - **A plugin lookup that matches nothing no longer drops the host:** plugin `lookup()` functions return generators, and a generator is always truthy: `if cluster:` counted a comment-only hosts file as a hit, broke out of the plugin loop, and skipped the literal-dial fallback. The host vanished from the connect list (`Connecting to 0 hosts`) with no explanation. Results are materialized before the truthiness test; a claim that yields nothing logs `matched no hosts`, and the name is then dialed as typed.
 
+- **The identity-file placeholder can't clobber a loaded key:** the deferred-key placeholder was a check-then-set (`if k not in ... : [k] = None`), so a thread preempted between the test and the write could overwrite a key another thread had already imported. `setdefault()` inserts atomically and never overwrites. The import path itself was already double-checked under `import_lock` and needed no change.
+
+- **Shutdown can't be held open by a stuck close:** `close_connections` waited on the unbounded input queue, so one dispatch job parked on an interactive password prompt or a timeout-less socket (API callers who never set `socket.setdefaulttimeout`) blocked teardown indefinitely. The drain is bounded at 30 seconds; stragglers are abandoned with a warning naming the count, then the pool is shut down.
+
 ## [2.1.1] - 2026-12-03
 
 Cut the same day as 2.1.0: hardening fixes across the shell, auth, `known_hosts`, and plugins, each pinned by a regression test.

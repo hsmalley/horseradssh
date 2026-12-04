@@ -104,6 +104,12 @@ def is_retryable(exc: BaseException) -> bool:
 # key type we cannot verify.
 DEFAULT_HOSTKEY_ALGORITHMS = "ssh-ed25519,ecdsa-sha2-nistp256"
 
+# Upper bound on the close_connections() drain: long enough for a force_tty
+# signoff and a transport close at the shell's 30s socket timeout, short
+# enough that a job parked on an interactive prompt (API callers who never
+# set socket.setdefaulttimeout) cannot hold the session open at shutdown.
+CLOSE_DRAIN_TIMEOUT = 30.0
+
 # known_hosts records every RSA host key as ssh-rsa, but SHA-1 host
 # signatures are disabled in OpenSSH 8.8+ and absent from paramiko's
 # defaults - offering only the recorded name leaves no common algorithm
@@ -1693,7 +1699,17 @@ class Cluster:
             self.dispatcher.submit(
                 close_connection, t, k, self.defaults.get("force_tty.signoff", "")
             )
-        self.dispatcher.wait()
+        # Bound the drain: dispatcher.wait() is inQ.join(), which never
+        # returns while one close job is parked on an interactive password
+        # prompt or a socket with no timeout. On timeout the stragglers are
+        # abandoned - terminate() reaps the pool, and a late task_done()
+        # from a job that eventually returns lands on a dead queue harmlessly.
+        if not self.dispatcher.wait(timeout=CLOSE_DRAIN_TIMEOUT):
+            logging.getLogger("radssh").warning(
+                "close_connections: %d dispatch job(s) still running after %gs - abandoning them",
+                self.dispatcher.inQ.unfinished_tasks,
+                CLOSE_DRAIN_TIMEOUT,
+            )
         # Without this, every worker parks in inQ.get() forever: each
         # Cluster starts up to max_threads daemon threads that a plain
         # close never reclaimed, and every derived cluster (tunnel, mux,
