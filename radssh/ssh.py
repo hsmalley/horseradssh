@@ -794,6 +794,8 @@ class Cluster:
             self.auth = auth
         else:
             self.auth = AuthManager()
+        # Superseded managers from reauth(), closed with the cluster
+        self._retired_auth: list[AuthManager] = []
         if console:
             self.console = console
         else:
@@ -1161,6 +1163,14 @@ class Cluster:
             else:
                 new_auth = self.auth
             self.auth.default_user = user
+
+        if new_auth is not self.auth:
+            # self.auth stays the cluster's manager - later *retry rounds
+            # authenticate with its credentials - so the replacement only
+            # serves this reconnect. Track it: close_connections() must
+            # release its ssh-agent connection instead of leaking one
+            # manager (and agent socket) per reauth call.
+            self._retired_auth.append(new_auth)
 
         for k, t in self.connections.items():
             if isinstance(t, paramiko.Transport) and t.is_authenticated():
@@ -1805,3 +1815,7 @@ class Cluster:
         # Release the lazily-opened agent socket; the property reopens on
         # demand, so this is safe even when the AuthManager is shared
         self.auth.close()
+        # Replacement managers reauth() created but did not adopt
+        for auth in self._retired_auth:
+            auth.close()
+        self._retired_auth.clear()

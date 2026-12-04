@@ -691,6 +691,36 @@ def test_enable_with_no_matching_pattern_warns_before_disabling_everything():
     assert any("No hosts matched" in m for m in drained)
 
 
+def test_reauth_superseded_auth_managers_close_with_the_cluster(monkeypatch, capsys):
+    # reauth() builds a replacement AuthManager per call but keeps the
+    # cluster's own manager (later *retry rounds authenticate with its
+    # credentials), so the replacement must be tracked and closed with the
+    # cluster - or each reauth leaks an AuthManager and its agent socket
+    created = []
+
+    class StubAuth:
+        def __init__(self, default_user="u", **kwargs):
+            self.default_user = default_user
+            self.closed = False
+            created.append(self)
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(ssh, "AuthManager", StubAuth)
+    monkeypatch.setattr(ssh, "user_password", lambda prompt: "typed-pw")
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    original = cluster.auth
+    try:
+        cluster.reauth("someone_new")
+        assert cluster.auth is original, "later retry rounds use the cluster's manager"
+        assert len(created) == 2 and created[1] in cluster._retired_auth
+    finally:
+        cluster.close_connections()
+        capsys.readouterr()
+    assert original.closed and created[1].closed
+
+
 # --- sftp results and the CommandResult contract ---
 
 
