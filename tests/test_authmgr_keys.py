@@ -123,7 +123,7 @@ def test_dump_masks_passwords_unless_show_secrets(capsys):
     # F11: the diagnostic dump printed repr() of every password into
     # terminals, scrollback, and CI logs with no warning
     auth = authmgr.AuthManager("tester", auth_file=None)
-    auth.add_password("s3cret-value", filter="10.0.0.1")
+    auth.add_password("s3cret-value", filter="198.51.100.1")
     authmgr.dump_auth(auth)
     out = capsys.readouterr().out
     assert "s3cret-value" not in out
@@ -136,7 +136,7 @@ def test_dump_prints_a_key_that_has_no_deferred_entry(capsys):
     # key_info was assigned only inside `if keyfile in deferred_keys`, so
     # a key added through AuthManager.add_key() made the print raise
     auth = authmgr.AuthManager("tester", auth_file=None)
-    auth.add_key("/nonexistent/never-deferred", filter="10.0.0.1")
+    auth.add_key("/nonexistent/never-deferred", filter="198.51.100.1")
     authmgr.dump_auth(auth)  # reports the entry, no NameError
     assert "/nonexistent/never-deferred" in capsys.readouterr().out
 

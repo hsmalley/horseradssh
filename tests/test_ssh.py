@@ -366,7 +366,7 @@ def test_prep_command_names_the_missing_version_for_a_transport_that_never_ident
             self.remote_version = None
 
         def getpeername(self):
-            return ("10.0.0.9", 22)
+            return ("192.0.2.9", 22)
 
     cluster = ssh.Cluster(
         [], console=RadSSHConsole(formatter=monochrome), defaults={"ssh_config": ""}
@@ -829,7 +829,7 @@ class _JumpChan:
     """Stub channel whose socket is the jump host: getpeername reports it."""
 
     def getpeername(self):
-        return ("10.9.9.9", 2222)
+        return ("203.0.113.9", 2222)
 
     def settimeout(self, timeout):
         pass
@@ -888,7 +888,7 @@ def test_tunneled_connection_stamps_the_configured_target(monkeypatch, tmp_path)
     t = ssh.connection_worker("web1", _JumpChan(), auth, sshconfig=sshconfig)
     assert ssh.peer_address(t) == ("web1.example.org", 2222)
     # the jump socket is untouched underneath: getpeername still says jump
-    assert t.getpeername() == ("10.9.9.9", 2222)
+    assert t.getpeername() == ("203.0.113.9", 2222)
 
 
 def test_percent_ip_and_enable_report_the_target_not_the_jump_host():
@@ -1120,7 +1120,7 @@ def test_tagged_lines_emits_nothing_for_empty_output():
 
 def test_log_result_sanitizes_host_labels_in_filenames(tmp_path):
     # str(k) went straight into logdir/<label>.log: a refused-CIDR label
-    # (shell fallback for "10.0.0.0/8") opened inside a nonexistent
+    # (shell fallback for "192.0.2.0/8") opened inside a nonexistent
     # subdirectory and killed the session; a traversal label wrote outside
     # logdir. The per-host files land as one component now.
     from radssh.dispatcher import JobSummary
@@ -1133,13 +1133,13 @@ def test_log_result_sanitizes_host_labels_in_filenames(tmp_path):
             ssh.CommandResult(command="id", return_code=0, status="ok", stdout=b"x\n", stderr=b""),
             1.0,
         )
-        cluster.last_result = {"../../escape": job, "10.0.0.0/8": job}
+        cluster.last_result = {"../../escape": job, "192.0.2.0/8": job}
         cluster.log_result(str(tmp_path))
         assert (tmp_path / "escape.log").exists()  # dot/slash parts dropped
-        assert (tmp_path / "10.0.0.0_8.log").exists()
+        assert (tmp_path / "192.0.2.0_8.log").exists()
         assert not (tmp_path.parent / "escape.log").exists()
         # and nothing above tmp_path got written
-        assert not (tmp_path.parent / "10.0.0.0").exists()
+        assert not (tmp_path.parent / "192.0.2.0").exists()
     finally:
         cluster.close_connections()
 

@@ -62,7 +62,7 @@ class _FakeTransport(paramiko.Transport):
     "unauthenticated" and dropped by bare *drop.
     """
 
-    def __init__(self, host="10.0.0.1", port=22, forward=40000):
+    def __init__(self, host="192.0.2.1", port=22, forward=40000):
         # Transport is a Thread subclass; start no thread
         import threading
 
@@ -105,7 +105,7 @@ def cluster():
 
 def _add_hosts(cluster, *labels):
     for index, label in enumerate(labels):
-        cluster.connections[label] = _FakeTransport(host=f"10.0.0.{index + 1}")
+        cluster.connections[label] = _FakeTransport(host=f"192.0.2.{index + 1}")
     return cluster
 
 
@@ -238,10 +238,10 @@ def test_exit_closes_connections_then_exits(cluster, monkeypatch):
 
 def test_add_merges_a_new_subcluster_and_skips_known_hosts(cluster, capsys, monkeypatch):
     sub = SimpleNamespace(
-        connections={"new1": _FakeTransport(host="10.9.9.1")},
+        connections={"new1": _FakeTransport(host="203.0.113.11")},
         connect_timings={"new1": 0.01},
         host_specs={"new1": "root@new1.example:2222"},
-        status=lambda: [("new1", "Authenticated as root to 10.9.9.1")],
+        status=lambda: [("new1", "Authenticated as root to 203.0.113.11")],
         dispatcher=SimpleNamespace(terminate=lambda: None),
     )
     made = []
@@ -379,7 +379,7 @@ def test_propagate_splits_a_port_bearing_label(capsys):
         def close(self):
             pass
 
-    label = "root@10.0.0.5:2200"
+    label = "root@192.0.2.5:2200"
 
     class _Transport(paramiko.Transport):
         # isinstance-guard contract: propagate_file requires a real
@@ -402,7 +402,7 @@ def test_propagate_splits_a_port_bearing_label(capsys):
     sftp_plugin.propagate_file(fake, None, "*propagate", f"{label}:/etc/hostname")
 
     # split on the colon that introduces the path: the first colon would
-    # look up "root@10.0.0.5", which is never in the cluster
+    # look up "root@192.0.2.5", which is never in the cluster
     assert located == [label]
     assert pushed["dst"] == "/etc/hostname"
     assert pushed["attrs"].st_size == 7
@@ -411,9 +411,9 @@ def test_propagate_splits_a_port_bearing_label(capsys):
 
 def test_propagate_unknown_host_names_the_whole_label(capsys):
     fake = SimpleNamespace(locate=lambda name: None, connections={}, sftp=None)
-    sftp_plugin.propagate_file(fake, None, "*propagate", "root@10.0.0.5:2200:/etc/h")
+    sftp_plugin.propagate_file(fake, None, "*propagate", "root@192.0.2.5:2200:/etc/h")
     out = capsys.readouterr().out
-    assert "Host [root@10.0.0.5:2200] does not appear" in out
+    assert "Host [root@192.0.2.5:2200] does not appear" in out
 
 
 def test_propagate_relative_path_keeps_the_first_colon_split(capsys):

@@ -32,7 +32,7 @@ Linux, macOS, and other Unix hosts, plus Linux-based appliances and Cisco switch
 
 No direct expansion. Use bash expansion: `webfarm_{001..025}`, or pass a file with `cat hosts.txt`. Custom plugins can also translate names into hosts.
 
-Connect arguments also accept a single IP address, a Classless Inter-Domain Routing (CIDR) network, or a fourth-octet glob (`10.0.0.5`, `10.0.0.0/24`, `192.168.65.100-120`). Keep networks small: a CIDR expands to every address in the range and RadSSH connects to each one. Networks larger than 65536 addresses (anything below `/16`) are refused with a message instead of expanded, so `10.0.0.0/8` is rejected rather than turned into 16 million connections.
+Connect arguments also accept a single IP address, a Classless Inter-Domain Routing (CIDR) network, or a fourth-octet glob (`192.0.2.5`, `192.0.2.0/24`, `203.0.113.100-120`). Keep networks small: a CIDR expands to every address in the range and RadSSH connects to each one. Networks larger than 65536 addresses (anything below `/16`) are refused with a message instead of expanded, so `192.0.2.0/8` is rejected rather than turned into 16 million connections.
 
 ### Does RadSSH work with Cisco or force10 switches?
 

@@ -33,7 +33,7 @@ class _StubTransport:
         return []
 
     def getpeername(self):
-        return ("10.0.0.5", 22)
+        return ("198.51.100.5", 22)
 
 
 class _RejectingTransport(_StubTransport):
@@ -115,7 +115,7 @@ def test_try_auth_filters_match_the_tunneled_target_not_the_jump_host():
             self.radssh_peer = ("192.0.2.7", 22)  # stamped configured target
 
         def getpeername(self):
-            return ("10.9.9.9", 22)  # the jump host's socket
+            return ("203.0.113.9", 22)  # the jump host's socket
 
         def auth_password(self, username, password):
             self.passwords.append((username, password))
@@ -123,7 +123,7 @@ def test_try_auth_filters_match_the_tunneled_target_not_the_jump_host():
 
     transport = _TunneledTransport()
     auth = AuthManager("tester", auth_file=None)
-    candidates = [("192.0.2.*", "target-secret"), ("10.9.9.*", "jump-secret")]
+    candidates = [("192.0.2.*", "target-secret"), ("203.0.113.*", "jump-secret")]
     auth.try_auth(transport, candidates, as_password=True, auth_user="bob")
     # The target's filter matched; the jump-scoped password never went out
     assert transport.passwords == [("bob", "target-secret")]
@@ -148,7 +148,7 @@ def test_try_auth_hostname_peer_falls_through_to_name_matching():
     auth = AuthManager("tester", auth_file=None, try_auth_none=False)
     # Network filter first: it cannot match a peer that never parsed as an
     # IP, so it must skip (fail closed) rather than crash or offer.
-    candidates = [("10.0.0.*", "net-only"), ("stub*", "name-match")]
+    candidates = [("198.51.100.*", "net-only"), ("stub*", "name-match")]
     auth.try_auth(transport, candidates, as_password=True, auth_user="bob")
     assert transport.passwords == [("bob", "name-match")]
 

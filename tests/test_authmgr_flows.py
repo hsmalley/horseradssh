@@ -68,7 +68,7 @@ class _AuthTransport:
         return []
 
     def getpeername(self):
-        return ("10.0.0.5", 22)
+        return ("198.51.100.5", 22)
 
 
 def test_authenticate_uses_an_identityfile_key(tmp_path):
@@ -151,19 +151,19 @@ def test_try_auth_matches_a_glob_filter():
     auth = AuthManager("tester", auth_file=None, try_auth_none=False)
     transport = _AuthTransport(accept={"pw"})
     got = auth.try_auth(
-        transport, [("10.0.0.*", PlainText("pw"))], as_password=True, auth_user="tester"
+        transport, [("198.51.100.*", PlainText("pw"))], as_password=True, auth_user="tester"
     )
     assert got is not None
     assert transport.password_calls == ["pw"]
 
 
 def test_try_auth_matches_a_network_filter():
-    # peer is 10.0.0.5 (getpeername); a CIDR filter must reach it through
+    # peer is 198.51.100.5 (getpeername); a CIDR filter must reach it through
     # parse_network after the glob form declines it
     auth = AuthManager("tester", auth_file=None, try_auth_none=False)
     transport = _AuthTransport(accept={"pw"})
     got = auth.try_auth(
-        transport, [("10.0.0.0/24", PlainText("pw"))], as_password=True, auth_user="tester"
+        transport, [("198.51.100.0/24", PlainText("pw"))], as_password=True, auth_user="tester"
     )
     assert got is not None
     assert transport.password_calls == ["pw"]
@@ -211,7 +211,7 @@ def test_read_auth_file_reports_every_bad_line(tmp_path):
         "# a comment\n"
         "\n"
         "password|plain-secret\n"
-        "password|10.0.0.*|filtered-secret\n"
+        "password|198.51.100.*|filtered-secret\n"
         "PKCSOAEP256|!!not-base64!!\n"
         f"keyfile|{keyfile}\n"
         "keyfile|/no/such/key\n"
@@ -273,14 +273,14 @@ def test_dump_shows_secrets_when_asked(tmp_path, capsys, monkeypatch):
 
 
 def test_dump_hides_secrets_by_default(tmp_path, capsys):
-    authfile = _authfile(tmp_path / "authfile", "password|10.0.0.*|hunter2\n")
+    authfile = _authfile(tmp_path / "authfile", "password|198.51.100.*|hunter2\n")
     main([str(authfile)])
     out = capsys.readouterr().out
     assert "hunter2" not in out
     assert "<hidden>" in out
     assert "pass --show-secrets to reveal" in out
     assert "No explicit keys loaded" in out
-    assert "for hosts matching: 10.0.0.*" in out
+    assert "for hosts matching: 198.51.100.*" in out
 
 
 def test_dump_reports_an_empty_agent(capsys, monkeypatch):

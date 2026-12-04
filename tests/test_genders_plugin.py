@@ -17,7 +17,7 @@ import radssh.extra_plugins.genders_plugin as genders_plugin
 
 # node -> attributes, in the shape genders exposes them
 DATABASE = {
-    "alpha": {"cluster": "web", "ip": "10.0.0.1"},
+    "alpha": {"cluster": "web", "ip": "192.0.2.1"},
     "beta": {"cluster": "web", "fqdn": "beta.example.com", "port": "2222"},
     "gamma": {"cluster": "db"},
 }
@@ -67,7 +67,7 @@ def test_genders_lookup_prefers_ip_then_fqdn_then_the_bare_host(monkeypatch):
     # gamma has neither attribute, so a cluster=db query proves the
     # host-as-address fallback
     assert list(genders_plugin.lookup("genders:cluster=web")) == [
-        ("alpha", "10.0.0.1:22", None),
+        ("alpha", "192.0.2.1:22", None),
         ("beta", "beta.example.com:2222", None),
     ]
     assert list(genders_plugin.lookup("genders:cluster=db")) == [("gamma", "gamma:22", None)]
@@ -91,7 +91,7 @@ def test_gender_star_command_prints_attributes_and_flags_unknown_nodes(monkeypat
     _install_stub(monkeypatch)
     genders_plugin.gender_lookup([], None, "*genders", "alpha", "node-not-in-db")
     assert capsys.readouterr().out == (
-        "alpha : cluster=web,ip=10.0.0.1\nnode-not-in-db : not in genders database\n"
+        "alpha : cluster=web,ip=192.0.2.1\nnode-not-in-db : not in genders database\n"
     )
 
 
@@ -99,7 +99,7 @@ def test_gender_star_command_with_no_args_iterates_the_cluster(monkeypatch, caps
     _install_stub(monkeypatch)
     # No arguments means "report every host in the session"
     genders_plugin.gender_lookup(["alpha", "gamma"], None, "*genders")
-    assert capsys.readouterr().out == ("alpha : cluster=web,ip=10.0.0.1\ngamma : cluster=db\n")
+    assert capsys.readouterr().out == ("alpha : cluster=web,ip=192.0.2.1\ngamma : cluster=db\n")
 
 
 def test_disabled_genders_says_so_instead_of_crashing(monkeypatch, capsys):

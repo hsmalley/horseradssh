@@ -462,7 +462,7 @@ def test_checkhostip_checks_the_configured_target_not_the_jump_host(tmp_path):
     from radssh import known_hosts as kh
 
     key = paramiko.ECDSAKey.generate(curve=ec.SECP384R1())
-    target, jump = "198.51.100.4", "10.9.9.9"
+    target, jump = "198.51.100.4", "203.0.113.9"
     user_kh = tmp_path / "known_hosts"
     user_kh.write_text(_line(key, "web1.example.org") + "\n" + _line(key, target) + "\n")
     empty = tmp_path / "empty_known_hosts"
@@ -478,13 +478,13 @@ def test_checkhostip_checks_the_configured_target_not_the_jump_host(tmp_path):
         "stricthostkeychecking": "yes",
         "checkhostip": "yes",
     }
-    # Pre-fix this raised "Missing known_hosts entry for IP: 10.9.9.9"
+    # Pre-fix this raised "Missing known_hosts entry for IP: 203.0.113.9"
     kh.verify_transport_key(t, "web1.example.org", 22, sshconfig)
     # The claim has two sides: with a configured target the jump host's
     # address is never compared; without one, getpeername() is what gets
     # checked, and the unpinned jump address must still be refused
     del t.radssh_peer
-    with pytest.raises(kh.HostKeyError, match="10\\.9\\.9\\.9"):
+    with pytest.raises(kh.HostKeyError, match="203\\.0\\.113\\.9"):
         kh.verify_transport_key(t, "web1.example.org", 22, sshconfig)
 
 

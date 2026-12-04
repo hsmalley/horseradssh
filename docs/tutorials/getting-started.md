@@ -76,9 +76,9 @@ At the prompt, run `*info`. You see the list of hosts with elapsed connect/auth 
 ```text
 RadSSH $ *info
 *** Cluster Status ***
-     dewey : (  0.210s) Authenticated as paul to 10.176.156.25
-      huey : (  0.151s) Authenticated as paul to 10.176.156.26
-     louie : (  0.313s) Authenticated as paul to 10.173.217.15
+     dewey : (  0.210s) Authenticated as paul to 192.0.2.25
+      huey : (  0.151s) Authenticated as paul to 192.0.2.26
+     louie : (  0.313s) Authenticated as paul to 192.0.2.27
 ```
 
 Use this command often. it's the fastest way to check the state of the cluster.

@@ -65,7 +65,7 @@ AuthFiles let you bind passwords and keys to host filters (hostnames, subnets, w
 password|neptune|C0p3rn1cu5
 
 # Encrypted password for the DMZ subnet
-PKCSOAEP256|*.dmz.company.org|<base64-ciphertext>
+PKCSOAEP256|*.dmz.example.org|<base64-ciphertext>
 
 # Keys for a specific hostname family
 keyfile|db*|/home/mysqldba/admin/id_ed25519

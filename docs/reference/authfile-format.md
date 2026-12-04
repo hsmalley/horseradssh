@@ -29,10 +29,10 @@ password|also_insecure
 password|neptune|C0p3rn1cu5
 
 # Password for a glob of hosts
-password|*.dmz.company.org|INSECURE
+password|*.dmz.example.org|INSECURE
 
 # Password for an IP subnet
-password|192.168.65.0/24|Chewbacca
+password|203.0.113.0/24|Chewbacca
 
 # Encrypted password (RSA-OAEP, SHA-256) for the whole cluster
 PKCSOAEP256|*|nPIC8J08T7x4G1PsZ...
@@ -47,9 +47,9 @@ keyfile|db*|/home/mysqldba/admin/id_ed25519
 ## Filters
 
 - Plain hostname: `neptune`
-- Glob: `*.dmz.company.org` (matches any subdomain)
-- IPv4 subnet: `192.168.65.0/24`
-- IPv4 glob: `192.168.65.100-120`
+- Glob: `*.dmz.example.org` (matches any subdomain)
+- IPv4 subnet: `203.0.113.0/24`
+- IPv4 glob: `203.0.113.100-120`
 
 Any combination can match; the entry that matches first wins.
 

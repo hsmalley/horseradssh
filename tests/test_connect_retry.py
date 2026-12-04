@@ -180,7 +180,7 @@ def test_retry_star_command_is_registered():
 
 def test_reauth_dials_the_original_address_not_the_label_on_port_22(monkeypatch):
     # *auth used socket.create_connection((str(k), 22)), so a label like
-    # root@10.0.0.7:2200 was dialled as a hostname on port 22 - it could never
+    # root@192.0.2.7:2200 was dialled as a hostname on port 22 - it could never
     # reconnect anything but a bare hostname on the default port.
     seen = []
 
@@ -189,14 +189,14 @@ def test_reauth_dials_the_original_address_not_the_label_on_port_22(monkeypatch)
         raise ConnectionResetError(104, "Connection reset by peer")
 
     monkeypatch.setattr(ssh, "connection_worker", worker)
-    label = "root@10.0.0.7:2200"
+    label = "root@192.0.2.7:2200"
     cluster = ssh.Cluster([(label, None)], defaults=_defaults())
     try:
         cluster.reauth(None)
         # Two calls: the original connect (conn=None) and the reconnect
         assert len(seen) == 2
         conn, sshconfig = seen[1]
-        assert conn == "10.0.0.7", "reconnect must dial the real host, not the label"
+        assert conn == "192.0.2.7", "reconnect must dial the real host, not the label"
         assert sshconfig["port"] == "2200"
         assert sshconfig["user"] == "root"
         # *auth keeps its password-path intent: no identity files offered again
@@ -396,10 +396,12 @@ def test_connection_worker_stringifies_an_api_supplied_label(monkeypatch):
     monkeypatch.setattr(ssh.socket, "create_connection", refuse)
     with pytest.raises(OSError, match="stop before the handshake"):
         ssh.connection_worker(
-            ipaddress.ip_address("10.0.0.1"), None, AuthManager(auth_file=None, try_auth_none=False)
+            ipaddress.ip_address("192.0.2.1"),
+            None,
+            AuthManager(auth_file=None, try_auth_none=False),
         )
     # the str branch ran: a plain (host, port) tuple, both members str/int
-    assert seen["addr"] == ("10.0.0.1", 22)
+    assert seen["addr"] == ("192.0.2.1", 22)
 
 
 def test_non_numeric_keepalive_value_warns_but_the_connection_stays_up(monkeypatch):
