@@ -116,3 +116,17 @@ Before sending, check:
 - The length fits the complexity of the question.
 
 If the answer fails any of these checks, revise it before sending.
+
+---
+
+## Testing
+
+Method: three tiers, one rule — one claim, one level. Never assert the same claim in two tiers, and never assert wall-clock time in `tests/` (timing belongs to `benchmarks/scale_baseline.py`).
+
+- **Unit tests** (`tests/`) own behavior: what a handler does given inputs.
+- **Real-SSH sweep** (`benchmarks/star_sweep.py`) owns delivery: effects arrive over live connections.
+- **Scale baseline** (`benchmarks/scale_baseline.py`) owns performance numbers.
+- Every assertion names its oracle: _Claims_ (docs), _History_ (recorded behavior), or a stated purpose. Queries assert returned values; commands assert one observable effect; never assert private implementation.
+- No spec? Write a characterization test: record the behavior, confirm it is wanted, then pin it.
+- A new `*command` ships with a unit test and a sweep check; `tests/test_sweep_inventory.py` fails the suite otherwise.
+- Before a release, run `make release-audit` on a Linux machine with podman: lint, the coverage floor, the mutation audit, and the real-SSH sweep. There are no nightly jobs; each stage also runs alone (`make lint`, `make coverage`, `make mutmut`, `make sweep`).
