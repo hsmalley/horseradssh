@@ -12,11 +12,12 @@
 """Configuration file module"""
 
 import getpass
+import math
 import os
 import sys
 import warnings
 from io import StringIO
-from typing import TextIO
+from typing import Any, TextIO
 
 system_settings_file = "/etc/radssh_config"
 obsoleted = {
@@ -172,6 +173,38 @@ def load_settings_file(f: TextIO) -> dict[str, str]:
                     stacklevel=2,
                 )
     return settings
+
+
+def _numeric_setting(value: Any, key: str, default: float, stacklevel: int) -> float:
+    """Resolve one settings value to a finite float, or warn and fall back.
+
+    Settings files hold strings while the API hands over real numbers, so
+    both must survive. A non-numeric or non-finite value warns and returns
+    the default instead of raising: one bad line in a config file must not
+    end the session before the first connection is attempted.
+    """
+    try:
+        number = float(value)
+    except TypeError, ValueError:
+        number = math.nan
+    if not math.isfinite(number):
+        warnings.warn(
+            RuntimeWarning(f'Invalid numeric setting "{key}" = {value!r}; using {default}'),
+            stacklevel=stacklevel,
+        )
+        return float(default)
+    return number
+
+
+def parse_int(value: Any, key: str, default: int = 0) -> int:
+    """Integer settings value: truncates a fractional string ("10.5" -> 10)."""
+    return int(_numeric_setting(value, key, default, 3))
+
+
+def parse_float(value: Any, key: str, default: float = 0.0) -> float:
+    """Float settings value: for settings where fractions are meaningful
+    (quota.time, connect.retry_delay)."""
+    return _numeric_setting(value, key, default, 3)
 
 
 def obsoleted_check(d: dict[str, str], filename: str | None = None) -> None:

@@ -84,11 +84,11 @@ Anything else in the file is ignored. `ProxyJump` isn't ignored, though—it isn
 
 ## Quotas
 
-| Setting       | Default | Description                                                |
-| ------------- | ------- | ---------------------------------------------------------- |
-| `quota.time`  | `0`     | Abort after this many seconds of silence (`0` = unlimited) |
-| `quota.bytes` | `0`     | Abort after this many bytes of output (`0` = unlimited)    |
-| `quota.lines` | `0`     | Abort after this many lines of output (`0` = unlimited)    |
+| Setting       | Default | Description                                                                                              |
+| ------------- | ------- | -------------------------------------------------------------------------------------------------------- |
+| `quota.time`  | `0`     | Abort after this many seconds of silence (`0` = unlimited; fractional values such as `0.5` are accepted) |
+| `quota.bytes` | `0`     | Abort after this many bytes of output (`0` = unlimited)                                                  |
+| `quota.lines` | `0`     | Abort after this many lines of output (`0` = unlimited)                                                  |
 
 With `quota.bytes=0` (the default), each host's complete stdout and stderr stays in memory for the whole command: N hosts running a chatty command is the memory cost of the session. Set a bytes cap before running heavy commands across a large fleet.
 

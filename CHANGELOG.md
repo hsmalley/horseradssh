@@ -4,6 +4,8 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+- **Numeric config values can no longer crash the session:** `quota.time`, `max_threads`, `keepalive`, `connect.retries`, and `connect.retry_delay` were coerced with bare `int()`/`float()`, so one bad line—`quota.time=0.9`, or any non-numeric value—raised inside `Cluster` construction before the first connection was attempted. All numeric settings now parse through `config.parse_int`/`parse_float`, which warn, name the offending key, and fall back to the default. `quota.time` accepts fractional seconds, matching what `*quota` has always set at runtime, and the time-limit message formats accordingly.
+
 ## [2.1.2] - 2026-12-03
 
 Cut the same day as 2.1.1: the full-repo code review round plus the work queued behind it. Host keys are the theme (match before conflict, `accept-new` refuses a pinned host's new key type, auth files read as UTF-8, RSA entries that negotiate again), the session survives bad commands and broken configs, and `close_connections` can no longer hang on one stuck worker. The host-key docs describe the code again. Each item is pinned by a regression test.

@@ -182,3 +182,26 @@ def test_space_separated_form_never_eats_a_host_under_unknown_keyword():
         options = config.command_line_settings(args, known={"loglevel"})
     assert options == {}
     assert args == ["host1", "DEBUG"]
+
+
+def test_numeric_settings_parse_strings_and_api_numbers():
+    # Config files hold strings; API callers pass real numbers - both must
+    # work, and a fractional string must not be rejected where truncation
+    # is enough (quota.bytes=10.9 -> 10)
+    assert config.parse_int("120", "max_threads") == 120
+    assert config.parse_int(120, "max_threads") == 120
+    assert config.parse_int("10.9", "quota.bytes") == 10
+    assert config.parse_float("0.5", "quota.time") == 0.5
+    assert config.parse_float(2, "connect.retry_delay") == 2.0
+
+
+def test_bad_numeric_settings_warn_and_fall_back():
+    # int("soon") / int("0.9") raised inside Cluster construction: one bad
+    # line in a config file must not end the session before the first
+    # connection is attempted. Non-finite values warn too - int(inf) would
+    # raise OverflowError, and nan silently disables every comparison.
+    for bad in ("soon", "", None, float("nan"), float("inf")):
+        with pytest.warns(RuntimeWarning, match="quota.time"):
+            assert config.parse_float(bad, "quota.time", 3.0) == 3.0
+        with pytest.warns(RuntimeWarning, match="max_threads"):
+            assert config.parse_int(bad, "max_threads", 120) == 120

@@ -174,9 +174,13 @@ class Quota:
     def __init__(self, defaults: dict[str, Any] | None = None) -> None:
         if defaults is None:
             defaults = {}
-        self.time_limit = int(defaults.get("quota.time", 0))
-        self.byte_limit = int(defaults.get("quota.bytes", 0))
-        self.line_limit = int(defaults.get("quota.lines", 0))
+        # Numeric settings arrive as strings from config files and as real
+        # numbers from API callers; a bad value warns and falls back to the
+        # default instead of raising before the first connection is tried.
+        # quota.time is fractional, matching what *quota sets at runtime.
+        self.time_limit = config.parse_float(defaults.get("quota.time", 0), "quota.time")
+        self.byte_limit = config.parse_int(defaults.get("quota.bytes", 0), "quota.bytes")
+        self.line_limit = config.parse_int(defaults.get("quota.lines", 0), "quota.lines")
 
     def time_exceeded(self, idle_time: float) -> bool:
         # idle_time, not elapsed wall time: exec_command passes quiet_time -
@@ -633,7 +637,7 @@ def exec_command(
                     quiet_time += quiet_increment
                 # Check quota limits
                 if quota.time_exceeded(quiet_time):
-                    process_completion = f"*** Time Limit ({int(quota.time_limit):d}) Reached ***"
+                    process_completion = f"*** Time Limit ({quota.time_limit:g}) Reached ***"
                     break
                 if quota.bytes_exceeded(len(stdout)):
                     process_completion = f"*** Byte Limit ({int(quota.byte_limit):d}) Reached ***"
@@ -791,7 +795,13 @@ class Cluster:
         self.log_err = self.defaults.get("log_err", "err.log").strip()
         # max(1, ...) because a zero-sized pool (empty hostlist or
         # max_threads=0) submits jobs that no worker will ever run
-        thread_count = max(1, min(int(self.defaults.get("max_threads", 120)), len(hostlist)))
+        thread_count = max(
+            1,
+            min(
+                config.parse_int(self.defaults.get("max_threads", 120), "max_threads", 120),
+                len(hostlist),
+            ),
+        )
         self.dispatcher = Dispatcher(outQ=queue.Queue(), threadpool_size=thread_count)
         self.pending = {}
         self.uuid = uuid.uuid1()
@@ -926,7 +936,9 @@ class Cluster:
                     self.connect_timings[host] = summary.end_time - summary.start_time
                     try:
                         if transport.is_authenticated():
-                            transport.set_keepalive(int(self.defaults.get("keepalive", 0)))
+                            transport.set_keepalive(
+                                config.parse_int(self.defaults.get("keepalive", 0), "keepalive")
+                            )
                             self.console.progress(".")
                             logging.getLogger("radssh.connection").info(f"Authenticated to {host}")
                             # IOS switch may require invoke_shell instead of exec_command
@@ -1042,8 +1054,10 @@ class Cluster:
         balancer flipping - so the wait is exponential and jittered. Retrying
         in lockstep replays the very storm that caused the failure.
         """
-        attempts = int(self.defaults.get("connect.retries", 0))
-        delay = float(self.defaults.get("connect.retry_delay", 0.0))
+        attempts = config.parse_int(self.defaults.get("connect.retries", 0), "connect.retries")
+        delay = config.parse_float(
+            self.defaults.get("connect.retry_delay", 0.0), "connect.retry_delay"
+        )
         for attempt in range(1, attempts + 1):
             targets = self.unhealthy_connections(transient_only=True)
             if not targets:

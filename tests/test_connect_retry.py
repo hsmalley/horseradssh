@@ -400,3 +400,35 @@ def test_connection_worker_stringifies_an_api_supplied_label(monkeypatch):
         )
     # the str branch ran: a plain (host, port) tuple, both members str/int
     assert seen["addr"] == ("10.0.0.1", 22)
+
+
+def test_non_numeric_keepalive_value_warns_but_the_connection_stays_up(monkeypatch):
+    # keepalive=soon reached set_keepalive as int("soon"): a ValueError
+    # inside update_connections, AFTER a successful connect - the warning
+    # is the intended fallback, the exception was the defect
+    monkeypatch.setattr(ssh, "connection_worker", lambda *args, **kwargs: _LiveTransport())
+    with pytest.warns(RuntimeWarning, match="keepalive"):
+        cluster = ssh.Cluster([("h1", None)], defaults=_defaults({"keepalive": "soon"}))
+    try:
+        assert cluster.connections["h1"].is_authenticated()
+    finally:
+        cluster.close_connections()
+
+
+def test_non_numeric_retry_settings_warn_and_disable_retries():
+    # connect.retries / connect.retry_delay are parsed lazily inside
+    # _retry_failed_connects (which construction already reaches): garbage
+    # must warn and fall back (retries=0, no sleep), never raise in the
+    # middle of connect failure recovery
+    with pytest.warns(RuntimeWarning) as record:
+        cluster = ssh.Cluster(
+            [],
+            defaults=_defaults({"connect.retries": "often", "connect.retry_delay": "soon"}),
+        )
+        try:
+            cluster._retry_failed_connects()
+        finally:
+            cluster.close_connections()
+    messages = [str(w.message) for w in record]
+    assert any("connect.retries" in m for m in messages)
+    assert any("connect.retry_delay" in m for m in messages)

@@ -625,6 +625,35 @@ def test_every_radssh_loglevel_value_maps_to_a_paramiko_level():
         assert isinstance(ssh.sshconfig_loglevels[level], int)
 
 
+def test_non_numeric_settings_warn_and_fall_back_instead_of_crashing():
+    # Config files hold strings: quota.time=soon raised ValueError inside
+    # Quota.__init__ and killed Cluster construction before any connect
+    with pytest.warns(RuntimeWarning) as record:
+        cluster = ssh.Cluster(
+            [],
+            defaults={
+                "max_threads": "many",
+                "quota.time": "soon",
+                "quota.bytes": "lots",
+                "ssh_config": "",
+            },
+        )
+    try:
+        messages = [str(w.message) for w in record]
+        assert any("max_threads" in m for m in messages)
+        assert any("quota.time" in m for m in messages)
+        assert any("quota.bytes" in m for m in messages)
+        assert cluster.quota.time_limit == 0  # unlimited, not a crash
+        assert cluster.dispatcher.threadpool_size >= 1
+    finally:
+        cluster.close_connections()
+
+
+def test_quota_time_accepts_fractional_seconds():
+    # Parity with *quota, which has always assigned floats
+    assert ssh.Quota({"quota.time": "0.5"}).time_limit == 0.5
+
+
 # --- sftp results and the CommandResult contract ---
 
 
