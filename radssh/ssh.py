@@ -31,6 +31,7 @@ import threading
 import time
 import uuid
 from collections.abc import Iterable, Iterator, Sequence
+from types import TracebackType
 from typing import Any
 
 import paramiko
@@ -1786,6 +1787,19 @@ class Cluster:
 
         result = sorted(self.connections.keys(), key=hybrid_key)
         return iter(result)
+
+    def __enter__(self) -> Cluster:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        # An unclosed Cluster leaves daemon threads writing to stdout
+        # during interpreter finalization, which can crash Python at exit
+        self.close_connections()
 
     def close_connections(self) -> None:
         """Disconnect from all remote hosts and stop the dispatcher threads"""

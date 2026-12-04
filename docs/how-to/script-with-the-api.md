@@ -33,7 +33,7 @@ The `Cluster` object is the main entry point. It owns:
 2. `cluster.run_command(cmd)` issues a command in parallel and returns a dict `{host: JobSummary}`.
 3. `cluster.status()` or `cluster.connection_summary()` reports cluster state.
 4. `cluster.log_result(logdir)` writes session logs to disk.
-5. `cluster.close_connections()` cleans up. Call this when you are done.
+5. `cluster.close_connections()` cleans up. Call this when you are done. Skipping it leaves the cluster's daemon output threads writing to stdout while the interpreter shuts down, which can crash Python at exit. `Cluster` is also a context manager, so `with Cluster(...) as cluster:` closes on the way out.
 
 ## Optional components
 

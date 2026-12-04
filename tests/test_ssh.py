@@ -721,6 +721,12 @@ def test_reauth_superseded_auth_managers_close_with_the_cluster(monkeypatch, cap
     assert original.closed and created[1].closed
 
 
+def test_cluster_as_a_context_manager_closes_on_exit():
+    with ssh.Cluster([], defaults={"ssh_config": ""}) as cluster:
+        pass
+    assert cluster.dispatcher.terminated.is_set()
+
+
 # --- sftp results and the CommandResult contract ---
 
 
