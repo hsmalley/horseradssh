@@ -393,10 +393,12 @@ def test_from_line_rejections_are_not_double_wrapped():
     # handler must not wrap those in a second "Invalid known_hosts line"
     # layer that buries the real reason.
     with pytest.raises(UnreadableKey) as unknown:
-        HostKeyEntry.from_line("myhost ssh-unsupported-key AAAAB3NzaC1kc2M=")
-    # The rejection's own reason survives as args[0]; a double-wrap would
-    # replace it with "Invalid known_hosts line (...)"
-    assert unknown.value.args[0] == "Unsupported key type"
+        line = "myhost ssh-unsupported-key AAAAB3NzaC1kc2M="
+        HostKeyEntry.from_line(line, 3, "kh-file")
+    # The rejection's own reason survives as args[0] - a double-wrap would
+    # replace it with "Invalid known_hosts line (...)" - and the whole
+    # context rides along beside it
+    assert unknown.value.args == ("Unsupported key type", line, 3, "kh-file")
 
 
 def test_conditional_add_fails_loudly_when_stdin_is_not_a_terminal(monkeypatch):
@@ -1109,3 +1111,137 @@ def test_omitted_ssh_options_behave_like_openssh_defaults(tmp_path):
         kh.verify_transport_key(
             _fake_transport(key), "new.example.org", 22, {"userknownhostsfile": str(user)}
         )
+
+
+# --- mutation-audit survivors: HostKeyEntry.from_line ---------------------
+# 89 survivors triaged to 75 killable and 14 equivalents; each test names
+# the mutants' claim. Equivalents nobody should re-chase: encode("ASCII")
+# (codec lookup is case-insensitive), the hasattr name flips that still
+# yield False on a Paramiko without DSSKey, the unreachable DSS parse arm,
+# and validate_point truthy-flips that parse valid keys identically.
+
+
+def test_from_line_returns_none_for_absent_blank_and_comment_lines():
+    # None must reach the return without being stripped - the or
+    # short-circuit is the guard - and a comment line is content: losing
+    # the startswith check raised on a one-field line instead of None
+    assert HostKeyEntry.from_line(None) is None
+    assert HostKeyEntry.from_line("") is None
+    assert HostKeyEntry.from_line("   ") is None
+    assert HostKeyEntry.from_line("# trailing comment only") is None
+    assert HostKeyEntry.from_line("#") is None
+
+
+def test_from_line_pins_every_field_of_a_parsed_line():
+    # The parser's whole output contract: comma names split, key loaded,
+    # marker None (not ""), and lineno/filename carried through - they
+    # appear verbatim in verification messages as "[{filename}:{lineno}]"
+    rsa = paramiko.RSAKey.generate(2048)
+    line = f"a.example.org,b.example.org ssh-rsa {rsa.get_base64()}"
+    entry = HostKeyEntry.from_line(line, 42, "kh-file")
+    assert entry is not None
+    assert entry.hostnames == ["a.example.org", "b.example.org"]
+    assert entry.key.get_fingerprint() == rsa.get_fingerprint()
+    assert entry.marker is None
+    assert entry.lineno == 42
+    assert entry.filename == "kh-file"
+
+
+@pytest.mark.parametrize(
+    "bad_line, lineno, expected_args",
+    [
+        # fewer than three fields: this site raises with three arguments
+        ("onlyhost ssh-rsa", 7, ("Invalid known_hosts line", "onlyhost ssh-rsa", 7)),
+        # unknown key type and unknown cert base type carry the filename too
+        (
+            "h.example.org ssh-unsupported-key AAAAB3NzaC1kc2M=",
+            3,
+            (
+                "Unsupported key type",
+                "h.example.org ssh-unsupported-key AAAAB3NzaC1kc2M=",
+                3,
+                "kh-file",
+            ),
+        ),
+        (
+            "h.example.org ssh-foo-cert-v01@openssh.com AAAAbm90YQ==",
+            9,
+            (
+                "Unknown certificate type",
+                "h.example.org ssh-foo-cert-v01@openssh.com AAAAbm90YQ==",
+                9,
+                "kh-file",
+            ),
+        ),
+    ],
+)
+def test_from_line_rejections_carry_message_line_lineno_and_filename(
+    bad_line, lineno, expected_args
+):
+    # Every rejection site hands UnreadableKey the same context: the
+    # reason first, then the line, its number, and the file - a dropped,
+    # shifted, or rewritten argument breaks the tuple
+    with pytest.raises(UnreadableKey) as excinfo:
+        HostKeyEntry.from_line(bad_line, lineno, "kh-file")
+    assert excinfo.value.args == expected_args
+
+
+def test_from_line_reads_past_the_key_when_a_line_carries_extra_fields():
+    # Paramiko parity, the class docstring's claim: only the first three
+    # fields are the entry - paramiko's own from_line slices fields[:3] -
+    # so trailing text after the key must not turn a parseable line into
+    # a rejection (fields[:4] unpacks wrong and wraps the error)
+    rsa = paramiko.RSAKey.generate(2048)
+    line = f"h.example.org ssh-rsa {rsa.get_base64()} trailing-text"
+    entry = HostKeyEntry.from_line(line, 4, "kh-file")
+    assert entry.hostnames == ["h.example.org"]
+    assert entry.key.get_fingerprint() == rsa.get_fingerprint()
+
+
+def test_from_line_names_the_missing_dss_support_with_full_context():
+    # ssh-dss is refused before any decode on a Paramiko without DSSKey
+    # (the matrix is paramiko>=4: DSSKey is gone), and the refusal keeps
+    # its whole context - branch condition, reason text, and arguments
+    line = "h.example.org ssh-dss AAAAB3NzaC1kc2M="
+    with pytest.raises(UnreadableKey) as excinfo:
+        HostKeyEntry.from_line(line, 6, "kh-file")
+    assert excinfo.value.args == (
+        "ssh-dss host keys require Paramiko with DSSKey support",
+        line,
+        6,
+        "kh-file",
+    )
+
+
+def test_from_line_cert_suffixed_types_dispatch_on_their_base_type():
+    # A *-cert-v01@openssh.com rsa line loads through its base type: each
+    # tuple member is pinned by parsing a line that needs exactly it (the
+    # blob is the embedded key paramiko loads). The ecdsa case parses too,
+    # but through the plain nistp prefix branch - keytype.startswith(
+    # "ecdsa-sha2-nistp") shadows the cert arm for every ecdsa cert line,
+    # which is why the cert arm's ecdsa mutants are unreachable equivalents.
+    rsa = paramiko.RSAKey.generate(2048)
+    ecdsa = paramiko.ECDSAKey.generate()
+    for base in ("ssh-rsa", "rsa-sha2-256", "rsa-sha2-512"):
+        entry = HostKeyEntry.from_line(
+            f"h.example.org {base}-cert-v01@openssh.com {rsa.get_base64()}", 8, "kh-file"
+        )
+        assert entry.key.get_fingerprint() == rsa.get_fingerprint()
+    entry = HostKeyEntry.from_line(
+        f"h.example.org ecdsa-sha2-nistp256-cert-v01@openssh.com {ecdsa.get_base64()}",
+        8,
+        "kh-file",
+    )
+    assert entry.key.get_fingerprint() == ecdsa.get_fingerprint()
+
+
+def test_from_line_wraps_a_malformed_key_keeping_the_context():
+    # The generic handler wraps only what it has not already reasoned
+    # about - with the underlying reason appended, and line, lineno, and
+    # filename intact beside it
+    line = "h.example.org ssh-rsa !!!not-base64!!!"
+    with pytest.raises(UnreadableKey) as excinfo:
+        HostKeyEntry.from_line(line, 11, "kh-file")
+    reason, got_line, got_lineno, got_file = excinfo.value.args
+    assert reason.startswith("Invalid known_hosts line (")
+    assert (got_line, got_lineno, got_file) == (line, 11, "kh-file")
