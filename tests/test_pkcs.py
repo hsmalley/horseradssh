@@ -181,3 +181,29 @@ def test_pkcs8_pem_headers_are_accepted(tmp_path):
     path.write_bytes(pem)
     ring = PKCS_OAEP(str(path))
     assert ring.decrypt(ring.encrypt("pw8")) == "pw8"
+
+
+def test_main_masks_decrypted_values_unless_show_is_requested(monkeypatch, capsys):
+    # The CLI's whole job is decrypting authfile secrets; its output lands
+    # in scrollback, shell logs, and captured terminals, so the default
+    # must print the length, not the value
+    import radssh.pkcs as pkcs_mod
+
+    class StubPKCS:
+        def __init__(self, keypath, oaep_hash="sha256"):
+            self.keyfile = keypath
+
+        def decrypt(self, value):
+            return "S3cret-Passw0rd"
+
+        def encrypt(self, value):
+            return "ciphertext"
+
+    monkeypatch.setattr(pkcs_mod, "PKCS_OAEP", StubPKCS)
+    pkcs_mod.main(["-d", "blob"])
+    out = capsys.readouterr().out
+    assert "S3cret-Passw0rd" not in out
+    assert "15 chars" in out
+
+    pkcs_mod.main(["-d", "--show", "blob"])
+    assert "S3cret-Passw0rd" in capsys.readouterr().out

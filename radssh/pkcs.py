@@ -217,12 +217,16 @@ def main(args: list[str]) -> None:
         --sha256 / --sha1: Select the OAEP hash (default sha256, which is
             what PKCSOAEP256 authfile lines hold; sha1 matches legacy
             PKCSOAEP lines and ciphertext older RadSSH releases must read)
+        --show: Print decrypted values in full. Without it, decrypt mode
+            prints only the value's length - this CLI inspects the authfile,
+            but its output tends to land in scrollback, logs, and captures.
     All other command line arguments will be attempted to be used as
     plaintext or base64-encoded ciphertext for encrypt/decrypt calls.
     """
     encoding_mode = True
     keypath = "~/.ssh/id_rsa"
     oaep_hash = "sha256"
+    show_plaintext = False
     pkcs = PKCS_OAEP(keypath, oaep_hash=oaep_hash)
     print(f"Using RSA keyfile: [{pkcs.keyfile}] (OAEP {oaep_hash})")
 
@@ -237,13 +241,21 @@ def main(args: list[str]) -> None:
             oaep_hash = x[2:]
             pkcs = PKCS_OAEP(keypath, oaep_hash=oaep_hash)
             print(f"Switching to OAEP {oaep_hash}")
+        elif x == "--show":
+            show_plaintext = True
+            print("Decrypted values will be printed in full")
         elif x.startswith("--key="):
             print(f"Switching to key: {x[6:]}")
             keypath = x[6:]
             pkcs = PKCS_OAEP(keypath, oaep_hash=oaep_hash)
         else:
             result = pkcs.encrypt(x) if encoding_mode else pkcs.decrypt(x)
-            print(f"[{x}] -> [{result}]")
+            if encoding_mode or show_plaintext:
+                print(f"[{x}] -> [{result}]")
+            else:
+                # Masked by default: decrypted secrets do not belong in
+                # scrollback, session logs, or captured terminal output
+                print(f"[{x}] -> [{'*' * 8}] ({len(str(result)):d} chars, --show to print)")
 
 
 if __name__ == "__main__":
