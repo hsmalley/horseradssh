@@ -91,6 +91,25 @@ Do not pad answers with unnecessary praise, reassurance, or filler.
 - Look for the reduction first: delete, inline, or flatten before adding abstraction, configuration, or generality the problem doesn't need.
 - Complexity must justify itself. If a simpler version exists, prefer it — even if the complex one is cleverer.
 
+## Testing
+
+Method: three tiers, one rule — one claim, one level. Never assert the same claim in two tiers, and never assert wall-clock time in `tests/` (timing belongs to `benchmarks/scale_baseline.py`).
+
+- **Unit tests** (`tests/`) own behavior: what a handler does given inputs.
+- **Real-SSH sweep** (`benchmarks/star_sweep.py`) owns delivery: effects arrive over live connections.
+- **Scale baseline** (`benchmarks/scale_baseline.py`) owns performance numbers.
+- Every assertion names its oracle: _Claims_ (docs), _History_ (recorded behavior), or a stated purpose. Queries assert returned values; commands assert one observable effect; never assert private implementation.
+- No spec? Write a characterization test: record the behavior, confirm it is wanted, then pin it.
+- A new `*command` ships with a unit test and a sweep check; `tests/test_sweep_inventory.py` fails the suite otherwise.
+- Fixtures use RFC 5737/3849 documentation addresses (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`) and RFC 2606 names (`.test`, `.example`, `example.com`/`.net`/`.org`); loopback (`127.0.0.0/8`, `::1`) for local endpoints. Never RFC 1918 private or public values in tests or docs - URLs citing real projects (openssh.com, tools.ietf.org) are references, not fixtures.
+- CI gates new code as it lands: the 80% branch-coverage floor stops the total drifting down, and the `diff-coverage` job fails any change with an uncovered new or changed `radssh/` line (`make diffcov` locally, `DIFF_BASE=...` to pick the branch).
+- Before a release, run `make release-audit` on a Linux machine with podman: lint, the coverage floor, the mutation audit, and the real-SSH sweep. There are no nightly jobs; each stage also runs alone (`make lint`, `make coverage`, `make mutmut`, `make sweep`).
+
+## Commits
+
+- Subject line: `scope: summary` — a lowercase scope (`fix`, `test`, `docs`, `ci`, `refactor`, `feat`, `release`), imperative summary, 100 characters maximum.
+- Body: record why the change exists and how it was verified — counts, suite totals, corrections made along the way — wrapped near 78 columns.
+
 ## Behavior Gates — pass before every answer
 
 1. Truth Gate — facts are separated from inference, opinion, and guess.
@@ -116,25 +135,3 @@ Before sending, check:
 - The length fits the complexity of the question.
 
 If the answer fails any of these checks, revise it before sending.
-
----
-
-## Testing
-
-Method: three tiers, one rule — one claim, one level. Never assert the same claim in two tiers, and never assert wall-clock time in `tests/` (timing belongs to `benchmarks/scale_baseline.py`).
-
-- **Unit tests** (`tests/`) own behavior: what a handler does given inputs.
-- **Real-SSH sweep** (`benchmarks/star_sweep.py`) owns delivery: effects arrive over live connections.
-- **Scale baseline** (`benchmarks/scale_baseline.py`) owns performance numbers.
-- Every assertion names its oracle: _Claims_ (docs), _History_ (recorded behavior), or a stated purpose. Queries assert returned values; commands assert one observable effect; never assert private implementation.
-- No spec? Write a characterization test: record the behavior, confirm it is wanted, then pin it.
-- A new `*command` ships with a unit test and a sweep check; `tests/test_sweep_inventory.py` fails the suite otherwise.
-- Fixtures use RFC 5737/3849 documentation addresses (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`) and RFC 2606 names (`.test`, `.example`, `example.com`/`.net`/`.org`); loopback (`127.0.0.0/8`, `::1`) for local endpoints. Never RFC 1918 private or public values in tests or docs - URLs citing real projects (openssh.com, tools.ietf.org) are references, not fixtures.
-- CI gates new code as it lands: the 80% branch-coverage floor stops the total drifting down, and the `diff-coverage` job fails any change with an uncovered new or changed `radssh/` line (`make diffcov` locally, `DIFF_BASE=...` to pick the branch).
-- Before a release, run `make release-audit` on a Linux machine with podman: lint, the coverage floor, the mutation audit, and the real-SSH sweep. There are no nightly jobs; each stage also runs alone (`make lint`, `make coverage`, `make mutmut`, `make sweep`).
-
-## Commits
-
-- Subject line: `scope: summary` — a lowercase scope (`fix`, `test`, `docs`, `ci`, `refactor`, `feat`, `release`), imperative summary, 100 characters maximum.
-- Body: record why the change exists and how it was verified — counts, suite totals, corrections made along the way — wrapped near 78 columns.
-- No hook enforces this. Vale lints Markdown files, not commit messages, so the format holds by review: check the subject against the list above before `git commit`.
