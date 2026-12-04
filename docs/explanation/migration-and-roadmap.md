@@ -32,7 +32,7 @@ HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this
 - ~~CI pipeline~~ Delivered: GitHub Actions runs ruff, mypy, and the pytest suite across a Python 3.14/3.15 x Paramiko 4/5 matrix. A packaging check and the full pre-commit hook suite run on every pull request.
 - ~~Mark `hostkey.py` deprecated~~ Warned since 1.1, removed in the fork.
 - ~~Rest of Phase 2~~ Delivered: `*sh` runs `subprocess.run` on an explicit argument list (`$SHELL`, falling back to `bash`), and `KnownHosts.save()` writes 0600. `AuthManager.read_auth_file` refuses a group- or world-accessible authfile on Portable Operating System Interface (POSIX) systems—warning, then the non-fatal skip a missing file gets.
-- All non-phase items are closed; `RELEASE_NOTES.md` carries the record. Further feature work follows the sequence in [Planning → 03](https://github.com/hsmalley/horseradssh/blob/main/docs/planning/03-features-remediation-and-agents.md); `CHANGELOG.md` indexes `RELEASE_NOTES.md` and its "Unreleased" section is promoted when the first fork release is tagged.
+- All non-phase items are closed; `CHANGELOG.md` carries the itemized record and `RELEASE_NOTES.md` the release highlights. Further feature work follows the sequence in [Planning → 03](https://github.com/hsmalley/horseradssh/blob/main/docs/planning/03-features-remediation-and-agents.md).
 
 ## Compatibility notes
 

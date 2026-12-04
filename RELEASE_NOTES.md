@@ -1,240 +1,205 @@
-# HorseradSSH 2.0.0
+# Release notes
 
-Released 2026-12-03. Code and documentation work on top of the 1.3.0 baseline: the documentation pass came first; the code changes below accumulated with it.
+Highlights of each release: the breaking changes, security fixes, and major
+features—the skim layer. The itemized work done between releases lives in
+[CHANGELOG.md](CHANGELOG.md); finer-grained detail stays in git history.
 
-## Code changes
+## HorseradSSH 2.1.1
 
-- **Host keys:** the deprecated `radssh.hostkey` module is removed, and `radssh.known_hosts` now reads `ssh-ed25519`, every `ecdsa-sha2-nistp*` curve, and OpenSSH certificate lines. The verification path is covered by tests for accept, conflict, strict-refusal, prompt decline, prompt accept, and the `CheckHostIP` branch.
-- **Private key loading:** `_importKey` is one key-type loop instead of four copies. Encrypted non-RSA keys (ed25519, ECDSA) now unlock — the old code handed the passphrase only to `RSAKey` — and failures name the key type that produced them.
-- **Failed jobs no longer take down their readers:** ordered output, `*grep`, `*match`, `*lines`, `*words`, the jumpbox connect path, and the API sample all handle a job whose result is the exception rather than a `CommandResult`.
-- **`*cd` accepts paths with spaces:** the line is rejoined, and only the whitespace tail is quoted so the remote shell still expands a leading `~` or `$VAR`.
-- **Alias loading:** stray output from a sourced shell file no longer disables the plugin, aliases apply after `!!`/`!nnn` expansion, and startup can no longer deadlock on a full output pipe.
-- **Plugin and thread hygiene:** `*add` shares the session console and shuts down its temporary thread pool, `tunnel_connections()` keeps the session settings, tab completion closes its SFTP client, `*propagate` cleans up its temp file, `*sftp`/`*run` validate their arguments, and `KnownHosts.conditional_add` no longer holds the module lock while prompting.
-- **Cluster API:** partial or omitted `defaults` are filled from the built-in settings, `ssh_config` loads for API callers the same way it does for the shell, the thread pool is floored at one, and `AuthManager(auth_file="~/...")` expands the path instead of silently loading nothing.
-- **Temporary settings:** `Cluster.settings(**overrides)` is a context manager that applies overrides and restores the previous values on exit, including on exceptions; unknown names raise before anything is applied. `*get` uses it instead of saving and restoring `output_mode` by hand.
-- **Console and dispatcher:** deprecated threading APIs are replaced, the console thread pairs `task_done` with a successful `get`, and the host-key prompt path was extracted for testing.
-- **ANSI gating:** escapes are written only where they render. The default `color` formatter, the title-bar status sequence, and the API console default check `NO_COLOR`, `TERM=dumb`, and whether stdout is a terminal — so redirected output and `dumb` terminals get plain text instead of literal escape codes. An explicit `shell.console=<module>.<function>` formatter is used as given.
-- **Auth file permissions:** `AuthManager.read_auth_file` refuses to load an auth file that group or others can reach, warning with the mode and the `chmod 600` fix before skipping it, the same non-fatal path as a missing file.
-- **`KnownHosts.save()` writes 0600:** known_hosts decides which host keys are trusted, so an existing file is tightened to 0600 instead of keeping the mode it was created with.
-- **`*sh` drops `os.system`:** the subshell is `$SHELL` (falling back to `bash`) spawned by `subprocess.run` on an explicit argument list, and `RADSSH_CONNECTIONS` is scoped to that child instead of leaking into RadSSH's own environment through `os.putenv`.
-- **Interactive input:** `run_command(template, initial_input=...)` writes to each command's stdin as the session opens. The shell uses it for `sudo`: one local password prompt per command line, `sudo -S` inserted automatically (an empty answer feeds nothing, for `NOPASSWD` setups), so the password crosses the encrypted channel stdin — never argv, a file, or the log. `force_tty` hosts are skipped with a console message; their line discipline would echo the input back.
-- **Diagnostic:** `python -m radssh` survives a `distro` release that drops `linux_distribution()`.
-- **CI:** the full pre-commit suite runs in CI (markdownlint, prettier, bandit, shellcheck, editorconfig-checker at the time — actionlint joined with the workflows, see Tooling and CI), and pull requests no longer build twice.
-- **Code review fixes:** a line-by-line review of the tree, with every documented signature and usage cross-checked against the source, closed what it found. `authenticate()` stops after a method has succeeded instead of running another auth exchange against a live transport; `*tty` restores terminal state through `try/finally`, so Ctrl-C can no longer leave a raw terminal behind; `KnownHosts.add()` appends its line before indexing it (readers do not hold the module lock) and `from_line` stops double-wrapping its own `UnreadableKey` rejections; `run_command` abandons a batch after six result polls that drain nothing instead of spinning on the console queue; `%mux%` substitution decodes the bytes `multiplex()` stores — templates using `%mux%` used to skip every mux host entirely — and a never-identified transport reports `No Connection` instead of passing `None` into `replace()`; `*tar` restores console quiet on every exit path and reports the job's outcome instead of `traceback.print_exc()`'s `NoneType: None`; `*grep`/`*match`/`*lines`/`*words`/`*result` print "no command has been run yet" rather than dereferencing `None` (`*match` with no results would otherwise have disabled every host); `*quota` validates every supplied value before applying any of them; the ip lookup refuses CIDR expansions past 65536 addresses (`10.0.0.0/8` used to build 16M connection tuples before the first connect); `logdir` is created recursively; the `*info` duration column aligns across rows; and two dead paths are removed (`safe_write_history_file`, `star_cd`'s unused `path_list`).
-- **Multi-type except clauses:** Python 3.14's grammar accepts `except A, B:` as a tuple catch, and ruff format with `target-version = "py314"` normalizes parenthesized forms to it — re-parenthesizing would fight the formatter and fail the style job, so the bare form stands and `pyproject.toml` documents why. `prime_persistent_session`, the one site where the two types were genuinely unrelated conditions, was split so a recv timeout and an empty prompt can no longer share a handler.
-- **`exec_command` test coverage:** the core execution loop — completion status, exit codes, stream tagging, quota enforcement, `initial_input` feeding, and the `force_tty` prompt loop — is now exercised directly by five tests instead of only ever being monkeypatched out of other tests.
-- **Fleet-scale test round (podman, 10/100/1000 hosts):** a real-SSH fleet behind `benchmarks/sshd_fleet.sh` exercised the shell and the library at three scales, cold and warm. Three defects were found and fixed. (1) `KnownHosts.save()` called `os.fchmod` on a `UserKnownHostsFile /dev/null` target — the standard OpenSSH "record nothing" idiom, and the setting the project's own benchmark uses. For a non-root user that raised `PermissionError(EPERM)`, which `connection_worker` treated as a host-key failure, so **10 of 10** hosts dropped on the first run; running as root it would instead have chmod'd the system device node to 0600. `save()` now skips non-regular targets and keeps the keys trusted in memory for the session (2 regression tests). (2) The fleet script declared readiness on a bare TCP accept: measured against 100 random ports, handshakes succeeded 2/100 at t+0, 48/100 at t+1s, 100/100 at t+2s, so a benchmark fired immediately after `up` saw 915 of 1000 connections die mid-kex and read that as a product failure. Readiness now requires a full handshake plus pubkey auth on every port. (3) Output volume: at 1000 hosts × 100 lines, the console displayed 23,770 of 100,000 lines — 770 hosts showed exactly their _last_ line, because `StreamBuffer.close()` flushes the bulk with `put_nowait` (discarded on `queue.Full`) and the trailing line with a blocking `put`. The queue was fixed-size (`min(100, 4*N)` for `Cluster`, 300 for the shell) against N concurrent producers; it is now 4 items per host, and an A/B at equal wall time went 76,933 → 100,000 of 100,000 lines. A dropped-lines notice now reaches the console through the blocking put the output itself could not use. Post-fix: 10/100/1000 all connect 100%, the shell reports 100,000/100,000 lines, and the partial-fleet path (20% down) reports per-host reasons.
-- **Connect retry (`connect.retries`, `connect.retry_delay`, `*retry`):** transient connect failures — `ConnectionError`, `TimeoutError`, `EOFError`, banner-level `SSHException` — get bounded retries at session start with an exponentially growing, jittered wait, so a fleet that is still booting recovers instead of replaying 952 simultaneous failures in lockstep. `HostKeyError` (now a distinct type) and `AuthenticationException` are excluded by design: retrying a security decision hides it while hammering the server. `*retry` does the same for hosts dropped mid-session (server restart, `KeepAlive` closing a dead transport) on the session's own credentials, and reports `attempted/recovered/still_down/blocked`; `*auth` keeps its password-rotation role but now addresses hosts through `get_ssh_config()` + the stored original spec instead of `socket.create_connection((str(k), 22))`, which could not reconnect anything but a bare hostname on the default port. `Cluster.failure_reasons()` backs a `Reasons:` line in the shell's connect summary, and `connection_worker` re-raises after closing the transport — recording `HostKeyError` versus handshake death as distinct failures instead of returning an unexplained "dropped" transport (the banner-EOF case had been printing "Unable to verify host key").
-- **Dispatcher phantom stall:** `async_results()` waited out its whole `timeout` when a result was observed in the window before `inQ.task_done()` — both dispatcher threads idle, main thread blocked for exactly 5s at connect (3s per command poll), plus a spurious `STALLED` console message. It now short-polls (100ms) with the deadline reset per result, preserving "silence between results" semantics: the reproduction dropped from 5.0s to 0.1s, and the suite from 10s to 4.6s.
-- **Star command coverage, tests, and real-SSH evidence:** the fleet sweep proved commands worked over SSH, but only 20 of the 43 registered star commands had tests. `tests/test_star_uncovered.py` adds one test per previously-untested command (23: `*?`/`*help`, `*status`, `*enable`, `*chunk`, `*output`, `*vars`, `*get`, `*fwd`, `*exit`, `*add`, `*drop`, `*auth`, `*err`, `*noerr`, `*pause`, `*playback`, `*propagate`, `*pushkey`, `*jump`, `*alias`, `*history`, `*chef`) plus three for `*banner` and a registry-integrity test; each dispatches through the registration dicts, so a command dropped from a registry fails CI. Two test-double details are pinned because they matter: the fake host is a `paramiko.Transport` subclass (a plain object reads as "unauthenticated" and gets dropped by bare `*drop`), and `*get` issues one cluster-wide `cat`, not one per host. `*genders` is `importorskip`ped (optional module). **Evidence:** `benchmarks/star_sweep.py` (`make sweep`) drives 41 of the 43 commands over real SSH against the podman fleet in three non-interactive sessions, asserting per-command effects with countable markers (filters must enable exactly N or 0 hosts, `*output ordered` must emit ascending labels, `*propagate` must fan out to every host, `*playback` must double the marker count), then exits non-zero on any failure — current result **41 PASS / 0 FAIL / 2 SKIP / 3 WARN**. `*genders` is the only SKIP (optional module); `*tty` now runs for real, under a pty the sweep opens itself — star_tty's termios/TIOCGWINSZ calls need a tty, so the driver feeds it raw-mode keystrokes (`\r` to submit, `0x04` as remote EOF) and asserts the remote allocates `/dev/pts/0`, the session reports `*** EOF ***`, and the shell still answers afterwards; `*history` WARNs because `readline.read_history_file` raises `EINVAL` without a tty here (the shell suppresses it) and its formatting is unit-tested instead. Three defects the sweep found and fixed: (1) `*propagate` split `user@host:port:/path` with `split(":", 1)` and looked up `root@10.0.0.5`, which is never in the cluster — it now splits on the colon that introduces the path, with the old split kept as the fallback for relative paths; (2) `*banner` called `paramiko.get_banner()`, which returns the _auth_ banner OpenSSH never sends, so every host reported "No SSH Banner Received" and `*grep`/`*match` had nothing to filter — it now falls back to `remote_version`, the identification string the documentation promises; (3) `*push`/`*run` wrapped the remote script in `bash -c`, and the Alpine fleet has no bash, so every run exited 127 — the default is now `sh -c`, documented as `plugin.sftp.script_exec` alongside `plugin.sftp.temp_dir`. The sweep also keeps the open `*sftp` investigation visible: paramiko's confirm-stat reports `size mismatch 0 != 15` (and occasional `EACCES`) for transfers that verifiably landed — single-host serial puts and plain parallel paramiko puts are both clean, radssh's parallel path reproduces it, and adding radssh's chmod/chown roughly doubles it — so data-integrity checks are hard FAILs while the spurious error count is reported as WARN. **F2 root cause — test topology, not product:** the fleet's N hosts are N ports in one container sharing one filesystem, so every concurrent put targets the same path. Plain paramiko alone reproduces it there (9/30 failures, all `size mismatch in put! 0 != 15`) and is clean on distinct paths (0/30); radssh's `sftp_thread` with its chmod/chown is 0/30 on distinct paths and 29/30 on the shared one, because the ownership-preserving chown hands the file to the local uid and the next concurrent opener loses the race as an `EACCES`. Sequential same-path puts are clean (18/18) and the data always lands (byte counts verified over SSH). On a real fleet each host owns its own filesystem, so the race cannot occur.
-- **Second review pass:** `KnownHosts.load()` now logs the worked-out reason a line was skipped (the specific `UnreadableKey` message used to be discarded); the host-key algorithm fallback is a named constant, `DEFAULT_HOSTKEY_ALGORITHMS`, so the two tests that greped `ssh.py` as source text became one import-based test; and the test suite itself was reviewed for value — a duplicated dispatcher test removed, `*result`/`*words` no-result coverage added to match what the fix commit claimed, and `*tar`'s quiet-restore regression split into an exception-path test that fails against the pre-fix code.
-- **Third review pass:** the scale baseline's authfile is chmod'd to 0600 immediately after `write_text()` — the fork's own group/other-accessible refusal would otherwise have skipped the benchmark's only credential and failed every connection it measures; the architecture diagram was realigned to a fixed grid; and the CI matrix claim was verified locally: all four cells (Python 3.14/3.15 × Paramiko 4/5) pass the full test suite. The suite itself was then reorganized for the long term: `test_phase0.py` — named for a one-time migration phase, which is the wrong contract for tests meant to outlive it — was dissolved into per-module homes (`test_pkcs`, `test_alias`, `test_plugins`, `test_dispatcher`, `test_star_commands`, and a new `test_config` as the natural home for config-default tests), six redundant tests were cut (duplicate coverage, exception-type contracts with no consumer, and two DSS message pins that would block deleting the dead DSA branch), and the two import-time PKCS checks merged into one order-proof subprocess test: 143 → 136 tests.
-- **Settings loading pinned:** `tests/test_config.py` grew from one check to eleven, covering the documented four-source precedence chain, the blank-`user.settings` admin guard (disables the user file _and_ command-line options), command-line options being stripped from the positional host list exactly as `radssh_shell_main` relies on, the obsolete- and invalid-input warnings, `$SSH_USER` over `$USER` precedence, and a consistency test asserting every setting documented in the reference ships in a default layer — the audit finding 6 class of bug, caught before the shell ever starts. 136 → 146 tests.
+Released 2026-12-03. A hardening release: every bullet is a defect fix with a
+regression test behind it, verified across Python 3.14/3.15 × Paramiko 4/5.
 
-- **The shell no longer needs a controlling terminal:** `os.getlogin()` raises `OSError` (`ENOTTY`, errno 25) wherever there is no login session on a terminal — GitHub Actions runners (all four CI matrix legs failed on `test_pushkey_greps_before_appending` the first run after the fork merge), cron, systemd units, containers. Both call sites — the `*pushkey` `user@host` comment tag and `LocalCommand`'s `%u` token — now use `getpass.getuser()`, which checks the standard environment variables before falling back to `pwd.getpwuid`. Regression test: `os.getlogin` forced to raise exactly as on a runner. 225 tests.
+- **`*get`/`*tar` payloads arrive byte-exact:** the raw buffer keeps its
+  trailing newline (a payload ending in `0x0a`—gzip, tar—lost a byte on
+  disk), and the console presentation is unchanged.
+- **`quota.lines` works in every output mode:** lines count on arrival, not
+  at a console-queue flush that ordered/off modes never reach.
+- **Aborts stop where they should:** the two-press Ctrl-C no longer sleeps
+  `chunk_delay` and submits the next chunk's commands, and stderr output
+  stops the idle clock and drains at full speed instead of one chunk per
+  pacing wait.
+- **`known_hosts` decisions match the setting:** `StrictHostKeyChecking`
+  `accept-new` and `off` behave as documented (conflicts still refused),
+  `CheckHostIP` ignores non-IP peers, and a line matching by name and
+  wildcard yields once.
+- **`*auth` retries keep their keys** (`IdentityFile` survives a blank-prompt
+  reauth; only a typed password takes the keyless path) and skip tunneled
+  labels with a message instead of dialing a hostname derived from the label.
+- **Auth concurrency:** the key-import lock no longer wraps network I/O (one
+  slow host stalled every other thread), the password +
+  keyboard-interactive pair prompts once for a secret, the multi-stage
+  password loop is bounded, and the ssh-agent socket opens lazily and closes
+  on teardown.
+- **Plugin and shell robustness batch:** bare `*tar` prints its synopsis
+  instead of broadcasting a pathless command; `*tty` closes on interrupt and
+  keeps `ISIG` on; `*pushkey` creates `~/.ssh` and matches options-prefixed
+  entries; `*result` redirects cannot crash; `*chunk` validates before
+  applying; `*propagate` checks its source; a dropped jumpbox redials;
+  comma-separated safeguard lists strip their entries; a listener returning
+  `""` swallows the line; alias sourcing is timeout-bounded and reads
+  `~/.zshrc` when zsh is present; PKCS#8 key headers load.
 
-## Security review
+## HorseradSSH 2.1.0
 
-Manual review with automated scans and proof-of-concept tests against the local fleet: bandit reports only two trivial `try/except/pass` lows, pip-audit finds 0 known vulnerabilities in the 28 locked packages, no secrets are tracked in git, and semgrep initially could not run in this environment — root-caused after the review: `semgrep-core` **segfaults (exit -11) while executing any rules** on this host, under both 1.187.0 and 1.188.0, with a 151-rule registry config and a one-rule local config, on every file tried — while the binary runs standalone (`semgrep-core version`, exit 0) and the official `semgrep/semgrep` container scans the same rule and files cleanly (exit 0). Inference: an environment-level engine crash, most likely the host's very new glibc 2.44 against the dynamically linked OCaml binary — not packaging, version, or rules. The gap is closed by characterization rather than a scan: containerized semgrep is the working path, and bandit remains the local gate. Two Medium findings, both PoC-verified, plus three follow-ups.
+Released 2026-12-03. The second fork release, carrying a breaking API removal
+in a minor version—decided by the maintainer.
 
-- **P0 — `@revoked` host keys were accepted (Medium).** `verify_transport_key()` compared fingerprints without reading `entry.marker`, so an exact-match `@revoked` line returned "already present" and the connection proceeded: live PoC against the fleet showed the real host key behind an `@revoked` line **accepted** with `StrictHostKeyChecking=yes`, while the plain-key and conflicting-key controls behaved correctly. Verification now checks markers first — `@revoked` refuses the key it names under _any_ `StrictHostKeyChecking` (OpenSSH semantics: revocation is not a strict-mode feature), a same-type `@cert-authority` match refuses outright (paramiko exposes no CA-signature API — **verified live**: its known_hosts parser cannot even read `@`-marker lines, raising `InvalidHostKey … Incorrect padding`, and it offers only plain host-key algorithms, so a cert never arrives to validate; a fingerprint comparison must never stand in for a CA check that cannot happen), and marker lines are excluded from the plain accept/conflict loop (a revocation of key A neither vouches for nor conflicts with a different offered key B — B falls to the normal missing-record path). Four tests: revoked, revoked under `strict=no`, unsupported cert-authority, revoked-other-key-is-missing-not-conflict.
-- **P0 — `*push` executed before verifying the put, at a predictable path (Medium).** The remote destination was `<temp_dir>/<local basename>` and `cluster.run_command()` ran whether or not the put succeeded. Anyone on a target host could pre-plant that name (file or symlink) and have it executed as the operator's remote user whenever the put failed — and a stale copy from an earlier push likewise ran, with the failure visible only in the report printed afterwards. The destination now carries a random per-invocation suffix (unguessable before the push runs), and hosts whose put failed are disabled for the run and restored in `finally`, so only delivered bytes ever execute; the report still forces those hosts to `failed` with the put error. Two tests: destination unpredictability across pushes, failed-put host skipped with the enabled set restored.
-- **P1 — `KnownHosts.save()` decides on the descriptor it opened.** The old `stat`-then-`open(O_TRUNC)` sequence had a window in which the path could be swapped — device node (the original `/dev/null` fchmod bug class) or another user's file. The file is now opened first, and the regular-file check, uid-ownership check, `fchmod 0600`, and truncation all run on that descriptor: no window, and a redirected write away from files we do not own is refused loudly. Symlinked `known_hosts` deliberately still work — dotfiles setups symlink them and OpenSSH follows them too — which is why this uses descriptor checks rather than the `O_NOFOLLOW`+rename originally proposed (that would have silently replaced users' links); a test pins the follow-the-link behavior. Limitation: the ownership check cannot be exercised as root-vs-other-uid in tests.
-- **P1 — session artifacts are private.** `_prepare_session_logdir()` sets `umask 077` before creating the session logdir: the directory is 0700 and `radssh.log`, `session.commands`, the out/err logs, VCR tapes, and `*get` files come out 0600 regardless of the ambient umask (022 would leave them world-readable on a shared machine). The umask stays in force for the process; API embedders setting their own. Two tests, including one that proves a file created _later_ in the session still inherits 0600.
-- **P2 — host-key fallback drops `ssh-rsa`; docs state the trust boundaries.** `DEFAULT_HOSTKEY_ALGORITHMS` is now `ssh-ed25519,ecdsa-sha2-nistp256`: OpenSSH 8.8 disabled SHA-1 host signatures, and a first-ever TOFU record should not start from the weakest type offered (a legacy RSA-only host sets `HostKeyAlgorithms` explicitly, as with modern OpenSSH). Documented alongside: `commands.restricted`/`commands.forbidden` are operator footgun guards, never a security boundary (only the first word is checked — an alias, a pushed script, or `sh -c` walks past them); plugin directories are imported as code, so the settings file belongs at `0600` (it carries no permission check, unlike the auth file); `plugin.sftp.temp_dir` notes the random suffix and the no-exec-on-failed-put rule; and `benchmarks/sshd_fleet.sh` is labeled TEST HARNESS ONLY (`StrictModes=no`, `StrictHostKeyChecking=no`, loopback-only throwaway keys).
+- **Breaking: `AuthManager()` no longer accepts `include_agent` or
+  `include_userkeys`** (a `TypeError` now). Both had been ignored under a
+  `FutureWarning`; `ssh_config` (`IdentitiesOnly`, `IdentityFile`) owns that
+  policy.
+- **`--help` and `--version` answer before any config is read**, and a
+  mistyped `--setting=value` warns with the closest real setting named —
+  previously `--help` fell through into the interactive host prompt and `-h`
+  was dialed as a hostname.
+- **`known_hosts` writes reconcile with disk:** every `save()` records the
+  post-write signature and rebuilds when another tool changed the file, so
+  external appends survive our truncate and the cache never forks into two
+  instances that erase each other's keys.
+- **`exec_command` survives a dead stream:** streams reaching EOF before the
+  exit status no longer spin the loop with keepalive and `quota.time` dead,
+  channel setup failures come back as failed results instead of escaping the
+  dispatcher, and a `force_tty` session reports return code 0 only for a
+  normal completion.
+- **Multiplex sessions own their connections:** mux transports key by their
+  `label:idx` throughout, so `%mux%` expands and no transports leak.
+- **`*cd` stops sabotaging `sudo`:** sudo detection runs on the line as typed
+  (the `cd` prefix no longer hides it), and the prefix joins with `&&` so a
+  failed `cd` cannot run the command from `$HOME` where its output looks
+  plausible.
+- **Output accounting:** the presplit-off line counter counts every
+  terminated line (it was one short per flush) and counts dropped lines, not
+  dropped chunks; ordered-mode decoding uses `"replace"` so one host's
+  non-UTF-8 bytes cannot abandon the hosts queued behind it.
+- **Session plumbing and bookkeeping:** the `*fwd` relay sends fully and
+  closes both ends on any exit; terminal size comes from
+  `shutil.get_terminal_size` (the raw ioctl killed the console thread);
+  `*tty` refuses piped stdin and decodes past invalid input; `*add` carries
+  `host_specs` through the merge; `*drop` clears every per-host map; VCR
+  tapes terminate every line; the jumpbox dial honors `~/.ssh/config`.
 
-## Tooling and CI
+## HorseradSSH 2.0.0
 
-- **Annotation ratchet complete, strict mode enforced:** every def in the package is annotated and CI's `mypy radssh` runs with `strict = true` — 485 `--strict` errors at the second review, 75 untyped defs when this round started, both at 0. The round went module by module (ssh 47 defs, shell 16, the plugin tree 69, then streambuffer, console, known_hosts, pkcs, authmgr, keepalive, `__main__`), each its own commit, and the checked bodies kept earning it: the PKCS passphrase prompt sent a str where cryptography requires bytes (the prompt path could never load an encrypted key — fixed with an encode and pinned by test), `save()` with no filename raised TypeError instead of reporting like every other refusal, and the dispatcher's queue slots, the plugin listener contract, and the `ssh.AuthManager` namespace leak were all untyped until strict named them. The per-module ratchet list stays in `pyproject.toml` as the floor.
-- **Coverage measurement:** `pytest-cov` in the dev group, `[tool.coverage.run]` scoped to the package and branch-aware (the interesting gaps here are untested except/return arms, not just untested lines), `make coverage` for a term-missing report. First measurement: **57%** across 3,459 statements and 1,492 branches, with 225 tests passing inside the run — `shell.py` at 10% (the sweep drives the REPL over real SSH; the suite only touches logdir prep), `ssh.py` at 64% with the largest absolute hole (262 missed lines — `run_local_command` and transport error paths), `star_tty.py` 18%, plugin commands strong (`star_cd`/`results` 100%, `alias` 92%, `grep` 88%, `sftp`/`dispatcher` 86%). Deliberately no gate: a threshold picked before deciding which gaps matter would be theater — the map is the deliverable. Second measurement (2026-12-03): **76%** overall after the named holes closed — `file_lookup` 0→100%, `formatters` 0→96%, `star_tty` 23→86%, `keepalive` 53→100%, `plugins/__main__` 42→96%, `authmgr` 66→89%, `shell` 44→75% — with 64 tests added (303→367) and the gate still off. The dump defect the new authmgr tests found (`--show-secrets` printing an object id for the default-password slot) has its own commit below this one's.
-- **actionlint:** pinned `v1.7.12` as a pre-commit hook (`language: golang` — Go exists on this box and on GitHub runners, so pre-commit builds it from source like any other pinned hook), scoped by the hook's own filter to `.github/workflows/` and the shell inside `run:` blocks. First run passes; hooks 21 → 22, all green. This closes the "actionlint is not available in this environment" limitation named when the workflows landed.
-- **Prose lint (Vale + the Microsoft package):** `.vale.ini` wires Vale to the `vale-cli/Microsoft` package (47 rules implementing the Microsoft Writing Style Guide) plus Vale's spelling, scoped to Markdown with `RELEASE_NOTES.md` (a historical log) and `AGENTS.md` (agent instruction) exempt. Severity model: only error-level alerts fail — `make lint` gates on them; the 72 warnings and 580 suggestions a full run reports stay advisory. Adoption followed the documented triage: the first run reported 551 errors, and every one was either fixed in the text or resolved through the committed domain vocabulary (`styles/config/vocabularies/RadSSH/accept.txt`, 57 entries) — never by disabling a rule. The Microsoft package's spaced-em-dash rule was applied to the tree (220 em dashes reflowed) rather than switched off; two prose rewords cleared rule conflicts that a disable would have hidden. Wired as two pre-commit hooks (package sync, then lint), pinned to `vale` v3.9.6 built from source like actionlint.
-- **Action majors:** `checkout` v4→v7, `setup-uv` v5→v10.4.2, `upload-artifact` v4→v7, `cache` v4→v6, clearing the Node 20 EOL annotation from every run. Reading release notes was necessary but not sufficient: `astral-sh/setup-uv` stopped publishing floating tags after `v7.6`, so `setup-uv@v10` resolved to nothing and all eight jobs failed before a single step ran — a release tag is not a moving major ref. The fix pins `v10.4.2` exactly (Renovate updates exact pins like any other). Lesson recorded: check `git ls-remote --tags` for the ref, not just the releases page.
-- **Tag-driven builds:** a `v*` tag runs the full pipeline behind a guard that parses the version out of the built wheel and refuses a tag that does not name it. Both paths were exercised with throwaway tags: `v0.0.0-guardtest` failed at the guard exactly as designed (`tag v0.0.0-guardtest does not match package version 1.3.0 (radssh.version_info)`, other seven jobs green), `v1.3.0` went green end-to-end and carried the `package-dists` artifact (220,681 bytes); both tags were deleted afterwards. Dependency updates are configured across pre-commit hooks, GitHub Actions, `pyproject.toml` + `uv.lock` (pep621 with `rangeStrategy: update-lockfile` — with `>=` floors, Renovate's default strategy would never open a PR while the lock goes stale), and `.python-version`, under an auto-created dependency dashboard; Dependabot's duplicate pip config was removed with the second review follow-through below (Renovate is the only version-update bot). The repository-level setting that tree cannot show was checked against the GitHub API on 2026-12-03: `dependabot_security_updates` **enabled** (and `GET /automated-security-fixes` returns `enabled: true, paused: false`), so security advisories still flow to PRs despite Renovate owning version updates — alongside secret scanning, push protection, and disabled validity checks. This closes the TODO item that asked.
+Released 2026-12-03: the first fork release, built on the 1.3.0 baseline.
+Breaking changes behind the major bump: **Unix only**, the **`radssh.hostkey`
+module removed**, and **`ProxyJump` refused with its translation** instead of
+silently ignored. Distribution is GitHub Release artifacts only.
 
-## Second review follow-through
+- **Modern host keys:** `radssh.known_hosts` reads `ssh-ed25519`, every
+  `ecdsa-sha2-nistp*` curve, and OpenSSH certificate lines, reloads when the
+  file changes on disk, and reconciles with external writers before saving.
+- **Connect retry:** bounded, jittered retries for transient failures
+  (`connect.retries`, `connect.retry_delay`); host-key and credential
+  failures are never retried, only named. New `*retry` reconnects hosts
+  dropped mid-session, and `Cluster.failure_reasons()` backs the `Reasons:`
+  line in the connect summary.
+- **`sudo` works without a remote tty:** `run_command(..., initial_input=)`
+  feeds command stdin, one local prompt per command line, with `sudo -S`
+  inserted—the password crosses the encrypted channel, never argv, a file,
+  or the log.
+- **Honest results:** completion is judged by the status marker, not a
+  `force_tty` session's always-0 return code, so the shell summary,
+  histograms, `*tar`, and `*grep`/`*err` stop counting aborted runs as
+  successes; failed jobs no longer take down their readers; the new frozen
+  `HostResult` + `Cluster.results()` give scripts one record per host.
+- **`*push`/`*run`:** per-host `ok`/`failed`/`unreachable` report with the
+  script's sha256, session logging, cleanup unless `--keep`, quoted
+  arguments, and `sh -c` by default so bash-less hosts work.
+- **Fleet-scale evidence:** the shell and library exercised over real SSH
+  against 10/100/1000-host fleets (three defects found and fixed, including
+  a fixed-size console queue that silently discarded 76% of output at 1000
+  hosts—now 4 items per host); all 43 star commands proven by `make sweep`
+  against a live podman fleet.
+- **The shell survives a bad command:** a local exception is logged and the
+  session continues (through the closing tail); `--help`/`--version` answer
+  before config is read; each `Cluster` owns its Ctrl-C abort event.
 
-A second agent review (December 2026) listed 16 findings, F1–F16. Every finding was verified against the tree before acting, three of the review's own fix proposals were corrected in the doing, one defect the review missed fell out of the tests it asked for, and each finding is its own commit. Evidence labels (Verified / Inference / Opinion) follow the review's convention; this section is the closing record, and `docs/TODO.md` carries only what stays open.
+### Security
 
-- **P1 — the force_tty pager check crashed on every hit (F1, Verified).** `ssh.py` compared `recv()`'s bytes with the str `"--More--"`: `TypeError` on every pager hit, the dispatcher stored the exception as the job result, and the host reported failed — in exactly the case the check exists for (force_tty hosts whose pager survived `force_tty.signon=term length 0`). The comparison is against `b"--More--"` now; the regression test drives the read loop through a pager chunk and fails on the pre-fix code.
-- **P1 — a 0.1 s stderr tax capped stdout at ~160 KB/s per host (F3, Verified).** Every read-loop iteration attempted `recv_stderr` with a 0.1 s timeout even when stderr was silent — measured 0.100 s per 16 KB chunk, ~64 s of pure sleep for a 10 MB `*get`. The read is non-blocking now (`settimeout(0.0)`), which is also the _more_ correct EOF test: verified against the installed Paramiko source, `BufferedPipe.read` returns `b""` for a closed pipe before it reaches the `timeout == 0.0` branch, so `PipeTimeout`→`socket.timeout` now means "no data yet" and nothing else.
-- **P1 — `AuthManager()` raised `KeyError: 'USER'` (F2, Verified).** The documented `Cluster(auth=None)` path crashed wherever `USER` is absent (cron, systemd, containers, CI runners, Windows — where the variable is `USERNAME`), while `config.load_default_settings()` silently fell back to the literal `"default"`. One source of truth now: `config.default_username()` keeps the documented `$SSH_USER` > `$USER` > `$USERNAME` precedence, then asks `getpass` (LOGNAME, LNAME, the password database — the same helper the `*pushkey` fix chose), then `"default"`. The review proposed reusing config's chain verbatim; that would have turned the loud crash into a silently wrong username, so the `getpass` fallback was added instead. Tests pin the bare environment, the precedence, and the Cluster path; the reference table states the full chain.
-- **P1 — `*push` arguments did not survive the remote shell (F8, Verified; the review's proposed fix was incomplete).** Arguments were space-joined inside the `sh -c "%s"` template: quoted arguments split, `$(...)` and backticks evaluated on the remote host, an embedded `"` broke the command line. The review proposed `shlex.join` inside the existing template — measured, that fixes only the split: the template's own double quotes expand `$(...)` before the script ever runs. The default template is now `sh -c %s`, and `_remote_command` quotes the assembled line as one token (`shlex.join` per argument, `shlex.quote` around the whole). An end-to-end test runs the constructed command through a real `sh` and asserts `a b`, `$(whoami)`, `it"s`, and `it's` arrive literally. The reference row documents keeping `%s` unquoted; a user-supplied old-style `"%s"` wrapper keeps its old (partially safe) behavior.
-- **P2 — force_tty's forced return code 0 read as success (F7, Verified).** `if persistent_session: return_code = 0` runs whatever ended the command, and consumers gating on `return_code == 0` alone counted an aborted run as a completion: the shell summary listed it under 0, `*lines`/`*words` folded partial output into the histogram, and `*tar` saved partial stdout as a complete archive. Marker policy is centralized in `results.normal_completion()` (`HostResult.from_job` calls it too): the summary groups abnormal markers under their own text, the histograms admit only normal completions, `*tar` names the marker when it declines to save. `*status` needed no change — it already prints the marker verbatim. Note `*** Presumed Complete ***` is a _normal_ ending by design (`results.NORMAL_COMPLETIONS`); the review's suggested test marker was wrong, so the tests use `*** <Ctrl-C> Abort ***`. Four tests.
-- **P2 — PKCS-OAEP authfile passwords never authenticated (new defect, found by F12's test).** `RSAES_OAEP_Text.__str__` returned `decrypt_binary()`'s bytes; `str()` on it raised `TypeError`, and `try_auth`'s defensive "Unusable password value" catch skipped the entry — the docs' recommended approach was a silent no-op under Python 3, a `try/except` swallowing a feature. One `.decode()` fixes it (separate commit), pinned by a test that loads a real `PKCSOAEP` line against a generated key.
-- **P2 — `PKCSOAEP256`, SHA-256 OAEP for new writes (F12, Verified constraint).** `PKCS1_OAEP` hardcoded the PyCrypto-era SHA-1 default; rotating it in place would break every existing `PKCSOAEP` line. Instead `PKCS_OAEP(oaep_hash=...)` defaults to SHA-256, decoder rings cache per hash (the two cannot cross-decrypt — wrong-hash pairings fail closed with `PKCSError`), `read_auth_file` accepts `PKCSOAEP256` alongside the decode-only legacy type, and `python -m radssh.pkcs` writes SHA-256 by default with `--sha1` for legacy lines and older readers. How-to, reference, and FAQ move new entries to `PKCSOAEP256` and mark `PKCSOAEP` legacy. CLI round-trips verified both ways locally.
-- **P2 — every Cluster leaked its dispatcher threads (F5, Inference).** Workers parked in `inQ.get()` forever after a close — up to `max_threads` daemons per Cluster, one pool per derived cluster (`tunnel_connections()`, `multiplex()`, jumpbox's, `*add`'s throwaway which already terminated its own). `close_connections()` terminates the pool after the close jobs drain. One-way by design: `submit()` refusing work after close matches the documented "call when you are done" contract, now stated in the API reference.
-- **P2 — jumpbox passed the parameters AuthManager deprecated (F6, Verified).** `include_agent=False, include_userkeys=False` warned (`FutureWarning`) and were ignored, so the code claimed a keyless password reauth it never performed — on the interactive path. The kwargs are gone; `ssh_config` owns that policy (`IdentitiesOnly`/`IdentityFile`, honored in `authenticate()`). The reauth loop is pinned: four attempts, the typed password carried, `FutureWarning` promoted to an error.
-- **P2 — unbounded Paramiko coupling (F4, Verified site list / Inference risk).** `paramiko>=4,<6`: radssh leans on `Transport._channels`, `_preferred_*`, `completion_event`, `_send_user_message`, and `Channel.status_event`; CI covers 4.x and 5.x only; Renovate moves the lock within the declared range with no human seeing the compat surface. A Paramiko 6 would have resolved into user installs with zero coverage. Lock regenerated (still Paramiko 5.1.0); the private-attribute inventory is a checklist in `docs/TODO.md` for the eventual major bump.
-- **P3 — abort events are per-cluster (F15, Inference).** The module-global `user_abort` let a Ctrl-C in one cluster abort another cluster's in-flight commands — reachable through `*get`'s nested run, `multiplex()`, `tunnel_connections()`, and the jumpbox plugin's Cluster. Each `Cluster` owns its event and passes it into `exec_command`; the module-level Event stays as the fallback for direct callers (no plugin reads it — grep verified).
-- **P3 — hygiene (F10, F13, F14).** `Cluster(defaults=...)` fills a copy instead of mutating the caller's dict; the dead `start_threads()` call (the pool is full at construction — verified: 8 threads at init, still 8 after `start_threads(2)`) and the `open_file` wrapper are gone; every bandit suppression carries a one-line reason. **F10's premise was wrong:** bandit's "nosec encountered (X), but no failed test" fires when a test runs at a marked line and finds nothing — a _second node_ on that line (`os.path.basename` beside the B106 call, `shlex.split` beside the B603 `Popen`) — not when a marker suppresses nothing (verified in `bandit/core/tester.py`). Deleting the markers as prescribed surfaced 6 real findings and failed the gate; all five sites keep their ID-qualified markers, now documented. Reason comments must avoid the word "nosec" — bandit parses any comment containing it as an annotation and warns per following word.
-- **P3 — the typecheck gate now proves something (F9, Verified; amended).** `[tool.mypy]` was empty and CI ran plain `mypy radssh/` — green because bodies of untyped functions are never checked (`--strict` was 591 errors; now 485). The review's ratchet as proposed would have failed CI immediately: none of its five modules were clean under `disallow_untyped_defs` (30 defs across config/dispatcher/ipmatch plus 17 `star_*` handlers annotated first). All five modules are now behind the override, with a comment stating what the gate does and does not prove. Annotating the bodies surfaced a real latent defect: `Dispatcher.submit` called `inQ.size()` — `queue.Queue` has `qsize()` — so `dynamic_expansion=True` crashed on its first submit (pinned by test; the pool must fit `start_threads(10)` or dynamic self-disables). `CommandResult` declares its five fields so isinstance-narrowed consumers type-check.
-- **Test evidence — the sweep owns its fleet lifecycle (F11, delivered under the stated constraint).** `star_sweep.py` stopped starting-and-stranding the podman fleet: teardown registers with `atexit` when this run started the fleet (`--keep-fleet` opts out; `--skip-fleet` never starts — and never stops — an external fleet), and `.github/workflows/sweep.yml` runs the suite in CI behind `workflow_dispatch` only, with an `always()` down-step as a safety net for a killed interpreter. The fleet exists for the run, not the day. Re-run at 10 hosts after the batch: **43 passed / 0 failed / 1 skipped / 3 warnings** (the documented shared-filesystem WARNs), `fleet removed` after — real-SSH evidence across `*push` quoting, `*get`/`*tar` throughput, `*status`/`*lines`, `*add`'s dispatcher, keepalive, and `*tty`.
-- **P3 — one dependency bot (F16, Opinion).** Dependabot's pip config duplicated Renovate's Python PRs — documented overlap, but a standing human tax every bump cycle. The file is removed (an empty config would be dead weight; Dependabot security advisories are a repository setting that never reads it), the now-stale Renovate group description is fixed, and the README says so. Unknown from this tree: whether security updates are enabled in the repository settings.
+Reviewed with bandit, gitleaks, and pip-audit, with proof-of-concept tests
+against a local SSH fleet. All findings fixed in this release.
 
-## Third review follow-through
+- **`@revoked` host keys were accepted**—verification ignored the line's
+  marker. Markers are checked first now: `@revoked` refuses under _any_
+  `StrictHostKeyChecking`, a same-type `@cert-authority` line refuses
+  outright (Paramiko exposes no CA-validation API—fail closed), and marker
+  lines stay out of the plain accept/conflict loop.
+- **`*push` could execute unverified bytes at a predictable path.**
+  Destinations now carry a random per-invocation suffix, and hosts whose put
+  failed never execute: only delivered bytes run.
+- **`KnownHosts.save()` decides on the descriptor it opened** (regular file,
+  uid ownership, `fchmod 0600`, truncate—no stat/open window; symlinks
+  still followed on purpose), and session artifacts are created 0700/0600
+  under `umask 077` regardless of the ambient umask.
+- **Trust boundaries documented:** the TOFU host-key fallback drops
+  `ssh-rsa` (SHA-1 signatures are disabled in OpenSSH 8.8+),
+  `commands.restricted`/`commands.forbidden` are footgun guards and never a
+  security boundary, plugin directories import as code so the settings file
+  belongs at `0600`, and the benchmark fleet script is labeled test-harness
+  only.
 
-The third external review (21 findings, F1-F21) was checked against the source before any work started: every load-bearing claim verified, none false. Two claims were sharpened along the way (F13's log noise and F11's NameError reached through evidence, not inference), one was narrower than stated (F6's loop already handled TimeoutError/ServerNotResponding), and the F15 ratchet proposal conflicted with a documented decision. Fixes landed as 12 commits, each with tests that fail on the pre-fix code where a behavior changed:
+### Tooling and delivery
 
-- **P1 - sftp results were `str` in a `bytes` field (F1 + F16).** `sftp_thread` returned `stdout="Transferred N bytes"`; the next `log_result`, `*grep`, `*match`, `*nomatch`, `*words`, or `*lines` after a routine `*sftp` died with `TypeError: must be str or None, not bytes` (reproduced first, fixed second). Encoded at the source, and the contract now has an interpreter: `CommandResult.__init__` rejects non-bytes stdout/stderr at construction, naming the field, so a future producer breaks its own test instead of a consumer. `_as_bytes` keeps its belt-and-braces guard for plugin-shaped payloads; the test that pinned the old `str` behavior now exercises that path instead.
-- **P1 - the command safeguards ran on the rewritten line (F10).** `commands.forbidden` and `commands.restricted` checked `args[0]` after the listeners ran, so `*cd`'s `cd <dir>;` prefix made `initial_command` come back as `cd`: neither list could match a command issued after any `*cd`. The line is captured as typed (`raw_cmd`) before the listener loop, both checks moved ahead of it, and dispatch still splits the rewritten line. Five tests drive the real `shell()` loop with scripted stdin: restricted, forbidden, and the sudo-relative case pass now and fail on the pre-fix shell; two more pin that the rewrite and playback still behave.
-- **P2 - `auth_none` authenticated as the wrong user (F4).** `auth_user` was resolved from ssh_config and then `self.default_user` was passed to `T.auth_none()` - on a server accepting the none method, a host with `User bob` logged in as the default user and returned True for it. One line; the surrounding banner workaround and `interactive_password()` were audited and are correct as written.
-- **P2 - headless sessions died on the host-key prompt (F9 + F20).** `input()` inside a dispatcher worker thread raised EOFError with no hint that a prompt was the cause. `conditional_add` now checks `sys.stdin.isatty()` after the unconditional-accept early return and raises `HostKeyError` naming the host, key type, fingerprint, and both non-interactive recipes; the API how-to gained a "Run without a terminal" section covering the key prompt and `batchmode` for passwords. The three existing prompt tests needed a tty-claiming stdin stub - pytest's captured stdin trips the new guard by design.
-- **P1 - ProxyJump was silently ignored (F2).** Decision: stage one refuses - `connection_worker` raises before opening any socket, naming the configured hop and the equivalent `ProxyCommand ssh -W %h:%p` line. Stage two (native jump support as chained Transports over `direct-tcpip` channels, not `ssh -W` by subprocess) stays a feature request until something needs it: the jump path has never had a test.
-- **P2 - tunneled connections reported the jump host as their own (F3).** A Transport over a Channel reports the jump host through `getpeername()`, which poisoned `%ip%`, `*enable`'s IP globbing, `*info`, and - with `CheckHostIP yes` - compared the target's key against the jump host's line, raising `HostKeyError` for a perfectly pinned target. `connection_worker` stamps the configured target as `radssh_peer`; `peer_address()` reads it with a `getpeername()` fallback for direct sockets (six consumers in `ssh.py`, the CheckHostIP pass reads the attribute inline to avoid a circular import). Inference at review time, tested now, all four tests failing pre-fix.
-- **P2 - `exec_command` lost partial output and leaked channels (F6).** An exception escaping the read loop skipped all three closes and turned the job into the exception - captured output discarded. The loop is now try/except/finally: closes always run (persistent sessions still exempt from `s.close()`), and the except keeps the partial buffers under `status = "*** Failed: <Type>: <message> ***"`, which `normal_completion` already treats as not-normal.
-- **P3 batch.** Session end exits 0 with the message on stdout instead of `SystemExit(str)`'s exit-1-on-stderr (`_session_complete`); the session umask is unconditional, so `logdir=` sessions get a 0600 history file too; the authfile diagnostic masks passwords behind `--show-secrets` - and it leaked the default-password dict as well, a second occurrence the review had not listed - with `key_info` defaulted so an `add_key()` key prints instead of raising `NameError` (the dump is now `main(argv)` + `dump_auth()`, testable without a subprocess); the genders plugin imports as a no-op with one INFO line instead of failing `load_plugin` at ERROR on every startup of a default install (`extra_plugins` is in `system_plugin_dirs`, verified); known_hosts reloads when the file's size/mtime changes (an edit mid-session reaches the next verification) and `from_line` accepts tabs and double spaces; `ProxyJump`'s refusal and the keyword table it lives in shipped with F2.
-- **P1 - Windows support dropped (F14).** Decision: the user chose dropping the claim over guarding an untested one. `import readline` at shell module scope fails on Windows before any colorama handling, and the ubuntu-only matrix had never run there. Removed: the PyPI classifier, the win32 colorama dependency (lock refreshed), the init block, `console.py`'s `colorama_active` flag and platform branch, and the test pinning it. Corrected to "No": README, FAQ (with the WSL pointer), install prerequisites, `api.md`, `authfile-format.md`, `config-settings.md`, CHANGELOG. Historical records keep their Windows mentions with a pointer.
-- **P3 - doc numbers and typos (F15, F21).** 63% coverage (up four points from this queue's tests) and 266 passed replace the stale 57%/225 in README, TODO, and CHANGELOG; per-module holes refreshed. All nine typo classes fixed, including the two user-visible ones (`availble` in a star command, `indefinately` in `python -m radssh.config` output), plus `redsitribute` in 33 license headers.
-- **P2 - the `ssh_config` keyword table (F19).** The reference described `ssh_config` as host-verification-only; the code honors 27 keywords. One row per keyword, each verified against the source (including the multiline `identityfile` get and `hostkeyalgorithms`' known_hosts behavior), with `ProxyJump`'s refusal stated plainly. `test_every_documented_setting_has_a_default` scopes subsections out of its check - those are OpenSSH file keys, not RadSSH settings.
-- **Decisions and declines.** Coverage stays deliberately ungated (no CI floor; reversing the documented policy needs its own commit). F18's ruff candidates were run report-only: 255 findings, and even `A` alone is dominated by the authfile's own `filter` field - not adopted, with the evidence recorded. F17's mypy ratchet growth stays tracked in TODO as ongoing work rather than this pass.
+- `uv` + `pyproject.toml` + lockfile; pre-commit runs ruff, mypy `--strict`,
+  bandit, gitleaks, shellcheck, actionlint, markdownlint, prettier,
+  editorconfig-checker, and Vale.
+- CI: style/lint/typecheck jobs plus a test matrix of Python 3.14/3.15 ×
+  Paramiko 4/5; the packaging job asserts the wheel ships the plugin tree
+  and install-smoke-tests the console script; `v*` tags publish a GitHub
+  Release only when the tag matches the built version (wheel, sdist,
+  `SHA256SUMS`).
+- Coverage is branch-aware and deliberately ungated (`make coverage`)—a
+  map of gaps, not a threshold.
+- The Diátaxis documentation set landed under `docs/`, with one FAQ and an
+  MkDocs Material site (`make docs`); repository audits are retired to git
+  history and `docs/TODO.md` carries open work only.
 
-## Fourth review follow-through
+## Earlier releases
 
-Round 4 (28 R-findings, 6 D-findings) was checked against the tree before work started. Every load-bearing claim held except three, and the three are recorded below with the execution that settled them - two review proposals became reclassifications and one became a rejection, each on evidence rather than on the report's word. Seventeen commits follow; every behavior change carries a test that fails on the pre-fix code (stash-verified), and the batch closes with a real-SSH sweep.
+Pre-fork upstream RadSSH. The itemized record of this era—every feature,
+fix, and enhancement with its original version tag—is in
+[CHANGELOG.md](CHANGELOG.md)'s pre-fork sections.
 
-- **P1 - _get and `*tar` built remote command lines from unquoted arguments (R1, D3).*_ `cat {filename}` and a space-joined tar line meant a path next to a shell metacharacter became more remote command on every enabled host, invisible to commands.forbidden/restricted (they match the typed line's first token). Both quote at composition with shlex, the pattern `*push` already set; the round-4 review's worry that shlex.join would mangle option flags was tested and dismissed (shlex's safe set keeps -cv and --exclude untouched), which collapsed its open question into one line of fix. The `*get` and `*tar` rows in star-commands.md now state their quoting like the `*push` row (D3).
-- **P1 - authfile filters matched the jump host (R2).** try_auth was the last raw getpeername() consumer: on a tunneled transport the socket belongs to the jump box, so a password scoped to one network was offered to hosts in another. peer_address() moved from ssh.py into the ipmatch leaf - importable by ssh, authmgr, and known_hosts without a cycle - and became the single way to name a connection's far end; known_hosts' inline copy collapsed to it.
-- **The safeguard's sudo special case read one token (R3, D1).** `sudo -u root reboot` resolved the command as `-u` and skipped the restricted prompt. _safeguard_target() steps past sudo and its options (value-taking set from sudo(8); bare flags skipped alone; an unknown option errs toward over-prompting). config-settings' row now describes what the code does.
-- **Crashes and prompts (R7, R9, R15, R16).** Empty logdir is documented support, so `*get`/`*tar`/`*record` refuse with one line instead of writing into the operator's cwd (None) or guessing (empty); the tab completers catch the missing-parent case and the star completer bounds its index instead of raising into readline; `*tty` carries rc_commands in its default settings and terminal_size falls back to 80x24 when fd 0 isn't a tty (the dead except TimeoutError went with the local imports).
-- **Interrupts and thread state (R8, R13, R17).** The chunk-delay handler re-raises its Ctrl-C instead of printing one line per remaining chunk while the batch keeps running; KeepAlive saves and restores paramiko's completion_event slot (constructed inside exec_command's try, restored in its finally, absent-slot pop included); generic_dispatch records a job that raises BaseException and keeps the worker - one job must not retire a dispatcher thread.
-- **Capacity, measured (R4, R5).** Quotas note the memory cost of quota.bytes=0 in the reference and customize-configuration offers a starting cap; the suggested nonzero default was DECLINED on the record (it meters stdout, and `*get`/`*tar` stream files through that same stdout - a default cap truncates legitimate transfers) and the trade-off is now the one open decision in TODO. known_hosts memoizes matching_keys per (hostname, port) with invalidation on add/load/clear and .get() index reads: the local micro-bench (method and numbers in baseline.md, no fleet) shows 1000 hit lookups 15.4 ms -> 0.26 ms, 1000 hashed misses 720.3 ms -> 0.25 ms, index growth from one key per distinct miss to zero. The review's proposed hashed-dict probe was rejected as designed: OpenSSH salts every line, so only the memo removes the repeat cost.
-- **R6 REFUTED.** star_add does not copy host_specs - and the missing entry changes nothing: get_ssh_config parses user@host:port from the LABEL whenever the spec is None (which is what a missing entry and every fresh CLI label yield), and paramiko's lookup() injects hostname from the parsed host (executed: works with no Hostname stanza and with an empty config). A pinning test asserts spec-None and spec-missing produce the identical config.
-- **R10 RECLASSIFIED.** The review read the _importKey docstring as promising RuntimeError for unreadable files; an existing test pins raise-for-missing WITH a rationale (an environment problem, not a bad-key value for deferred_keys), and callers guard with os.path.exists(). The docstring was the inaccuracy - corrected to name both classes - the diagnostic dump stopped labeling a missing file Passphrase-Protected, and push_key handles both the raise and the return instead of AttributeError-ing on k.get_name() (R11).
-- **Agent reporting gated on a socket (R12).** bool(paramiko.Agent()) is True with SSH_AUTH_SOCK unset (executed on 5.1.0), so str(AuthManager) claimed Agent Enabled and the dump printed "available (contains 0 keys)". agent_available gates on the environment; authenticate() is untouched on purpose (its get_keys() already returns []).
-- **Session state and module hygiene (R14, R26, R27, R28).** Accept-all-keys resets at both session entries (radssh_shell_main before any connect can prompt, shell() for API callers) with its process scope documented at the prompt's explanation; the ~/.ssh mkdir moved into radssh_shell_main so importing the module creates nothing; the Ctrl-C message no longer claims "command preparation" for run_command's second-press abort; detect-private-key's exclude dropped the retired docs/audit.md path.
-- **API and tooling honesty (R18, R20, R23, D2).** The inert commandline_options parameter (never read, documented as functional) is removed from the signature and both api.md rows. R20 was REJECTED with execution: bandit's "nosec ... but no failed test" warnings are a false signal in 1.9.4 - removed, all four findings returned as real Issues at the exact lines (B106/B108/B603/B104), so the markers and their stated reasons are restored; my earlier "bandit: 0" checks had piped the exit away twice, and the reversal ran the hook command unmasked. command_line_settings' in-place mutation contract is documented in its docstring and at the call site (R23).
-- **Plugins (R19, R22, R24).** python -m radssh.plugins install now targets ~/.radssh/plugins (0700) and refuses modules that fail discovery with the reason, plus the plugins-setting line to enable them; `*grep`/`*match`/`*nomatch` derive their pattern from the typed name instead of name-length offsets and `*err` prints usage instead of ValueError; VCR tapes redact secret-looking variable names in `<tape>.vars` (live dict untouched), `*record` says so at start, and the row documents the file.
-- **Scope notes (R21, R25).** `*jump` dials port 22 (direct connections honor ssh_config Port) and ECDSA lines load with validate_point=False as a stated trade-off - both documented where the review chose documentation over code.
-- **D4 was my own redundancy** (the Vale paragraph duplicated the Ground-rules lead-in below its scan's word threshold); merged. D5: TODO carries the one open decision this queue created plus the unchanged existing items. D6: no change, as the review itself asked.
-- **Sweep evidence (R1, R2, R6, R21 paths).** 43 passed / 0 failed / 1 skipped (genders, not installed) / 3 warnings - the known shared-filesystem test race, not product defects - at 10 hosts plus one `*add`, fleet up and down under the session's confirmation rule. scale_baseline was NOT run: it needs its own manual fleet bring-up beyond the sweep authorization; the local micro-bench above took its place for R5.
+### 1.3.0 (never released)
+
+Never tagged and never published, so no release date exists. Dropped Python 2
+upstream; added ed25519 user authentication, single-host `auto_tty`,
+`ordered_placeholder`, the `ssh_config` setting, `*drop` with no arguments,
+URI-style `*add`, and `*result` redirection.
+
+### 1.1.2 and earlier
+
+1.1.2 (2018-05-24) is the last upstream RadSSH release on PyPI and the floor
+for Python 2 users; earlier releases share its state. Treat this era as
+unmaintained.
 
 ## Known limitations
 
-- Not published to PyPI: install from a source checkout (`uv pip install .`). PyPI's `radssh` package is the unmaintained upstream, frozen at 1.1.2.
-- Host-key verification reads `ssh-ed25519`, `ecdsa-sha2-nistp256/384/521`, `ssh-rsa`, and OpenSSH certificate lines (`*-cert-v01@openssh.com`: the embedded key loads, so a cert-pinned host compares on the same name and fingerprint as its plain key) from `known_hosts` (`ssh-dss` only on Paramiko builds that still ship `DSSKey`). `@cert-authority` entries load but are refused when they match — fail closed by design, verified live against a CA-signed host: OpenSSH (the control) accepts the cert through a trusted CA, rejects a wrong CA and a strict-empty known_hosts, and accepts a cert whose embedded key matches a stored plain key; paramiko never reaches CA validation at all (its known_hosts parser rejects marker lines, and it negotiates plain host keys only), and radssh's gate refuses the CA line before any comparison. `@revoked` entries refuse the key they name under any `StrictHostKeyChecking`. Ed25519 works for client authentication.
-- Supported range: Python 3.14+ with Paramiko 4 or 5, declared in `pyproject.toml` (`requires-python`, `paramiko>=4,<6`) and verified on Python 3.14.10 with Paramiko 5.1.0. CI runs the test suite across Python 3.14 and 3.15 with Paramiko 4 and 5. The `<6` ceiling is deliberate: radssh touches Paramiko's private transport/channel surfaces (inventory in `docs/TODO.md`), so a new major must be tested against them before it resolves into user installs.
-- GSSAPI (Kerberos) authentication is not supported: Paramiko 5.0.0 removed it upstream (its implementation was SHA-1 based), and there is no KDC fixture to verify a Kerberos exchange against. Use keys or passwords.
-
-## Documentation changes
-
-- Replaced `docs/audit.md` with a second-pass audit. Each defect carries a file and line reference, a severity, a **Verified** / **Inference** / **Opinion** label, and a reproduction command. The plan is phased and uses `uv` for environments, locks, and tool runs.
-- Retired `docs/audit.md` (and `docs/TODO.md`'s closed sections): every audit finding is closed, so the reports now live only in git history — the remediation plan stays in `planning/01-modernization.md`, the closing record in this document, and the surviving writing style in `docs/README.md` → Ground rules. `docs/TODO.md` carries open work only. Nine code and test comments that cited audit finding numbers were rewritten to describe the defect directly.
-- `docs/how-to/install.md`: added a supported-version matrix, `uv` install instructions, an interpreter pin (`.python-version`), and an install check (`python -c "import radssh.plugins"`) that replaces the diagnostic module as the primary verification.
-- `docs/how-to/write-a-plugin.md`: documented the `radssh.plugins` import path, the semicolon separator for the `plugins` setting, the system plugin directory derivation, and the docstring requirement for `*help`.
-- `docs/explanation/host-key-verification.md`: added a "Known limitations" section naming the supported key types and the per-mode failure behavior.
-- `docs/reference/api.md`: corrected the `KnownHosts` signature (`filename=None`) and the `mux` argument description.
-- `docs/reference/star-commands.md`: corrected `*error` to the registered name `*err`, and added `*propagate`, `*genders`, `*chef`, and the `*?` alias.
-- `docs/reference/config-settings.md`: documented the `;` separator for `plugins` and the `auto_tty` implementation gap.
-- `docs/reference/cli-modules.md`: documented the six CLI modules, the `horseradssh` console script, and the supported-version statement (an earlier per-module status table described pre-modernization failures and was removed).
-- `docs/explanation/migration-and-roadmap.md`, `docs/reference/faq.md`, `FAQ.md`, `README.md`: replaced the "Python 3.5+" and "Paramiko 2.7+" claims with the verified compatibility window.
-- `docs/TODO.md`: reorganized the pending list by audit phase, and reclassified the `netaddr` migration — netaddr 1.3.0 provides every symbol RadSSH uses, so it is a dependency reduction, not a breakage fix.
-- `docs/TODO.md`: the "executor classes" line (inherited from the pre-fork SVN TODO, never specified) is resolved as superseded by the sequenced plan in `docs/planning/03-features-remediation-and-agents.md` — command execution needs no new design, and the executor that ships is the runbook executor.
-- Consolidated the two FAQs: the root `FAQ.md` is deleted, and its questions (remote host types, username override, the optional settings file, the `exit 1` return-code demo, standard-library-only bundled plugins) now live in `docs/reference/faq.md`, which is the single FAQ.
-- `CHANGELOG.md`: added as a concise index over `RELEASE_NOTES.md` — Unreleased fork work, the untagged 1.3.0 baseline, and the upstream 1.1.2-and-earlier releases — so the conventional file exists without a second copy of the detail to drift.
-- Seven documented claims were corrected against the code during the review: `troubleshoot.md` showed `*tty <command>` (`*tty` takes optional host names), `write-a-plugin.md` claimed `*help` reports an error for missing help text (it prints the placeholder line), `api.md` showed `RadSSHConsole(formatter=colorizer)` (the default is `None`, resolving through `ansi_supported()`), `script-with-the-api.md` omitted the ANSI gating on the default console, `star-commands.md` bracketed `*output`'s required argument, `RELEASE_NOTES.md` credited a nonexistent `*tunnel` command (the fix was to `tunnel_connections()`), and `plugins/__init__.py`'s init() keyword list omitted `shell` (which `shell.py` passes and `vcr.py` requires). A second pass added three more: the FAQ's CIDR paragraph promised 16 million connection attempts for `10.0.0.0/8`, which the new cap refuses instead; `genders_file` was undocumented (and is read as a top-level key, not `plugin.genders.*`); and `api.md` named colorama presence where the code requires colorama _initialization_. A third pass corrected four more: the `Skipping unloadable key line` format quoted in two pages (it carries the line and, since the second pass, the reason — never a bare `<type>`), `matching_keys` described as yielding tuples and returning `None` for a missing file (it yields `HostKeyEntry` objects, and the constructor raises `FileNotFoundError`), `auto_help` described as gating argument-count help (it gates the `-h`/`--help` flags; the count checks always print), and the architecture page claiming the loop "forks" dispatches (it submits them to the thread pool). A fourth pass turned to the planning record itself: two more claims corrected — the Python floor still read 3.12+ in two planning documents (the declared floor is 3.14+), and `03-features` still carried a "**Verified:** `Cluster()` cannot be constructed with defaults" line for a fix that had already shipped — plus Status lines on the planning documents (delivered / decided-but-spike-unrun / planned, backing the "decided versus open" promise in `docs/README.md`), a note that `01-modernization`'s tables cite the pre-rebrand paths, and a `TODO.md` "Pending" section that contained no open items (retitled).
-
-## Features
-
-- Starting with the 1.3.0 release, RadSSH has dropped support for all versions of Python 2. Users who still require a Python 2 runtime should install version 1.1.2. In the HorseradSSH tree the floor is Python 3.14 with Paramiko 4 or 5, declared in `pyproject.toml` (`requires-python`, `paramiko>=4`) and verified on Python 3.14.10 with Paramiko 5.1.0; see Known limitations above.
-
-- Added support for ed25519 keys for user authentication (1.3.0)
-
-- Windows platform was supported as of 1.1.2 (this fork drops it: Unix-only, see 2.0.0)
-
-- Plugins can now supply custom console formatters. Set config option to `<plugin>.<formatter>` to enable it within radssh.shell. See `radssh/plugins/formatters.py` for examples. (Thanks to Mark Kelly for inspiration) [ Added in 1.1.2 ]
-
-- New plugin: **\*cd** to mimic a persistent change of current working directory [ Added in 1.1.2 ]
-
-- New module for host key handling and validation, closer to the functionality of OpenSSH. Significantly improved performance when operating with very large known_hosts files.
-
-- Now relies on standard OpenSSH config file settings for options related to connection, host key validation, and user authentication. Many, but not all options are supported.
-
-  ### Connection Options Supported
-
-  Hostname, Port, LogLevel, ConnectTimeout, Ciphers, KexAlgorithms, Macs, ProxyCommand, LocalCommand, PermitLocalCommand
-
-  ### Hostkey Validation Options Supported
-
-  GlobalKnownHostsFile, UserKnownHostsFile, StrictHostKeyChecking, HostKeyAlias, HostKeyAlgorithms, HashKnownHosts, CheckHostIP
-
-  ### User Authentication Options Supported
-
-  User, PreferredAuthentications, KbdInteractiveAuthentiction, PasswordAuthentication, PubkeyAuthentication, NumberOfPasswordPrompts, IdentityFile, IdentitiesOnly, BatchMode
-
-- Added support for ECDSA key files for user authentication.
-
-- Now supports Paramiko version 2.0, and cryptography.io. Installations using Paramiko 1.X can continue to be used along with the unmaintained PyCrypto module. [Historical: the HorseradSSH fork requires Paramiko 4 or 5 — see Known limitations]
-
-- Improved support for specifying explicit port and username with URI style formatting (user@host:port).
-
-- **Result model:** new frozen `radssh.results.HostResult` — one record per host with `status` (`ok`/`failed`/`unreachable`, the runbook vocabulary), output, timings, `detail`, and `error` as fields, derived from a `JobSummary` via `HostResult.from_job`; `Cluster.results()` maps `last_result` into it. The wire types (`JobSummary`, `CommandResult`) are unchanged — this is a read layer, chosen over rewriting the exception-in-result convention, which stays a separate decision (see the review record). Sequencing step 1 of the feature plan; `*push` and the runbook executor build on it. Documented in the API reference. 146 → 157 tests.
-
-- **Script push and run (`*push`):** the feature plan's slice 2, delivered by hardening the existing `sftp` plugin's `*run` rather than adding a duplicate command: a per-host `ok`/`failed`/`unreachable` report built on `HostResult` (a host whose transport the put skipped reports `unreachable`; a failed put outranks the exec outcome, so a stale copy at the same path cannot mask a script that never arrived), a sha256 header, output logged to the session log directory, and remote cleanup by default with `--keep` to retain. `*push` is the primary name; `*run` keeps working. Missing or non-executable scripts now print a message instead of raising, and the no-argument command no longer carries a trailing space into the executed line. Documented in the StarCommands reference. 157 → 167 tests.
-
-## Issues fixed
-
-- #49 Runtime information no longer calls `platform.linux_distribution()` which was removed from the standard library. Now it will use `distro.linux_distribution()`, if available, or just `platform.platform()` if distro module is not available.
-- #45 Ctrl-C in the time window between input parsing and command invocation is handled gracefully (1.3.0)
-- #47 Fix TypeError under Python3 in regular expression filtering (1.3.0) [Eduardo Orochena]
-- A missing _plugins_ directory is no longer a fatal runtime error.
-- StreamBuffer closing is no longer vulnerable to **Queue.Full** exception.
-- Fix thread contention issue when prompting user for passwords and accepting new host keys concurrently.
-- Ordered output mode fixed under Python3. [ Fixed in 1.1.1 ]
-- Improve behavior when connection is dropped by server during authentication. [ Fixed in 1.1.1 ]
-- Fix CPU usage when using **\*tty** (#25 Thanks to Mark Kelly for report & fix) [ Fixed in 1.1.2 ]
-- Fix crash during saving of session command history (#32 Thanks to Russell Wagner for report)
-
-## Enhancements
-
-- New configuration option `auto_tty` to enable launching directly into `*tty` mode when the connected cluster consists of a single host. [Mark Kelly] (1.3.0)
-- New configuration option `ordered_placeholder` to control whether or not "[No Output]" is printed for ordered output when the command for that host contained no output. [Mark Kelly] (1.3.0)
-- Dropped support for RSA-1 entries in `known_hosts` file. This format has not been supported by OpenSSH for quite some time.
-- Reworded user prompt when encountering a restricted command.
-- Command result summary explicitly lists return codes and hosts when any host returns a non-zero status.
-- Formerly deprecated configuration options are now categorized as "obsolete", since attempts to use them are ignored.
-- New "obsolete" configuration options, and their corresponding SSH Config option names:
-
-  | Obsolete RadSSH Option | Current SSH Option    |
-  | ---------------------- | --------------------- |
-  | hostkey.verify         | StrictHostKeyChecking |
-  | hostkey.known_hosts    | UserKnownHostsFile    |
-  | ssh-identity           | IdentityFile          |
-  | ssh-agent              | IdentitiesOnly        |
-
-- Added new config option **ssh_config** to allow overriding the default location of the user SSH Config file (~/.ssh/config).
-- `~/.ssh` directory will be created at startup, if it does not exist. [ Fixed in 1.1.2 ]
-- Added new config option **show_altered_commands** (default: off)
-
-## Plugin enhancements
-
-- Plugin loading will now update plugin settings from the user configuration file prior to calling the plugin's `init()` function. (1.3.0)
-- **\*cd** allows configuration settings for initial `curr_dir` (default: ~) and new option `paths` allowing dynamic appending to the remote side `$PATH` environment variable prior to command execution. [Mark Kelly] (1.3.0)
-- **\*tty** allows configuration setting for the time delay value, via `plugin.star_tty.prompt_delay`. Default value updated to 5 seconds [Inspired by Mark Kelly] (1.3.0)
-- **\*tty** allows configuration setting for `plugin.star_tty.rc_file`, specifying a filename with commands to invoke at the start of a `*tty` session, similar to having commands in a .bashrc file. [ Mark Kelly] (1.3.0)
-- Console formatter will safely revert back to one of the built-in formatters, if the specified plugin fails to load. (1.3.0)
-- Sample formatter ansi256_rj fixed call for Python3
-- **\*enable** now includes explicit count of hosts when all hosts enabled.
-- **\*drop** with no arguments will now drop hosts that are not connected/authenticated.
-- **\*add** now handles URI style (user@host:port) format; lists summary of connections added to cluster.
-- Shell alias definitions now support escaped single quotes.
-- **\*result** can include > and >> to save/append to local file [ Added in 1.1.1 ]
-- **\*history** added to alias plugin, with support for `!nnn` replay of command by history number [ Added in 1.1.1 ]
-- **\*tty** no longer raises "Resource temporarily unavailable" exceptions. [ Fixed in 1.1.1 ]
-- **\*sftp** now silently ignores `chown` errors
-
-## API changes
-
-- hostkey module removed in favor of the new known_hosts module (it was scheduled for removal in 2.0; the fork removed it earlier).
-- AuthManager will no longer support parameters **include_agent** or **include_userkeys**. Settings are now controlled by the OpenSSH configuration options.
-
-## Known issues
-
-- ~~Paramiko ProxyCommand may not function correctly under Python 3 (<https://github.com/paramiko/paramiko/issues/673>)~~ Fixed in Paramiko 1.16 (the issue closed in July 2016). The test suite does not exercise ProxyCommand, so regressions there would reach you first.
-- ~~Ability to mix & match hostnames and IP addresses leads to many sorting issues under Python3 (#21)~~ [ Fixed in 1.1.1 ]
-
-## Additional notes
-
-- **PyCrypto** is not supported. The fork requires **cryptography** (installed as a Paramiko dependency) together with Paramiko 4 or 5; the PyCrypto fallback and its migrate-away warning were removed with the fork. Upstream RadSSH 1.x worked with PyCrypto and Paramiko 1.X.
-- **Paramiko** library does not include support for OpenSSH configuration _Match_ blocks, so currently these are not supported for RadSSH configuration options as well.
-- Upstream RadSSH 1.1.0 supported Python 2.6 and 3.2, both long end-of-life. That support ended with 1.3.0, which dropped Python 2 entirely (see Features above).
+- **Not on PyPI.** Install from a source checkout (`uv pip install .`). The
+  `radssh` package on PyPI is the unmaintained upstream, frozen at 1.1.2.
+- **Unix only:** Linux and macOS (use WSL from Windows). The shell imports
+  `readline` at startup, which fails on native Windows, and nothing tests it.
+- **Supported range:** Python 3.14+ with Paramiko 4 or 5 (`requires-python`,
+  `paramiko>=4,<6`), verified on Python 3.14.10 with Paramiko 5.1.0; CI runs
+  the suite across Python 3.14/3.15 × Paramiko 4/5. The `<6` ceiling is
+  deliberate: radssh touches Paramiko's private transport and channel
+  surfaces (inventory in `docs/TODO.md`), so a new major must be tested
+  against them before it resolves into user installs.
+- **Host-key verification** reads `ssh-ed25519`,
+  `ecdsa-sha2-nistp256/384/521`, `ssh-rsa`, and OpenSSH certificate lines
+  (`*-cert-v01@openssh.com`—the embedded key loads, so a cert-pinned host
+  compares on the same name and fingerprint as its plain key) from
+  `known_hosts`; `ssh-dss` only where the installed Paramiko still ships
+  `DSSKey`. `@cert-authority` entries load but are refused when they match —
+  fail closed, because Paramiko exposes no CA-validation API. `@revoked`
+  entries refuse the key they name under any `StrictHostKeyChecking`.
+  Ed25519 works for client authentication.
+- **No GSSAPI (Kerberos) authentication:** Paramiko 5 removed it upstream,
+  and there is no KDC fixture to verify an exchange against. Use keys or
+  passwords.
+- **No OpenSSH `Match` blocks:** Paramiko's `SSHConfig` does not implement
+  them.
+- **No PyCrypto:** the fork requires `cryptography` (installed as a Paramiko
+  dependency); the PyCrypto fallback was removed with the fork.
+- **`ProxyCommand` is not exercised end to end** by the test suite (unit-level
+  assertions only), so a regression there would reach you first.

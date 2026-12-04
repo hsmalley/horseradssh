@@ -1,6 +1,6 @@
 # To-do list
 
-Open work only. Closed items leave this file: the detailed record lives in [RELEASE_NOTES.md](../RELEASE_NOTES.md), the completion evidence for the modernization in [Planning → 01](planning/01-modernization.md), and the behavior itself in the test suite. The repository audits are retired—every finding closed; the reports remain in git history.
+Open work only. Closed items leave this file: the itemized record lives in [CHANGELOG.md](../CHANGELOG.md), the release highlights in [RELEASE_NOTES.md](../RELEASE_NOTES.md), the completion evidence for the modernization in [Planning → 01](planning/01-modernization.md), and the behavior itself in the test suite. The repository audits are retired—every finding closed; the reports remain in git history.
 
 ## Open
 

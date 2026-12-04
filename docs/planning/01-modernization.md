@@ -1,6 +1,6 @@
 # Modernization plan
 
-Status: delivered—every phase below shipped; `RELEASE_NOTES.md` carries the detailed record.
+Status: delivered—every phase below shipped; `CHANGELOG.md` carries the itemized record.
 
 Phase 0-1 of the roadmap: make RadSSH run on a current Python, prove it with tests, and declare what works. This adopts the remediation plan from the repository audit rather than restating its evidence; exit tests are repeated here because they're the definition of done.
 
