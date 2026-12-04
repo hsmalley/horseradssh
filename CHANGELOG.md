@@ -40,6 +40,10 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 - **`%var%` names agree between `*vars` and the expander:** `*vars` accepted any name starting and ending with `%`, but `prep_command` scanned only `%[a-zA-Z_]+%` - digits were never found, so a defined `%host1%` was sent to the remote host as a literal. One shared `USER_VAR_PATTERN` (letters, digits, underscore) now backs both: `*vars` accepts digit names and rejects names the expander could never substitute, with the message updated to say why.
 
+- **A save-time parse failure can't take the connection down:** `_save_locked` re-parses its own appended lines when an external writer changed `known_hosts`, and `from_line` raises `UnreadableKey` on a line it can't parse. The lines are self-written so it shouldn't happen - but when it did, the exception escaped `save()` -> `add()` -> `verify_transport_key` and failed the connection with an unrelated-looking error. Same handling as `load()` now: log the reason, skip the index entry, still write the line.
+
+- **The alias plugin keeps the shell startup file's stderr out of the session:** `subprocess.run` captured stdout only, so whatever `~/.bashrc` printed to stderr (a broken prompt, a missing command) landed unprefixed in the middle of the shell's output, unattributed to its source. Stderr goes to `DEVNULL`; the stdout alias pipeline is unchanged.
+
 ## [2.1.1] - 2026-12-03
 
 Cut the same day as 2.1.0: hardening fixes across the shell, auth, `known_hosts`, and plugins, each pinned by a regression test.

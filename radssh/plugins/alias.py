@@ -68,8 +68,13 @@ def init(**kwargs: Any) -> None:
     # (64 KiB): the child blocks writing, the parent blocks waiting.
     # timeout: an rc file that prompts or hangs must not stall shell
     # startup forever either.
+    # stderr: whatever .bashrc printed to stderr (a broken prompt, a
+    # missing command) landed unprefixed in the middle of the shell
+    # session - the rc file's business, not the session's output.
     try:
-        result = subprocess.run(cmd, stdout=subprocess.PIPE, timeout=15)  # nosec B603
+        result = subprocess.run(  # nosec B603
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15
+        )
     except (subprocess.TimeoutExpired, OSError) as e:
         print(f"Skipping alias source ({cmd[0]} rc): {e}")
         return

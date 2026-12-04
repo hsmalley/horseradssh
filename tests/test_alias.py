@@ -112,9 +112,9 @@ def test_init_survives_a_hanging_shell_rc(monkeypatch, tmp_path):
     monkeypatch.setattr(alias_plugin, "aliases", {})
     seen = {}
 
-    def hang(cmd, stdout=None, timeout=None):
-        seen["timeout"] = timeout
-        raise alias_plugin.subprocess.TimeoutExpired(cmd, timeout)
+    def hang(cmd, **kwargs):
+        seen["timeout"] = kwargs.get("timeout")
+        raise alias_plugin.subprocess.TimeoutExpired(cmd, seen["timeout"])
 
     monkeypatch.setattr(alias_plugin.subprocess, "run", hang)
     alias_plugin.init()
@@ -132,8 +132,9 @@ def test_init_prefers_zshrc_when_zsh_is_the_shell(monkeypatch, tmp_path):
     monkeypatch.setattr(alias_plugin, "aliases", {})
     seen = {}
 
-    def fake_run(cmd, stdout=None, timeout=None):
+    def fake_run(cmd, **kwargs):
         seen["cmd"] = cmd
+        assert kwargs.get("stderr") is not None  # rc stderr stays out of the session
         return SimpleNamespace(stdout=b"zz='zig'\n")  # post-sed shape
 
     monkeypatch.setattr(alias_plugin.subprocess, "run", fake_run)
@@ -150,3 +151,19 @@ def test_history_index_zero_and_negatives_stay_literal(monkeypatch):
     assert alias_plugin.command_listener("!-1") is None
     # 1-based indexing still works
     assert alias_plugin.command_listener("!1") == "first cmd"
+
+
+def test_init_keeps_rc_stderr_out_of_the_session(tmp_path, monkeypatch, capfd):
+    # subprocess.run captured stdout only: anything .bashrc printed to
+    # stderr (a broken prompt, a missing command) landed unprefixed in
+    # the middle of the shell session, unattributed to its source.
+    _home_with(
+        tmp_path,
+        monkeypatch,
+        ".bashrc",
+        "echo 'bashrc is broken' >&2\nalias ll='ls -l'\n",
+    )
+    alias_plugin.init()
+    assert "ll" in alias_plugin.aliases  # stdout side still parsed
+    captured = capfd.readouterr()
+    assert "bashrc is broken" not in captured.err
