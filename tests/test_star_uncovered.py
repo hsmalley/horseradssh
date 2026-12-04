@@ -570,10 +570,9 @@ def test_every_plugin_command_is_still_registered():
         assert name in module.star_commands, f"{name} dropped from {module.__name__}"
 
 
-def test_genders_optional_command_is_skipped_without_the_module():
-    # *genders ships disabled unless the optional `genders` module is present;
-    # the fleet sweep records it as SKIP rather than FAIL for the same reason.
-    pytest.importorskip("genders")
+# The *genders command and genders: resolver live in tests/test_genders_plugin.py,
+# on a stub of the optional module - the old importorskip here skipped itself
+# in every environment that ever ran CI.
 
 
 def test_get_quotes_metacharacters_in_paths(cluster, tmp_path, capsys, monkeypatch):
