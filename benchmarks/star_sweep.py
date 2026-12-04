@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Real-SSH evidence for the star commands.
 
-Unit tests in tests/test_star_uncovered.py pin what each *command does; this
+Unit tests in tests/test_star_dispatch.py pin what each *command does; this
 proves it end to end against live sshd containers (benchmarks/sshd_fleet.sh).
 It drives three non-interactive shell sessions plus a *tty session under a
 real pty, asserts each command's observable effect on the fleet, and prints a
@@ -444,7 +444,7 @@ def main():
             "*history",
             "readline history is unavailable without a tty (read_history_file "
             "raises EINVAL here and the shell suppresses it); formatting is "
-            "pinned by tests/test_star_uncovered.py",
+            "pinned by tests/test_star_dispatch.py",
         )
     check("*chef", "Bork bork bork" in out_a, "demo plugin ran")
     check("*retry", "No hosts eligible for retry" in out_a, "healthy cluster reports nothing")

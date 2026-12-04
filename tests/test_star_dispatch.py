@@ -1,14 +1,15 @@
-"""Unit coverage for the star commands that had no tests.
+"""Behavior tests for the *-commands whose paths no other unit file reaches.
 
-The podman fleet sweep (benchmarks/star_sweep.py) proves the commands work
-over real SSH, but only 20 of the 43 registered commands had tests guarding
-them: a refactor could silently break *status, *enable, *get, *fwd, *add,
-*drop or *propagate without CI noticing. One test per previously-untested
-command, run against a real ``Cluster`` with fake transports - no network.
+The podman fleet sweep (benchmarks/star_sweep.py) proves every command is
+delivered over real SSH, and test_sweep_inventory.py pins the set of
+registered commands statically; this file owns each command's behavior on a
+real ``Cluster`` with fake transports - no network. One claim, one level:
+delivery lives in the sweep, behavior lives here.
 
-Each test dispatches through the registration dicts (``star_commands`` built-ins
-and each plugin's ``star_commands``), so a command that silently falls out of
-the registry fails here too.
+Built-in commands dispatch through their registry via ``_call``, so a
+``KeyError`` there means a built-in dropped out of ``*help``; plugin
+commands are driven at their handler level, and the sweep inventory owns
+the registries themselves.
 """
 
 import builtins
