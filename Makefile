@@ -9,7 +9,7 @@ DIFF_COVER ?= .venv/bin/diff-cover
 # The branch diffcov measures against; CI passes the merge base instead
 DIFF_BASE ?= origin/main
 
-.PHONY: help python setup lint format fix update-hooks sweep coverage diffcov docs mutmut release-audit
+.PHONY: help python setup lint format fix update-hooks sweep coverage diffcov docs mutmut release-audit offline
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -44,6 +44,9 @@ release-audit: lint ## Pre-release gate on a Linux host with podman: coverage fl
 
 docs: ## Serve the docs site locally at http://127.0.0.1:8000
 	uv run --group docs mkdocs serve
+
+offline: ## Build an air-gapped pip-install tarball (override with PLAT=, PYVER=)
+	PLAT="$(PLAT)" PYVER="$(PYVER)" scripts/offline_bundle.sh
 
 sweep: ## Run the *command suite against a live podman fleet (real-SSH evidence)
 	$(PYTHON) benchmarks/star_sweep.py
