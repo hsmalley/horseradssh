@@ -1326,6 +1326,15 @@ class Cluster:
                     )
                 )
             enabled.update(pattern_match)
+        if enable_list and not enabled:
+            # A pattern set that matched nothing (a typo) would otherwise
+            # silently disable every host in the cluster
+            self.console.q.put(
+                (
+                    ("WARNING", True),
+                    f"No hosts matched {', '.join(enable_list)} - all hosts disabled",
+                )
+            )
         # Take complement of enabled set
         for host in self.connections:
             if host not in enabled:

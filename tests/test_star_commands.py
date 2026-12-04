@@ -363,3 +363,37 @@ def test_vars_accepts_digit_names_prep_command_actually_substitutes(capsys, monk
     star_vars(cluster, None, "*vars %not a name%", "%not a name%")
     assert 'must start and end with "%"' in capsys.readouterr().out
     assert "%not a name%" not in cluster.user_vars  # rejected before prompting
+
+
+def test_match_with_results_but_no_hits_leaves_enable_alone(capsys):
+    # With results present but nothing matching, enable([]) would disable
+    # every host in the cluster. *match must print and make no change -
+    # the same contract *err already has - while a real hit still enables.
+    from radssh.plugins.grep import star_match
+
+    def job(output):
+        return SimpleNamespace(completed=True, result=SimpleNamespace(stdout=output, stderr=b""))
+
+    class FakeCluster:
+        defaults = {"character_encoding": "UTF-8"}
+
+        def __init__(self, outputs):
+            self.last_result = {host: job(out) for host, out in outputs.items()}
+            self.enabled = None
+
+        def __iter__(self):
+            return iter(self.last_result)
+
+        def enable(self, hosts):
+            self.enabled = hosts
+
+    miss = FakeCluster({"h1": b"all good\n", "h2": b"still fine\n"})
+    star_match(miss, None, "*match needle")
+    assert miss.enabled is None  # no enable() call at all
+    out = capsys.readouterr().out
+    assert "No hosts matched" in out and "No change to *enable" in out
+
+    hit = FakeCluster({"h1": b"a needle here\n", "h2": b"all good\n"})
+    star_match(hit, None, "*match needle")
+    assert hit.enabled == ["h1"]
+    assert "Enabling:" in capsys.readouterr().out

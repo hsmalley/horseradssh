@@ -80,7 +80,13 @@ def star_match(cluster: Any, logdir: str | None, cmdline: str, *args: str) -> No
             res = job.result
             if include_host(pattern, res.stdout + res.stderr):
                 enable_list.append(str(host))
-    cluster.enable(enable_list)
+    if enable_list:
+        print("Enabling:", enable_list, f"( {len(enable_list):d} hosts)")
+        cluster.enable(enable_list)
+    else:
+        # Same guard *err has: an empty list means nothing matched, and
+        # enable([]) would silently disable every host in the cluster
+        print("No hosts matched. No change to *enable was made")
 
 
 def star_error(cluster: Any, logdir: str | None, cmdline: str, *args: str) -> None:

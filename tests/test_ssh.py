@@ -673,6 +673,24 @@ def test_quota_time_accepts_fractional_seconds():
     assert ssh.Quota({"quota.time": "0.5"}).time_limit == 0.5
 
 
+def test_enable_with_no_matching_pattern_warns_before_disabling_everything():
+    # enable([]) / a typo'd pattern disables every host; without a warning
+    # the fleet goes quiet with no clue why the next command hits nothing
+    import queue as queue_mod
+
+    cluster = ssh.Cluster.__new__(ssh.Cluster)
+    cluster.connections = {"web1": object(), "web2": object()}
+    cluster.console = SimpleNamespace(q=queue_mod.Queue())
+    cluster.disabled = set()
+    cluster.enable(["nonexist*"])
+    assert cluster.disabled == {"web1", "web2"}  # behavior itself is unchanged
+    drained = []
+    while not cluster.console.q.empty():
+        _tag, text = cluster.console.q.get_nowait()
+        drained.append(text)
+    assert any("No hosts matched" in m for m in drained)
+
+
 # --- sftp results and the CommandResult contract ---
 
 
