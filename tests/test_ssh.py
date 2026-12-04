@@ -5,6 +5,7 @@ an interrupt during connection setup, or an API caller supplying partial or
 no settings — paths the interactive shell never takes.
 """
 
+import logging
 import threading
 from types import SimpleNamespace
 
@@ -616,13 +617,31 @@ def test_force_tty_pager_prompt_is_compared_as_bytes():
     assert result.status == "*** Returned To Prompt ***"
 
 
-def test_every_radssh_loglevel_value_maps_to_a_paramiko_level():
+def test_every_radssh_loglevel_value_applies_as_its_own_python_level():
     # A 1000-host fleet run logged "Unknown LogLevel (CRITICAL)" once per
     # connection: Cluster injects the cluster loglevel into ssh_config when
-    # the file has no LogLevel, and CRITICAL/WARNING were missing here.
-    for level in ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"):
-        assert level in ssh.sshconfig_loglevels
-        assert isinstance(ssh.sshconfig_loglevels[level], int)
+    # the file has no LogLevel. The native value must resolve to the Python
+    # level of the same name - loglevel=INFO means logging.INFO on the
+    # paramiko channel, not sshd's INFO (which maps to Python WARNING).
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    try:
+        for index, level in enumerate(("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG")):
+            cluster.defaults["loglevel"] = level
+            sshconfig = cluster.get_ssh_config(f"h{index}", f"h{index}")
+            assert ssh.resolve_loglevel(sshconfig["loglevel"]) == getattr(logging, level)
+    finally:
+        cluster.close_connections()
+
+
+def test_resolve_loglevel_keeps_ssh_config_meaning_and_rejects_junk():
+    # ssh_config-origin names keep their OpenSSH meaning: sshd's INFO is
+    # chatty, so Python WARNING is the faithful translation. QUIET must
+    # silence rather than inherit (NOTSET would inherit from the parent).
+    assert ssh.resolve_loglevel("INFO") == logging.WARNING
+    assert ssh.resolve_loglevel("VERBOSE") == logging.INFO
+    assert ssh.resolve_loglevel("QUIET") > logging.CRITICAL
+    assert ssh.resolve_loglevel(20) == logging.INFO  # pre-resolved digit level
+    assert ssh.resolve_loglevel("BOGUS") is None
 
 
 def test_non_numeric_settings_warn_and_fall_back_instead_of_crashing():

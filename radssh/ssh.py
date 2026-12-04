@@ -57,15 +57,16 @@ FILTER_TTY_ATTRS_RE = re.compile(
     rb"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"  # OSC: content up to BEL or ST
 )
 
-# Map ssh_config LogLevels to Python logging module levels
-# This may need some future adjustment, as the labels don't quite line up
+# Map ssh_config LogLevel names to Python logging module levels. The two
+# vocabularies overlap but do not line up: sshd's INFO is genuinely
+# verbose in OpenSSH terms, so it maps to Python WARNING here. RadSSH's
+# own loglevel setting never reaches this table - get_ssh_config()
+# resolves it to a Python level (see resolve_loglevel) before injection.
 sshconfig_loglevels = {
-    "QUIET": 0,
+    # NOTSET (0) would mean "inherit from parent", not "silence": QUIET
+    # must sit above CRITICAL to actually suppress the channel
+    "QUIET": logging.CRITICAL + 1,
     "FATAL": logging.CRITICAL,
-    # RadSSH's own loglevel setting (CRITICAL|ERROR|WARNING|INFO|DEBUG) is
-    # injected here when ssh_config has no LogLevel; the Python-level names
-    # must map too, or every connection logs "Unknown LogLevel" and the
-    # paramiko channel keeps its default level.
     "CRITICAL": logging.CRITICAL,
     "ERROR": logging.ERROR,
     "WARNING": logging.WARNING,
@@ -76,6 +77,21 @@ sshconfig_loglevels = {
     "DEBUG2": logging.DEBUG,
     "DEBUG3": logging.DEBUG,
 }
+
+
+def resolve_loglevel(value: Any) -> int | None:
+    """Python logging level for a LogLevel value; None when unrecognized.
+
+    Two sources feed this: ssh_config's LogLevel (OpenSSH vocabulary,
+    mapped through sshconfig_loglevels) and RadSSH's own loglevel setting,
+    which get_ssh_config() pre-resolves to a digit string - OpenSSH's
+    LogLevel is never numeric, so digits unambiguously mean "already a
+    Python level" and loglevel=INFO means logging.INFO on the channel.
+    """
+    text = str(value)
+    if text.isdigit():
+        return int(text)
+    return sshconfig_loglevels.get(text.upper())
 
 
 def is_retryable(exc: BaseException) -> bool:
@@ -410,12 +426,15 @@ def connection_worker(
         # target so peer_address() consumers report this host, not the jump box
         t.radssh_peer = (hostname, int(port))
     t.set_log_channel(f"radssh.paramiko.transport.{host}")
-    # Assign the ssh_config LogLevel to the paramiko.transport logger
-    loglevel = sshconfig.get("loglevel", "INFO")
-    if loglevel.upper() in sshconfig_loglevels:
-        logging.getLogger(t.get_log_channel()).setLevel(sshconfig_loglevels[loglevel.upper()])
-    else:
+    # Assign the LogLevel to the paramiko.transport logger: a digit string
+    # is RadSSH's own loglevel already resolved by get_ssh_config, a name
+    # came from ssh_config's LogLevel and keeps its OpenSSH meaning
+    loglevel = sshconfig.get("loglevel", logging.INFO)
+    level = resolve_loglevel(loglevel)
+    if level is None:
         logging.getLogger("radssh").warning("Unknown LogLevel (%s) for %s", loglevel, host)
+    else:
+        logging.getLogger(t.get_log_channel()).setLevel(level)
 
     try:
         if check_host_key:
@@ -1201,9 +1220,21 @@ class Cluster:
             config["port"] = supplied_port
         if supplied_user:
             config["user"] = supplied_user
-        # if SSHConfig has no value for LogLevel, use the cluster setting
+        # if SSHConfig has no value for LogLevel, use the cluster setting,
+        # resolved to the Python level right here: loglevel=INFO must mean
+        # logging.INFO on the paramiko channel. ssh_config's own LogLevel
+        # stays a name and is mapped through sshconfig_loglevels, where
+        # INFO -> WARNING reflects sshd verbosity, not a Python level name.
         if "loglevel" not in config:
-            config["loglevel"] = self.defaults["loglevel"].upper()
+            native = getattr(logging, str(self.defaults.get("loglevel", "INFO")).upper(), None)
+            if isinstance(native, int):
+                config["loglevel"] = str(native)
+            else:
+                logging.getLogger("radssh").warning(
+                    'Unknown loglevel setting "%s"; using WARNING',
+                    self.defaults.get("loglevel"),
+                )
+                config["loglevel"] = str(logging.WARNING)
         return config
 
     def tunnel_connections(

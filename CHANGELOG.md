@@ -5,6 +5,7 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 ## [Unreleased]
 
 - **Numeric config values can no longer crash the session:** `quota.time`, `max_threads`, `keepalive`, `connect.retries`, and `connect.retry_delay` were coerced with bare `int()`/`float()`, so one bad line—`quota.time=0.9`, or any non-numeric value—raised inside `Cluster` construction before the first connection was attempted. All numeric settings now parse through `config.parse_int`/`parse_float`, which warn, name the offending key, and fall back to the default. `quota.time` accepts fractional seconds, matching what `*quota` has always set at runtime, and the time-limit message formats accordingly.
+- **`loglevel=INFO` means INFO on the transport log again:** the RadSSH-native loglevel shared the `LogLevel` table `ssh_config` uses, where `INFO` maps to Python `WARNING` (faithful to sshd's chatty INFO, wrong for the Python-level name), so anyone debugging with `loglevel=INFO` found paramiko silent. The native value now resolves to its Python level where `get_ssh_config` injects it; ssh_config-origin names keep their OpenSSH mapping; `QUIET` sits above `CRITICAL` instead of mapping to `NOTSET`, which meant "inherit," not "silence."
 
 ## [2.1.2] - 2026-12-03
 
