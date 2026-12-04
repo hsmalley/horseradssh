@@ -36,6 +36,8 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 - **`*sftp` Ctrl-C does what it says:** the handler printed `<Ctrl-C> SFTP Transfer ignored.` and looped back into the wait, so the transfer kept running and the message described the opposite of the behavior. It now mirrors `run_command`'s two-press abort: the first press lists the transfers still running and how to stop waiting, the second stops the wait, reports the count honestly (the transfers themselves finish in the background - `sftp_thread` has no abort point mid-put), and swaps in a fresh dispatcher so the abandoned jobs' late results can't surface in a later batch.
 
+- **Host colors are stable across sessions:** `colorizer`, `ansi256`, and `ansi256_rj` picked colors with `hash(label)`, and `str.__hash__` is randomized per process (`PYTHONHASHSEED`), so the same host drew a new color every session and an operator's color-to-tier mapping died on restart. All three now hash with `zlib.crc32` (`ip_hash`, the digit-based palette for IP labels, is unchanged). Two subprocess runs under different seeds pin the contract.
+
 ## [2.1.1] - 2026-12-03
 
 Cut the same day as 2.1.0: hardening fixes across the shell, auth, `known_hosts`, and plugins, each pinned by a regression test.

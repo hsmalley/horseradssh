@@ -22,6 +22,7 @@ To enable custom formatter, set "shell.console=formatters.ansi256"
 
 import re
 import shutil
+import zlib
 from collections.abc import Iterator
 from typing import Any
 
@@ -33,7 +34,9 @@ palette = list(range(20, 230))
 def ansi256(tag: tuple[Any, bool], text: str) -> Iterator[str]:
     """ANSI 256 colorized output with semi-restricted palette"""
     label, hilight = tag
-    color = palette[hash(label) % len(palette)]
+    # crc32, not hash(): str.__hash__ is randomized per process
+    # (PYTHONHASHSEED) - the same host must keep its color across sessions
+    color = palette[zlib.crc32(str(label).encode()) % len(palette)]
     for line in text.split("\n"):
         if hilight:
             yield f"\033[1;38;5;{int(color)}m[{label}] {line}\033[0m\n"
@@ -51,7 +54,7 @@ def ansi256_rj(tag: tuple[Any, bool], text: str) -> Iterator[str]:
     # and raised where nothing caught it, killing console_thread per line
     width = shutil.get_terminal_size((80, 24)).columns
 
-    color = palette[hash(label) % len(palette)]
+    color = palette[zlib.crc32(str(label).encode()) % len(palette)]
     for line in text.split("\n"):
         wide_line = line.ljust(width - len(label) - 2, " ")
         if hilight:

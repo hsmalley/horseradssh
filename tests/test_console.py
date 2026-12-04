@@ -89,3 +89,29 @@ def test_console_thread_survives_a_broken_stdout(monkeypatch):
         time.sleep(0.05)
     assert not q.unfinished_tasks, "console thread died with the queue undrained"
     assert console.background_thread.is_alive()
+
+
+def test_colorizer_color_survives_hash_randomization():
+    # str.__hash__ is randomized per process (PYTHONHASHSEED): with the
+    # old hash(label) the same host drew a different color every session,
+    # so an operator's color-to-tier mapping died on restart. Two runs
+    # under different seeds must print the same color.
+    import os
+    import subprocess
+    import sys
+
+    script = (
+        "from radssh.console import colorizer;"
+        "print(list(colorizer(('web1.example.org', False), 'x'))[0][:6], end='')"
+    )
+    outputs = set()
+    for seed in ("0", "424242"):
+        run = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            env={**os.environ, "PYTHONHASHSEED": seed},
+        )
+        assert run.returncode == 0, run.stderr
+        outputs.add(run.stdout)
+    assert len(outputs) == 1

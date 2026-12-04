@@ -26,6 +26,7 @@ import os
 import queue
 import sys
 import threading
+import zlib
 from collections import defaultdict, deque
 from collections.abc import Callable, Iterator
 from typing import Any, TextIO
@@ -80,7 +81,11 @@ def monochrome(tag: tuple[Any, bool], text: str) -> Iterator[str]:
 def colorizer(tag: tuple[Any, bool], text: str) -> Iterator[str]:
     """Basic ANSI colorized output - host hash value map to 7-color palette, stderr bold"""
     label, hilight = tag
-    color = 1 + hash(label) % 7
+    # crc32, not hash(): str.__hash__ is randomized per process
+    # (PYTHONHASHSEED), so the same host drew a different color every
+    # session and an operator's "teal means the app tier" mapping died
+    # on restart
+    color = 1 + zlib.crc32(str(label).encode()) % 7
     for line in text.split("\n"):
         if hilight:
             yield f"\033[30;4{int(color)}m[{label}]\033[0;1;3{int(color)}m {line}\033[0m\n"

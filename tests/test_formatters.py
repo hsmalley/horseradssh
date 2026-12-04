@@ -69,3 +69,28 @@ def test_ansi256_rj_accepts_a_non_str_label():
 
     (line,) = list(formatters.ansi256_rj((ipaddress.ip_address("10.0.0.1"), False), "x"))
     assert "[10.0.0.1]" in line
+
+
+def test_ansi256_colors_survive_hash_randomization():
+    # The colorizer contract, for the 256-color formatters: hash(label)
+    # per-process randomization gave the same host a new palette color
+    # every session. Two runs under different seeds must agree.
+    import subprocess
+    import sys
+
+    script = (
+        "from radssh.plugins.formatters import ansi256, ansi256_rj;"
+        "print(''.join(ansi256(('web1', False), 'x')), end='');"
+        "print(''.join(ansi256_rj(('web1', False), 'x')), end='')"
+    )
+    outputs = set()
+    for seed in ("0", "424242"):
+        run = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            env={**os.environ, "PYTHONHASHSEED": seed},
+        )
+        assert run.returncode == 0, run.stderr
+        outputs.add(run.stdout)
+    assert len(outputs) == 1
