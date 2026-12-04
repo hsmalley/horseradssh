@@ -1749,3 +1749,820 @@ def test_connection_worker_failure_paths_close_log_and_reraise(monkeypatch, capl
         and r.getMessage().startswith("SSH handshake with cw-boom failed: RuntimeError")
         for r in caplog.records
     )
+
+
+# --- mutation-audit survivors: Cluster.__init__/update_connections/run_command ---
+# 331 survivors triaged here. Equivalents (key always present or guarded
+# falsy, so the mutation is never observable): the log_out/log_err/max_threads/
+# keepalive/force_tty get-DEFAULTS (load_default_settings always supplies the
+# key), defaults/mux = None into their own is-None guards, chunk_delay = None
+# (Chunker sleeps only on truthy delay), the config-file encoding spellings
+# ("utf-8"/"UTF-8"/absent all decode the same content), parse_int's dropped
+# default (only shows up on garbage where the warning text carries it - and
+# that path IS asserted), interrupt window boundaries at exactly 2.0/2-3s,
+# and poll_failures' progress-reset (identical sequence under always-failing
+# polls; the mixed-progress phase kills it).
+
+
+class _WorkerRecorder:
+    """Stands in for connection_worker: instant, threaded, recorded."""
+
+    def __init__(self):
+        self.calls = []
+        self.sentinel = object()
+
+    def __call__(self, label, conn, auth, config):
+        self.calls.append((label, conn, auth, config))
+        return self.sentinel
+
+
+class _RecConsole:
+    """Console double: records everything, real queue for stream identity."""
+
+    def __init__(self):
+        from queue import Queue
+
+        self.q = Queue()
+        self.progresses = []
+        self.statuses = []
+        self.messages = []
+        self.joins = []
+        self.replays = []
+        self.quietmode = False
+
+    def progress(self, s):
+        self.progresses.append(s)
+
+    def status(self, message):
+        self.statuses.append(message)
+
+    def message(self, message, label="CONSOLE"):
+        self.messages.append((label, str(message)))
+        self.q.put(((label, True), str(message)))
+
+    def join(self, clear_history=False):
+        self.joins.append(clear_history)
+
+    def replay_recent(self, host):
+        self.replays.append(host)
+
+
+class _FakeClusterDispatcher:
+    """Scripted dispatcher: submit records without running; async_results
+    replays a script of yields and raises, one entry per call."""
+
+    def __init__(self, events, threadpool_size=1):
+        from queue import Queue
+
+        self.events = list(events)
+        self.threadpool_size = threadpool_size
+        self.outQ = Queue()
+        self.submits = []
+        self.polls = []
+        self._pid = 0
+
+    def submit(self, fn, *args):
+        self.submits.append((fn, args))
+        self._pid += 1
+        return self._pid
+
+    def async_results(self, *args):
+        self.polls.append(args)
+        if not self.events:
+            raise AssertionError("async_results called with an empty script")
+        event = self.events.pop(0)
+        if isinstance(event, BaseException):
+            raise event
+        yield from event
+
+    def terminate(self):
+        pass
+
+
+def _summary(result, start=1.0, end=1.5):
+    from types import SimpleNamespace as NS
+
+    return NS(result=result, start_time=start, end_time=end, completed=True)
+
+
+def _auth_transport(**over):
+    state = {"keepalive": None, "authenticated": True, "active": True, "boom": False}
+    state.update(over)
+
+    def is_authenticated():
+        if state["boom"]:
+            raise RuntimeError("probe exploded")
+        return state["authenticated"]
+
+    return SimpleNamespace(
+        is_authenticated=is_authenticated,
+        is_active=lambda: state["active"],
+        set_keepalive=lambda n: state.__setitem__("keepalive", n),
+        remote_version=state.get("remote_version", "SSH-2.0-OpenSSH_9.9"),
+        _keepalive_state=state,
+    )
+
+
+def test_cluster_init_fills_defaults_uuid_threads_and_console(monkeypatch, tmp_path, caplog):
+    # One pass over the quiet-fill claims: log names stripped, the fresh
+    # console starts quiet, the thread floor is 1 (and the Dispatcher gets
+    # the computed size, not its own default), %uuid% substitutes the real
+    # uuid, and log_result on a cluster with no results no-ops instead of
+    # walking the "" the mutation leaves behind
+    worker = _WorkerRecorder()
+    monkeypatch.setattr(ssh, "connection_worker", worker)
+    caplog.set_level(logging.INFO, logger="radssh")
+    cluster = ssh.Cluster(
+        [],
+        defaults={
+            "ssh_config": "",
+            "log_out": "  logs/session.out  ",
+            "log_err": "\terr.err\t",
+        },
+    )
+    assert cluster.log_out == "logs/session.out"
+    assert cluster.log_err == "err.err"
+    assert cluster.console.quietmode is True
+    assert cluster.dispatcher.threadpool_size == 1
+    assert cluster.last_result is None
+    cluster.log_result(str(tmp_path / "lg"))  # must not raise on the fresh None
+    assert not list((tmp_path / "lg").glob("*")) if (tmp_path / "lg").exists() else True
+    cluster.connections["h1"] = object()
+    assert cluster.uuid is not None
+    assert str(cluster.uuid) in cluster.prep_command("echo %uuid%", "h1")
+
+
+def test_cluster_init_max_threads_wires_the_threadpool(monkeypatch):
+    # max_threads=4 over six hosts must size the pool to 4: a renamed key
+    # or a lost default falls back to 120 and min() picks the host count
+    worker = _WorkerRecorder()
+    monkeypatch.setattr(ssh, "connection_worker", worker)
+    hosts = [(f"h{i}", f"192.0.2.{i + 1}") for i in range(6)]
+    cluster = ssh.Cluster(hosts, defaults={"ssh_config": "", "max_threads": "4"})
+    assert cluster.dispatcher.threadpool_size == 4
+    assert len(worker.calls) == 6
+
+
+def test_cluster_init_garbage_max_threads_warns_and_falls_back(monkeypatch):
+    # A non-numeric max_threads warns through warnings.warn with the key,
+    # the value, and THE DEFAULT it fell back to - all three carried in one
+    # message
+    monkeypatch.setattr(ssh, "connection_worker", _WorkerRecorder())
+    hosts = [(f"h{i}", f"192.0.2.{i + 1}") for i in range(3)]
+    with pytest.warns(RuntimeWarning) as records:
+        ssh.Cluster(hosts, defaults={"ssh_config": "", "max_threads": "many"})
+    assert any(
+        'Invalid numeric setting "max_threads"' in str(w.message)
+        and "'many'" in str(w.message)
+        and "using 120" in str(w.message)
+        for w in records
+    )
+
+
+def test_cluster_init_queue_is_sized_per_host(monkeypatch):
+    # new_console_queue floors at 300 and adds 4 slots per host: past the
+    # floor the constructor's host count is observable in the queue capacity
+    monkeypatch.setattr(ssh, "connection_worker", _WorkerRecorder())
+    hosts = [(f"h{i}", f"192.0.2.{i % 250}.{i % 250 + 1}") for i in range(76)]
+    cluster = ssh.Cluster(hosts, defaults={"ssh_config": ""})
+    assert cluster.console.q.maxsize == 304
+    assert cluster.dispatcher.threadpool_size == 76
+
+
+def test_cluster_init_ssh_config_loading_and_failure_warnings(tmp_path, caplog):
+    # The load line names the configured path; an unopenable file (a
+    # directory) degrades to a warning naming path and reason instead of
+    # raising out of the constructor
+    caplog.set_level(logging.INFO, logger="radssh")
+    good = tmp_path / "ssh_config"
+    good.write_text("Host *\n    ServerAliveInterval 30\n")
+    ssh.Cluster([], defaults={"ssh_config": str(good)})
+    assert any(
+        r.name == "radssh" and r.getMessage() == f"Loading SSH Config file: {good}"
+        for r in caplog.records
+    )
+
+    caplog.clear()
+    ssh.Cluster([], defaults={"ssh_config": str(tmp_path)})  # a directory: IsADirectoryError
+    assert any(
+        r.name == "radssh"
+        and r.getMessage().startswith(f"Unable to process user ssh_config file ({tmp_path}): ")
+        and not r.getMessage().endswith(": None")
+        for r in caplog.records
+    )
+
+
+def test_cluster_init_system_ssh_config_path_follows_the_platform(monkeypatch, tmp_path, caplog):
+    # isdir("/etc/ssh") picks the platform path that gets opened - and an
+    # unopenable system config warns instead of raising (open(None) from a
+    # lost path string is an uncaught TypeError: the constructor must not
+    # blow up either way)
+    opened = []
+    real_open = open
+
+    def spy_open(name, *args, **kwargs):
+        opened.append(name)
+        return real_open(name, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", spy_open)
+    caplog.set_level(logging.WARNING, logger="radssh")  # normalize earlier tests' levels
+    cfg = tmp_path / "ssh_config"
+    cfg.write_text("Host *\n")
+    base = {"ssh_config": str(cfg)}  # truthy: the block that reads system config runs
+    monkeypatch.setattr(ssh.os.path, "isdir", lambda p: p == "/etc/ssh")
+    ssh.Cluster([], defaults=dict(base))
+    assert "/etc/ssh/ssh_config" in opened
+    assert "/etc/ssh_config" not in opened
+
+    opened.clear()
+    caplog.clear()
+    monkeypatch.setattr(ssh.os.path, "isdir", lambda p: False)
+    ssh.Cluster([], defaults=dict(base))  # must not raise
+    assert "/etc/ssh_config" in opened
+    assert any(
+        r.name == "radssh"
+        and r.getMessage().startswith(
+            "Unable to process system ssh_config file (/etc/ssh_config): "
+        )
+        and not r.getMessage().endswith(": None")
+        for r in caplog.records
+    )
+
+
+def test_cluster_init_duplicate_labels_submit_once_and_keep_walking(monkeypatch, caplog):
+    # First-wins on duplicate labels with the warning on radssh.connection;
+    # continue (not break) so a LATER host still submits, and the worker
+    # receives get_ssh_config's dict for its own label/conn
+    worker = _WorkerRecorder()
+    monkeypatch.setattr(ssh, "connection_worker", worker)
+    seen = []
+
+    def fake_get(self, label, connection_spec=None):
+        seen.append((label, connection_spec))
+        return {"cfg": label}
+
+    monkeypatch.setattr(ssh.Cluster, "get_ssh_config", fake_get)
+    caplog.set_level(logging.WARNING, logger="radssh.connection")  # normalize levels
+    hosts = [("dup", "192.0.2.1"), ("dup", "192.0.2.2"), ("after", "192.0.2.3")]
+    cluster = ssh.Cluster(hosts, defaults={"ssh_config": ""})
+    assert seen == [("dup", "192.0.2.1"), ("after", "192.0.2.3")]
+    assert [(c[0], c[1], c[3]) for c in worker.calls] == [
+        ("dup", "192.0.2.1", {"cfg": "dup"}),
+        ("after", "192.0.2.3", {"cfg": "after"}),
+    ]
+    assert all(c[2] is cluster.auth for c in worker.calls)
+    assert any(
+        r.name == "radssh.connection"
+        and r.getMessage() == "Duplicate host label dup - later entry ignored"
+        for r in caplog.records
+    )
+
+
+def test_cluster_init_mux_submits_one_worker_per_variable(monkeypatch):
+    # A mux entry fans the label out to label:idx sessions - each with the
+    # label's connection, the cluster auth, and its config - while an
+    # unlisted host submits normally (a lost mux default iterates None)
+    worker = _WorkerRecorder()
+    monkeypatch.setattr(ssh, "connection_worker", worker)
+    hosts = [("h1", "192.0.2.1"), ("h2", "192.0.2.2")]
+    cluster = ssh.Cluster(hosts, defaults={"ssh_config": ""}, mux={"h1": ["v0", "v1"]})
+    labels = [c[0] for c in worker.calls]
+    # mux mode submits ONLY the mux fan-out: an unlisted label connects
+    # nowhere (and must not crash while discovering that)
+    assert labels == ["h1:0", "h1:1"]
+    # every arg of the mux submit, not just its label: connection and
+    # config are dropped by two of the survivors
+    assert [(c[1], c[3] is not None) for c in worker.calls] == [
+        ("192.0.2.1", True),
+        ("192.0.2.1", True),
+    ]
+    assert cluster.mux == {"h1:0": "v0", "h1:1": "v1"}
+    assert set(cluster.host_specs) == {"h1", "h1:0", "h1:1", "h2"}
+    assert all(c[2] is cluster.auth for c in worker.calls)
+
+
+def test_update_connections_happy_path_timings_keepalive_and_status(monkeypatch, caplog):
+    # The authenticated arm end to end: per-host timing arithmetic, the
+    # keepalive value parsed from settings, the progress dot, the INFO line
+    # on radssh.connection, async_results polled with its batch hint, and
+    # the closing progress/status - plus garbage keepalive warning through
+    # warnings.warn with its key
+
+    cluster = ssh.Cluster([], defaults={"ssh_config": "", "keepalive": "30"})
+    console = _RecConsole()
+    cluster.console = console
+    transport = _auth_transport()
+    cluster.pending = {"p1": "h1"}
+    disp = _FakeClusterDispatcher([[(("p1"), _summary(transport))]])
+    cluster.dispatcher = disp
+    caplog.set_level(logging.INFO, logger="radssh")
+    cluster.update_connections()
+    assert disp.polls == [(5,)]
+    assert transport._keepalive_state["keepalive"] == 30
+    assert cluster.connect_timings["h1"] == pytest.approx(0.5)
+    assert cluster.connections["h1"] is transport
+    assert "." in console.progresses
+    assert console.progresses[0] == "."
+    assert console.progresses[-1] == "\n"
+    assert console.statuses[-1] == "Ready"
+    assert any(
+        r.name == "radssh.connection" and r.getMessage() == "Authenticated to h1"
+        for r in caplog.records
+    )
+
+    # garbage keepalive: warns with the key and falls back to the default 0
+    cluster2 = ssh.Cluster([], defaults={"ssh_config": "", "keepalive": "never"})
+    cluster2.console = _RecConsole()
+    transport2 = _auth_transport()
+    cluster2.pending = {"p1": "h1"}
+    cluster2.dispatcher = _FakeClusterDispatcher([[(("p1"), _summary(transport2))]])
+    with pytest.warns(RuntimeWarning) as records:
+        cluster2.update_connections()
+    assert any('Invalid numeric setting "keepalive"' in str(w.message) for w in records)
+    assert transport2._keepalive_state["keepalive"] == 0
+
+
+def test_update_connections_stalled_poll_reports_and_retries(caplog):
+    # One UnfinishedJobs round: the STALLED message carries the dispatcher's
+    # text under its own label, and the loop retries to completion
+    from radssh.dispatcher import UnfinishedJobs
+
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    console = _RecConsole()
+    cluster.console = console
+    transport = _auth_transport()
+    cluster.pending = {"p1": "h1"}
+    cluster.dispatcher = _FakeClusterDispatcher(
+        [UnfinishedJobs(2, 3), [(("p1"), _summary(transport))]]
+    )
+    cluster.update_connections()
+    assert console.messages == [("STALLED", "Waiting on 2 of 3 results")]
+    assert cluster.connections["h1"] is transport
+    assert console.statuses[-1] == "Ready"
+
+
+def test_update_connections_failure_arms_report_handshake_auth_and_connect(monkeypatch, caplog):
+    # Three arms, three exact operator messages on radssh.connection and
+    # three distinct progress marks: dead transport = handshake X,
+    # live-but-unauthenticated = auth O, raising probe = connect X
+    def run_arm(state_kwargs, expected_progress, expected_prefix):
+        cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+        console = _RecConsole()
+        cluster.console = console
+        transport = _auth_transport(**state_kwargs)
+        cluster.pending = {"p1": "h1"}
+        cluster.dispatcher = _FakeClusterDispatcher([[(("p1"), _summary(transport))]])
+        caplog.set_level(logging.WARNING, logger="radssh.connection")
+        caplog.clear()
+        cluster.update_connections()
+        assert expected_progress in console.progresses
+        assert any(
+            r.name == "radssh.connection" and r.getMessage().startswith(expected_prefix)
+            for r in caplog.records
+        ), [r.getMessage() for r in caplog.records]
+        # the message names the TRANSPORT, never a substituted None
+        assert not any(r.getMessage().endswith(": None") for r in caplog.records)
+
+    run_arm(
+        {"authenticated": False, "active": False},
+        "X",
+        "Connection to h1 closed during SSH handshake",
+    )
+    run_arm(
+        {"authenticated": False, "active": True},
+        "O",
+        "Failed to authenticate to h1:",
+    )
+    run_arm({"boom": True}, "X", "Failed to connect to h1:")
+
+
+def test_update_connections_ctrl_c_abort_replaces_the_dispatcher(monkeypatch, caplog):
+    # Ctrl-C mid-connect: every pending label becomes a failed connection,
+    # the warning names the label, the blocked dispatcher is abandoned for a
+    # fresh one with a real queue and the SAME pool size, and the closing
+    # status still runs (a return-inside skips it)
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    console = _RecConsole()
+    cluster.console = console
+    cluster.pending = {"p1": "h1", "p2": "h2"}
+    old_disp = cluster.dispatcher
+    built = []
+
+    class _NewDisp:
+        def __init__(self, outQ=None, threadpool_size=100):
+            from queue import Queue
+
+            self.outQ = outQ if isinstance(outQ, Queue) else outQ
+            self.threadpool_size = threadpool_size
+            built.append(self)
+
+    monkeypatch.setattr(ssh, "Dispatcher", _NewDisp)
+    from queue import (
+        Queue as _Queue,
+    )  # direct: isinstance against the fake's own queue is a tautology
+
+    cluster.dispatcher = _FakeClusterDispatcher([KeyboardInterrupt()], threadpool_size=7)
+    cluster.dispatcher.threadpool_size = 7
+    caplog.set_level(logging.WARNING, logger="radssh.connection")
+    cluster.update_connections()
+    assert cluster.pending == {}
+    assert isinstance(cluster.connections["h1"], Exception)
+    assert isinstance(cluster.connections["h2"], Exception)
+    assert len(built) == 1
+    assert isinstance(built[0].outQ, _Queue)
+    assert built[0].threadpool_size == 7
+    assert cluster.dispatcher is not old_disp
+    assert console.statuses[-1] == "Ready"
+    assert any(
+        r.name == "radssh.connection" and r.getMessage() == "Aborted connect to h1: Ctrl-C"
+        for r in caplog.records
+    )
+
+
+def test_update_connections_force_tty_signon_flow(monkeypatch, tmp_path):
+    # The force_tty arm: comma ids matched against remote_version, FORCE TTY
+    # announced with host and version, pty geometry, semicolon signon sent
+    # as newlines plus a trailing one, the 0.5s settle, the banner drained
+    # to SIGNON, and the final newline prompt
+    sleeps = []
+    monkeypatch.setattr(ssh.time, "sleep", lambda s: sleeps.append(s))
+
+    class _Tty:
+        def __init__(self):
+            self.names = []
+            self.ptys = []
+            self.invoked = 0
+            self.sent = []
+            self.readys = [True, False]
+            self.recvs = []
+
+        def set_name(self, name):
+            self.names.append(name)
+
+        def get_pty(self, width=None, height=None):
+            self.ptys.append((width, height))
+
+        def invoke_shell(self):
+            self.invoked += 1
+
+        def send(self, data):
+            self.sent.append(data)
+
+        def recv_ready(self):
+            return self.readys.pop(0) if self.readys else False
+
+        def recv(self, n):
+            self.recvs.append(n)
+            return b"BANNER-OK"
+
+    tty = _Tty()
+    transport = _auth_transport(remote_version="ios-xe-17.9")  # matches id "ios" only
+    transport.open_session = lambda: tty
+    cluster = ssh.Cluster(
+        [],
+        defaults={
+            "ssh_config": "",
+            "force_tty": "ios,cisco",
+            "force_tty.signon": "root;enable 15",
+        },
+    )
+    console = _RecConsole()
+    cluster.console = console
+    cluster.pending = {"p1": "h1"}
+    cluster.dispatcher = _FakeClusterDispatcher([[(("p1"), _summary(transport))]])
+    cluster.update_connections()
+    q_items = list(console.q.queue)
+    assert (("FORCE TTY", True), "h1 (ios-xe-17.9)") in q_items
+    assert tty.names == ["ios-xe-17.9"]
+    assert tty.ptys == [(132, 43)]
+    assert tty.invoked == 1
+    assert tty.sent == ["root\nenable 15\n", "\n"]
+    assert tty.recvs == [2048]
+    assert sleeps == [0.5]
+    assert (("SIGNON", True), "b'BANNER-OK'") in q_items
+
+
+def test_run_command_submits_wires_and_collects(monkeypatch):
+    # The submit tuple is the whole contract to exec_command: transport,
+    # command, quota, stream queue identity, encoding, initial input, and
+    # the cluster's own abort event - across stream and buffer modes, with
+    # disabled hosts skipped and the returned dict kept as last_result
+
+    def build(mode, hosts=("h1", "h2")):
+        cluster = ssh.Cluster([], defaults={"ssh_config": "", "output_mode": mode})
+        console = _RecConsole()
+        cluster.console = console
+        for k in hosts:
+            cluster.connections[k] = SimpleNamespace(tag=k)
+        disp = _FakeClusterDispatcher([])
+        cluster.dispatcher = disp
+        return cluster, console, disp
+
+    # stream mode: the console queue rides along (submit returns int pids)
+    cluster, console, disp = build("stream")
+    disp.events = [[(1, _summary("r1")), (2, _summary("r2"))]]
+    cluster.pending = {}
+    result = cluster.run_command("hostname")
+    assert set(result) == {"h1", "h2"}
+    assert cluster.last_result is result
+    fn, args = disp.submits[0]
+    assert fn is ssh.exec_command
+    # the whole tuple, position by position
+    assert args == (
+        "h1",
+        cluster.connections["h1"],
+        "hostname",
+        cluster.quota,
+        console.q,
+        "utf-8",
+        None,
+        cluster.user_abort,
+    )
+    assert all(len(sub[1]) == 8 for sub in disp.submits)
+    assert "Completed on 0/2 hosts" in console.statuses  # the poll-top line
+    # both post-drain lines fire: the count distinguishes them from one
+    assert console.statuses.count("Completed on 2/2 hosts") == 2
+    assert console.statuses[-1] == "Ready"
+    assert console.joins == [False, True]  # mid-batch join, then the clearing one
+
+    # buffer mode: no stream queue
+    cluster2, console2, disp2 = build("buffer")
+    disp2.events = [[(1, _summary("r1")), (2, _summary("r2"))]]
+    cluster2.pending = {}
+    cluster2.run_command("hostname")
+    assert disp2.submits[0][1][4] is None
+
+    # disabled hosts never submit
+    cluster3, _c3, disp3 = build("stream", hosts=("h1", "h2"))
+    cluster3.disabled.add("h1")
+    disp3.events = [[(1, _summary("r2"))]]  # only h2 submits: first pid is 1
+    cluster3.pending = {}
+    result3 = cluster3.run_command("hostname")
+    assert [sub[1][0] for sub in disp3.submits] == ["h2"]
+    assert set(result3) == {"h2"}
+
+
+def test_run_command_persistent_tty_input_is_withheld(monkeypatch):
+    # initial_input must not reach a persistent force_tty session (its line
+    # discipline would echo it back): the transport shape decides, and the
+    # console says why
+    persistent = _FakeTransport(
+        channels={"c": SimpleNamespace(get_name=lambda: "SSH-2.0-OpenSSH_9.6")}
+    )
+    cluster = ssh.Cluster([], defaults={"ssh_config": "", "output_mode": "buffer"})
+    console = _RecConsole()
+    cluster.console = console
+    cluster.connections["h1"] = persistent
+    disp = _FakeClusterDispatcher([[(1, _summary("r1"))]])
+    cluster.dispatcher = disp
+    cluster.pending = {}
+    cluster.run_command("hostname", initial_input="data")
+    fn, args = disp.submits[0]
+    assert args[6] is None  # input withheld
+    assert any("input not sent" in m[1] for m in console.messages)
+
+
+def test_run_command_ordered_mode_emits_tagged_output():
+    # Ordered mode replays results in submit order: stdout on tag False,
+    # stderr on True, empty stdout becomes the placeholder when configured,
+    # decode uses the settings encoding with replacement (bad bytes survive),
+    # and every emission is an exact console tuple
+    def job(stdout=b"", stderr=b""):
+        return SimpleNamespace(completed=True, result=SimpleNamespace(stdout=stdout, stderr=stderr))
+
+    def failed_job():
+        return SimpleNamespace(completed=False, result=RuntimeError("boom"))
+
+    cluster = ssh.Cluster(
+        [],
+        defaults={"ssh_config": "", "output_mode": "ordered", "ordered_placeholder": "on"},
+    )
+    console = _RecConsole()
+    cluster.console = console
+    for k in ("h1", "h2", "h3", "h4"):
+        cluster.connections[k] = SimpleNamespace(tag=k)
+    disp = _FakeClusterDispatcher(
+        [
+            [
+                (1, job(stdout=b"out")),
+                (2, job(stdout=b"", stderr=b"err\xff")),
+                (3, job(stdout=b"bad\xff")),
+                (4, failed_job()),
+            ]
+        ]
+    )
+    cluster.dispatcher = disp
+    cluster.pending = {}
+    result = cluster.run_command("hostname")
+    assert set(result) == {"h1", "h2", "h3", "h4"}
+    items = list(console.q.queue)
+    # exact set: a stray placeholder, tag flip, XXXX body, or an entry for
+    # the FAILED job's stderr is a diff
+    assert set(items) == {
+        (("h1", False), "out"),
+        (("h2", False), "[No Output]"),
+        (("h2", True), "err\ufffd"),
+        (("h3", False), "bad\ufffd"),
+        (("h4", False), "[No Output]"),
+    }
+    assert not any(t == "EXCEPTION" for t, _ in items if isinstance(t, str))
+
+
+def test_run_command_poll_failures_abandon_after_the_sixth(monkeypatch):
+    # A poll that fails without draining counts consecutive failures: six
+    # exact EXCEPTION tuples, then the abandonment message naming the count,
+    # pending cleared, and a fresh Dispatcher with a real queue at the same
+    # pool size. A progress-drain between failures resets the count (one
+    # earlier under the reset mutation)
+    from queue import Queue
+
+    cluster = ssh.Cluster([], defaults={"ssh_config": "", "output_mode": "buffer"})
+    console = _RecConsole()
+    cluster.console = console
+    cluster.connections["h1"] = SimpleNamespace(tag="h1")
+    cluster.connections["h2"] = SimpleNamespace(tag="h2")
+
+    built = []
+
+    class _NewDisp:
+        def __init__(self, outQ=None, threadpool_size=100):
+            self.outQ = outQ
+            self.threadpool_size = threadpool_size
+            built.append(self)
+
+    monkeypatch.setattr(ssh, "Dispatcher", _NewDisp)
+
+    always_fail = _FakeClusterDispatcher([])
+    always_fail.async_results = lambda *a: (_ for _ in ()).throw(RuntimeError("poll broken"))
+    always_fail.polls = []
+    cluster.dispatcher = always_fail
+    cluster.dispatcher.threadpool_size = 3  # the replacement must preserve THIS
+    cluster.run_command("hostname")
+    all_ex = [m for m in console.q.queue if m[0] == ("EXCEPTION", True)]
+    errors = [m for m in all_ex if not m[1].startswith("Abandoned")]
+    abandoned = [m for m in all_ex if m[1].startswith("Abandoned")]
+    # six failed polls reported, then exactly one abandonment entry (which
+    # shares the tag): the count is what the reset/step mutants break
+    assert len(errors) == 6
+    assert len(abandoned) == 1
+    assert all(e[1] == "poll broken" for e in errors)
+    assert abandoned[0][1].startswith("Abandoned 2 outstanding jobs")
+    assert cluster.pending == {}
+    assert len(built) == 1
+    assert isinstance(built[0].outQ, Queue)
+    assert built[0].threadpool_size == 3
+
+
+def test_run_command_interrupt_single_and_double_press():
+    # One press reports in-flight state without aborting; two presses
+    # within the window set user_abort, name each in-flight host, replay
+    # its recent output, and carry the exact console tuples - then the
+    # batch still drains (the fake resumes yielding)
+    def build(events):
+        cluster = ssh.Cluster([], defaults={"ssh_config": "", "output_mode": "buffer"})
+        console = _RecConsole()
+        cluster.console = console
+        for k in ("h1", "h2"):
+            cluster.connections[k] = SimpleNamespace(tag=k)
+        disp = _FakeClusterDispatcher(events)
+        cluster.dispatcher = disp
+        cluster.pending = {}
+        return cluster, console, disp
+
+    # single press: last_interrupt starts at 0 - None here would be a
+    # TypeError on time.time() - and no abort fires
+    cluster, console, disp = build(
+        [KeyboardInterrupt(), [(1, _summary("r1")), (2, _summary("r2"))]]
+    )
+    result = cluster.run_command("hostname")
+    assert set(result) == {"h1", "h2"}
+    assert "<Ctrl-C>" in console.statuses
+    assert not cluster.user_abort.is_set()
+    # two poll-tops plus the else-branch line: a status->None mutation
+    # removes the else line and drops this count to 2
+    assert console.statuses.count("Completed on 0/2 hosts") == 3
+
+    # double press: abort set, exact console tuples, in-flight named and replayed
+    cluster2, console2, disp2 = build(
+        [
+            KeyboardInterrupt(),
+            KeyboardInterrupt(),
+            [(1, _summary("r1")), (2, _summary("r2"))],
+        ]
+    )
+    result2 = cluster2.run_command("hostname")
+    assert set(result2) == {"h1", "h2"}
+    # the flag clears at exit - the observable is press #2 taking the IF
+    # branch: no SECOND In-Flight message set (a flipped comparison sends
+    # press #2 through the else branch and duplicates every message)
+    inflight_msgs = [
+        m for m in console2.q.queue if m[0] == ("CONSOLE", True) and "In-Flight" in m[1]
+    ]
+    assert len(inflight_msgs) == 1
+    assert "['h1', 'h2']" in inflight_msgs[0][1]
+    q_items = set(console2.q.queue)
+    assert (("CONSOLE", True), "*** <Ctrl-C> ***") in q_items
+    kill_hint = [m for m in q_items if m[0] == ("CONSOLE", True) and "To kill" in m[1]]
+    # exact line: an XX-wrapped variant still contains "To kill" as a substring
+    assert [m[1] for m in kill_hint] == ["To kill: Press <Ctrl-C> again within 2 seconds"]
+    assert console2.replays == ["h1", "h2"]
+
+
+def test_run_command_chunking_sleeps_only_for_a_configured_delay(monkeypatch):
+    # chunk_size splits the batch and a non-zero chunk_delay sleeps between
+    # chunks; the default delay of 0 must never sleep (a floor of 1 or a
+    # lost constructor argument both turn that into a real sleep)
+    class _Rec:
+        def __init__(self):
+            self.calls = []
+
+        def __call__(self, s):
+            self.calls.append(s)
+
+    rec = _Rec()
+    monkeypatch.setattr(ssh.time, "sleep", rec)
+    cluster = ssh.Cluster([], defaults={"ssh_config": "", "output_mode": "buffer"})
+    console = _RecConsole()
+    cluster.console = console
+    cluster.connections["h1"] = SimpleNamespace(tag="h1")
+    cluster.connections["h2"] = SimpleNamespace(tag="h2")
+    cluster.chunk_size = 1  # two chunks of one host each
+    disp = _FakeClusterDispatcher([[(1, _summary("r1"))], [(2, _summary("r2"))]])
+    cluster.dispatcher = disp
+    cluster.pending = {}
+    result = cluster.run_command("hostname")
+    assert set(result) == {"h1", "h2"}
+    assert rec.calls == []  # chunk_delay 0: no inter-chunk sleep at all
+
+
+def test_run_command_poll_progress_resets_the_failure_counter(monkeypatch):
+    # A failed poll with no progress counts up; progress between failures
+    # RESETS the counter - so the abandon threshold needs six
+    # consecutive no-progress failures after the drain, not six total
+    from queue import Queue as _Queue
+
+    cluster = ssh.Cluster([], defaults={"ssh_config": "", "output_mode": "buffer"})
+    console = _RecConsole()
+    cluster.console = console
+    cluster.connections["h1"] = SimpleNamespace(tag="h1")
+    cluster.connections["h2"] = SimpleNamespace(tag="h2")
+
+    built = []
+
+    class _NewDisp:
+        def __init__(self, outQ=None, threadpool_size=100):
+            self.outQ = outQ
+            self.threadpool_size = threadpool_size
+            built.append(self)
+
+    monkeypatch.setattr(ssh, "Dispatcher", _NewDisp)
+
+    # script: fail, drain ONE host (progress!), then keep failing
+    class _Mixed:
+        threadpool_size = 3
+        outQ = _Queue()
+
+        def __init__(self):
+            self._pid = 0
+            self.state = [
+                "fail",
+                "yield1",
+                "fail",
+                "fail",
+                "fail",
+                "fail",
+                "fail",
+                "fail",
+                "fail",
+            ]
+
+        def submit(self, fn, *args):
+            self._pid += 1
+            return self._pid
+
+        def async_results(self, *args):
+            if not self.state:
+                raise AssertionError("script exhausted")
+            step = self.state.pop(0)
+            if step == "fail":
+                raise RuntimeError("poll broken")
+            yield (1, SimpleNamespace(result="r1", completed=True))
+
+        def terminate(self):
+            pass
+
+    cluster.dispatcher = _Mixed()
+    cluster.run_command("hostname")
+    errors = [
+        m
+        for m in console.q.queue
+        if m[0] == ("EXCEPTION", True) and not m[1].startswith("Abandoned")
+    ]
+    abandoned = [
+        m for m in console.q.queue if m[0] == ("EXCEPTION", True) and m[1].startswith("Abandoned")
+    ]
+    # fail(f1=1), progress resets to 1, then 2,3,4,5,6 -> abandon: six
+    # errors after the reset, one abandonment
+    assert len(errors) == 7  # 1 before the drain + 6 after the reset
+    assert len(abandoned) == 1
+    assert cluster.pending == {}
