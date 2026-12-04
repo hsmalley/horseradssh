@@ -628,3 +628,97 @@ def test_a_line_matching_by_name_and_wildcard_yields_once(tmp_path):
     hosts = KnownHosts(str(path))
     assert len(list(hosts.matching_keys("web1"))) == 1
     assert len(list(hosts.matching_keys("web2"))) == 1  # wildcard-only still matches
+
+
+# --- the StrictHostKeyChecking contract: one table per scenario ----------
+
+STRICT_MODES = ["yes", "ask", "bogus", "accept-new", "no", "off"]
+
+
+@pytest.mark.parametrize(
+    "strict, recorded",
+    [
+        # A host with NO known_hosts entry at all: is the key recorded
+        # without a prompt? ask/unrecognized reach conditional_add, which
+        # raises headless instead of prompting (pytest's stdin is no tty).
+        ("yes", False),
+        ("ask", False),
+        ("bogus", False),
+        ("accept-new", True),  # OpenSSH accept-new: auto-add, no prompt
+        ("no", True),
+        ("off", True),
+    ],
+)
+def test_strict_mode_records_a_new_host(tmp_path, strict, recorded):
+    import radssh.known_hosts as kh
+
+    target = tmp_path / "kh_new"
+    target.write_text("")
+    offered = paramiko.ECDSAKey.generate(curve=ec.SECP384R1())
+    config = _sshconfig(str(target), str(tmp_path / "no_sys_file"), strict=strict)
+    if recorded:
+        kh.verify_transport_key(_fake_transport(offered), "new.test", 22, config)
+        assert len(target.read_text().splitlines()) == 1
+    else:
+        with pytest.raises(kh.HostKeyError):
+            kh.verify_transport_key(_fake_transport(offered), "new.test", 22, config)
+        assert target.read_text() == ""
+
+
+@pytest.mark.parametrize(
+    "strict, recorded",
+    [
+        # The host IS pinned, but under a different key type: is a new type
+        # accepted? accept-new must REFUSE it - OpenSSH adds only for hosts
+        # with no entry at all, so a new type here is a changed key, not a
+        # new host, and accepting it would let anyone who forces a different
+        # host-key algorithm walk around the pin. no/off let changed keys
+        # proceed; yes refuses; ask/bogus raise headless at the prompt.
+        ("yes", False),
+        ("ask", False),
+        ("bogus", False),
+        ("accept-new", False),
+        ("no", True),
+        ("off", True),
+    ],
+)
+def test_strict_mode_pinned_host_offers_a_new_key_type(tmp_path, strict, recorded):
+    import radssh.known_hosts as kh
+
+    pinned = _write_kh(tmp_path / "known_hosts", [_ed25519_line("pin.test")])
+    offered = paramiko.ECDSAKey.generate(curve=ec.SECP384R1())
+    config = _sshconfig(pinned, str(tmp_path / "no_sys_file"), strict=strict)
+    if recorded:
+        kh.verify_transport_key(_fake_transport(offered), "pin.test", 22, config)
+        assert len(Path(pinned).read_text().splitlines()) == 2  # new type appended
+    else:
+        with pytest.raises(kh.HostKeyError):
+            kh.verify_transport_key(_fake_transport(offered), "pin.test", 22, config)
+        assert len(Path(pinned).read_text().splitlines()) == 1  # pin untouched
+
+
+@pytest.mark.parametrize("strict", STRICT_MODES)
+def test_same_type_conflict_refused_under_every_mode(tmp_path, strict):
+    # Deliberately stricter than OpenSSH, whose no/off let changed keys
+    # proceed: a same-type line exists but does not match -> refused, and
+    # the file is not rewritten under any mode.
+    import radssh.known_hosts as kh
+
+    recorded_key = paramiko.ECDSAKey.generate(curve=ec.SECP384R1())
+    offered = paramiko.ECDSAKey.generate(curve=ec.SECP384R1())
+    path = _write_kh(tmp_path / "known_hosts", [_line(recorded_key, "pin.test")])
+    config = _sshconfig(path, str(tmp_path / "no_sys_file"), strict=strict)
+    with pytest.raises(kh.HostKeyError):
+        kh.verify_transport_key(_fake_transport(offered), "pin.test", 22, config)
+    assert len(Path(path).read_text().splitlines()) == 1
+
+
+@pytest.mark.parametrize("strict", STRICT_MODES)
+def test_exact_match_accepted_under_every_mode(tmp_path, strict):
+    import radssh.known_hosts as kh
+
+    key = paramiko.ECDSAKey.generate(curve=ec.SECP384R1())
+    path = _write_kh(tmp_path / "known_hosts", [_line(key, "pin.test")])
+    config = _sshconfig(path, str(tmp_path / "no_sys_file"), strict=strict)
+    kh.verify_transport_key(_fake_transport(key), "pin.test", 22, config)
+    assert len(Path(path).read_text().splitlines()) == 1  # nothing added

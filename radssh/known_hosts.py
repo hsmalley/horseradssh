@@ -98,8 +98,8 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
 
         Returns True when no record of this key type exists and
         StrictHostKeyChecking allows adding one; raises when a recorded key
-        is revoked or conflicts, or when strict mode forbids a missing
-        record.
+        is revoked or conflicts, when strict mode forbids a missing record,
+        or when accept-new meets a host pinned under a different key type.
         """
         context = f" (IP {name})" if is_ip else ""
         keys = list(sys_known_hosts.matching_keys(name, int(port)))
@@ -157,7 +157,8 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
             logging.getLogger("radssh.keys").warning(message)
             raise HostKeyError(message)
         # No record of this key type for the name
-        if sshconfig.get("stricthostkeychecking", "ask") == "yes":
+        strict_mode = sshconfig.get("stricthostkeychecking", "ask")
+        if strict_mode == "yes":
             found = f"IP {name} ({hostname})" if is_ip else hostname
             logging.getLogger("radssh.keys").warning(
                 f"No host key found for {found} and StrictHostKeyChecking=yes"
@@ -165,6 +166,24 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
             if is_ip:
                 raise HostKeyError(f"Missing known_hosts entry for IP: {name} ({hostname})")
             raise HostKeyError(f"Missing known_hosts entry for: {hostname}")
+        if strict_mode == "accept-new":
+            # OpenSSH: accept-new auto-adds only for a host with NO entry at
+            # all. A host pinned under a different key type is a changed
+            # key, not a new host - accepting it would hand anyone who can
+            # force a different host-key algorithm a free pass around the
+            # pin (OpenSSH refuses this case outright).
+            pinned = [entry for entry in keys if not entry.marker]
+            if pinned:
+                entry = pinned[0]
+                message = (
+                    f"Host {hostname}{context} is pinned to a "
+                    f"{entry.key.get_name()} key, but the server offered a "
+                    f"{hostkey.get_name()} key - refusing a new key type for a "
+                    f"known host (StrictHostKeyChecking=accept-new) "
+                    f"[{entry.filename}:{int(entry.lineno):d}]"
+                )
+                logging.getLogger("radssh.keys").warning(message)
+                raise HostKeyError(message)
         return True
 
     add_host_entry = check_record(hostname)
@@ -205,6 +224,9 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
     if strict in ("no", "off", "accept-new"):
         # "accept-new" was falling through to the prompting path ("ask") and
         # "off" behaved as "ask" too - both silently mis-handled the setting.
+        # accept-new reaches here only for a host with no entry: its refusal
+        # of a new key type for an already-pinned host happened in
+        # check_record above (OpenSSH: auto-add new, refuse changed).
         # "off" lands here deliberately stricter than OpenSSH (whose off
         # skips checks): pass 2 above still refuses a conflicting key under
         # ANY mode, and @revoked beats everything
