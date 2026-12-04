@@ -66,7 +66,8 @@ _SSH_CONFIG = {
 def test_authenticate_stops_after_the_default_password_succeeds():
     transport = _StubTransport()
     result = _manager().authenticate(transport, dict(_SSH_CONFIG))
-    assert result
+    assert result == "default-secret"  # the credential that worked, not just truthy:
+    # authenticate() returns None on failure, the successful secret on success
     # Exactly one exchange: no re-auth attempt on a live session
     assert transport.auth_password_calls == 1
 

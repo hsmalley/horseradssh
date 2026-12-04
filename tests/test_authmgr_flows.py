@@ -119,7 +119,7 @@ def test_password_prompt_loop_retries_until_one_works(monkeypatch, capsys):
         transport,
         {"preferredauthentications": ["password"], "user": "tester"},
     )
-    assert result
+    assert result == "right"  # returns the credential that authenticated, not a bool
     assert len(prompts) == 2
     assert transport.password_calls == ["wrong", "right"]
     # a password that worked is remembered for the session

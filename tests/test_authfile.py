@@ -1,5 +1,6 @@
 """AuthFile loading: path handling and permission checks."""
 
+import getpass
 import os
 import warnings
 
@@ -25,8 +26,9 @@ def test_default_user_resolves_without_user_in_the_environment(monkeypatch):
     _clear_login_env(monkeypatch)
     manager = AuthManager(auth_file=None, try_auth_none=False)
     # getpass falls back to the password database; only if that fails too
-    # does the old settings chain's "default" stand
-    assert manager.default_user
+    # does the old settings chain's "default" stand - so the resolved name
+    # must be the OS login, not None, "" or the last-resort "default"
+    assert manager.default_user == getpass.getuser()
 
 
 def test_default_user_keeps_the_documented_env_precedence(monkeypatch):
