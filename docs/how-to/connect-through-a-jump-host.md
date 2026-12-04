@@ -63,4 +63,6 @@ routes = jumpbox.lookup("jump:bastion.example.com/web1,web2")
 cluster = base.tunnel_connections(["web1", "web2"], jumpbox="bastion.example.com")
 ```
 
+Targets may carry a port (`web1:2200`); a bare IPv6 literal uses the default port.
+
 Both expect the jump host connection to exist first—connect it like any other host before opening routes through it.

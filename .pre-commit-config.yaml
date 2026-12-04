@@ -30,9 +30,10 @@ repos:
         exclude: '(^radssh/pkcs\.py$|^docs/planning/01-modernization\.md$|^tests/test_pkcs\.py$|^tests/test_authmgr_keys\.py$)'
 
   # Secret scanning beyond detect-private-key's PEM-only check: tokens, API
-  # keys, high-entropy strings in any format. Test fixtures with key-shaped
-  # material are fingerprinted in .gitleaksignore (like the exclude above,
-  # reviewed per finding - never bulk-suppressed).
+  # keys, high-entropy strings in any format. Findings are fingerprinted in
+  # .gitleaksignore (like the exclude above, reviewed per finding - never
+  # bulk-suppressed): today that is the retired docs/audit.md PEM-header
+  # prose, visible to full-history scans only.
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
     hooks:

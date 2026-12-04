@@ -1,0 +1,5 @@
+# Known false positives, fingerprinted per finding - never bulk-suppressed
+# (see .pre-commit-config.yaml). The docs/audit.md entry is prose quoting a
+# PEM header in a file deleted by 8c3238c; it only appears to full-history
+# scans (the pre-commit hook scans the working tree and never sees it).
+6ee90157730ab0896d39a30f0061ab8ae11bea05:docs/audit.md:private-key:105
