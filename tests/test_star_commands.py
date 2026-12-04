@@ -365,11 +365,8 @@ def test_vars_accepts_digit_names_prep_command_actually_substitutes(capsys, monk
     assert "%not a name%" not in cluster.user_vars  # rejected before prompting
 
 
-def test_match_with_results_but_no_hits_leaves_enable_alone(capsys):
-    # With results present but nothing matching, enable([]) would disable
-    # every host in the cluster. *match must print and make no change -
-    # the same contract *err already has - while a real hit still enables.
-    from radssh.plugins.grep import star_match
+def _filter_cluster(outputs):
+    """Cluster stand-in for *match/*nomatch: records what enable() was given."""
 
     def job(output):
         return SimpleNamespace(completed=True, result=SimpleNamespace(stdout=output, stderr=b""))
@@ -387,13 +384,39 @@ def test_match_with_results_but_no_hits_leaves_enable_alone(capsys):
         def enable(self, hosts):
             self.enabled = hosts
 
-    miss = FakeCluster({"h1": b"all good\n", "h2": b"still fine\n"})
+    return FakeCluster(outputs)
+
+
+def test_match_with_results_but_no_hits_leaves_enable_alone(capsys):
+    # With results present but nothing matching, enable([]) would disable
+    # every host in the cluster. *match must print and make no change -
+    # the same contract *err already has - while a real hit still enables.
+    from radssh.plugins.grep import star_match
+
+    miss = _filter_cluster({"h1": b"all good\n", "h2": b"still fine\n"})
     star_match(miss, None, "*match needle")
     assert miss.enabled is None  # no enable() call at all
     out = capsys.readouterr().out
     assert "No hosts matched" in out and "No change to *enable" in out
 
-    hit = FakeCluster({"h1": b"a needle here\n", "h2": b"all good\n"})
+    hit = _filter_cluster({"h1": b"a needle here\n", "h2": b"all good\n"})
     star_match(hit, None, "*match needle")
     assert hit.enabled == ["h1"]
     assert "Enabling:" in capsys.readouterr().out
+
+
+def test_nomatch_selects_the_complement_even_when_it_is_empty(capsys):
+    # *nomatch enables the hosts that did NOT match: when every host matched,
+    # the requested state is an empty enabled set, not "keep running" - the
+    # zero-match *match guard must not apply here. The star sweep pins the
+    # same behavior against a live fleet (*nomatch OpenSSH).
+    from radssh.plugins.grep import star_match
+
+    all_match = _filter_cluster({"h1": b"OpenSSH_9.0\n", "h2": b"OpenSSH_9.2\n"})
+    star_match(all_match, None, "*nomatch OpenSSH")
+    assert all_match.enabled == []
+    assert "Enabling:" in capsys.readouterr().out
+
+    partial = _filter_cluster({"h1": b"OpenSSH_9.0\n", "h2": b"dropbear\n"})
+    star_match(partial, None, "*nomatch OpenSSH")
+    assert partial.enabled == ["h2"]

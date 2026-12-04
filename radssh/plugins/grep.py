@@ -80,12 +80,15 @@ def star_match(cluster: Any, logdir: str | None, cmdline: str, *args: str) -> No
             res = job.result
             if include_host(pattern, res.stdout + res.stderr):
                 enable_list.append(str(host))
-    if enable_list:
+    if enable_list or name == "*nomatch":
+        # *nomatch selects the complement: an empty complement means every
+        # host matched, and enabling none of them is the state the caller
+        # asked for. Only a zero-hit *match is guarded - that is the typo
+        # case *err's guard covers, where enable([]) would silently disable
+        # every host in the cluster.
         print("Enabling:", enable_list, f"( {len(enable_list):d} hosts)")
         cluster.enable(enable_list)
     else:
-        # Same guard *err has: an empty list means nothing matched, and
-        # enable([]) would silently disable every host in the cluster
         print("No hosts matched. No change to *enable was made")
 
 
