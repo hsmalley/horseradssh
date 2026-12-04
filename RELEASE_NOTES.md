@@ -4,6 +4,26 @@ Highlights of each release: the breaking changes, security fixes, and major
 features—the skim layer. The itemized work done between releases lives in
 [CHANGELOG.md](CHANGELOG.md); finer-grained detail stays in git history.
 
+## HorseradSSH 2.1.3
+
+Released 2026-12-04. A hardening pass: malformed input and concurrent
+readers can no longer end a session or catch a half-written file, and
+secrets stay out of scrollback (520 passing, `mypy --strict` and the
+full pre-commit suite clean).
+
+- **Bad input degrades instead of crashing:** every numeric setting
+  (`quota.time`, `max_threads`, `keepalive`, `connect.retries`,
+  `connect.retry_delay`) parses through helpers that warn, name the
+  offending key, and fall back to the default, and an unknown
+  `LogLevel` does the same instead of leaving the transport silent.
+- **`known_hosts` saves are atomic:** a temp file beside the target
+  plus a rename means a concurrent reader sees the old file or the new
+  one, never a truncated one that makes trusted hosts look unknown.
+- **Filters, leaks, and secrets:** a zero-match `*match` leaves
+  `*enable` alone instead of disabling the fleet, `reauth()` closes the
+  AuthManagers it supersedes, `pkcs` masks decrypted values unless
+  `--show` is passed, and `Cluster` closes on context-manager exit.
+
 ## HorseradSSH 2.1.2
 
 Released 2026-12-03. The code-review round: host-key verification,

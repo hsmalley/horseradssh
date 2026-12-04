@@ -4,6 +4,10 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [2.1.3] - 2026-12-04
+
+Cut the day after 2.1.2: a hardening pass over the assumptions that round didn't reach. Numeric settings and `LogLevel` names parse defensively instead of raising mid-session, `known_hosts` writes are atomic against a concurrent reader, a zero-match `*match` warns instead of disabling the fleet, `*auth` stops leaking a manager per call, the `pkcs` CLI keeps decrypted secrets out of scrollback, and `Cluster` closes on context-manager exit. Each item is pinned by a regression test.
+
 - **Numeric config values can no longer crash the session:** `quota.time`, `max_threads`, `keepalive`, `connect.retries`, and `connect.retry_delay` were coerced with bare `int()`/`float()`, so one bad line—`quota.time=0.9`, or any non-numeric value—raised inside `Cluster` construction before the first connection was attempted. All numeric settings now parse through `config.parse_int`/`parse_float`, which warn, name the offending key, and fall back to the default. `quota.time` accepts fractional seconds, matching what `*quota` has always set at runtime, and the time-limit message formats accordingly.
 - **`loglevel=INFO` means INFO on the transport log again:** the RadSSH-native loglevel shared the `LogLevel` table `ssh_config` uses, where `INFO` maps to Python `WARNING` (faithful to sshd's chatty INFO, wrong for the Python-level name), so anyone debugging with `loglevel=INFO` found paramiko silent. The native value now resolves to its Python level where `get_ssh_config` injects it; ssh_config-origin names keep their OpenSSH mapping; `QUIET` sits above `CRITICAL` instead of mapping to `NOTSET`, which meant "inherit," not "silence."
 - **A zero-match `*match` warns instead of silently disabling the fleet:** `*match` with no hits built an empty enable list, and `enable([])` disables every host—the only feedback was "0 hosts currently enabled." It now prints "No hosts matched. No change to *enable was made," the contract `*err` already had, and `Cluster.enable()` warns when a non-empty pattern list matches nothing (the API path). `*nomatch` keeps its complement semantics: no hosts left in the complement means every host matched, and it enables none.
@@ -12,6 +16,10 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 - **`Cluster` works as a context manager:** `with Cluster(...) as cluster:` closes on the way out. The API how-to now also states the consequence of skipping `close_connections()`: daemon output threads writing to stdout during interpreter finalization can crash Python at exit.
 - **`pkcs` decrypt output is masked by default:** the diagnostic CLI printed every stored password in plaintext—into scrollback, shell logs, and captured terminals. It now prints the value's length unless `--show` is passed.
 - **Paramiko private-attribute usage is pinned by a test:** a rename of `_channels`, `_preferred_*`, `_send_user_message`, `completion_event`, or `Channel.status_event` in a Paramiko upgrade now fails a test that names the attribute, instead of surfacing as an AttributeError mid-connection.
+
+- **Suite:** 520 passed, `mypy --strict`, ruff, and the full pre-commit suite clean: 15 new tests this round, one per fixed defect wherever a test could pin it.
+
+Highlights: [RELEASE_NOTES.md → 2.1.3](RELEASE_NOTES.md#horseradssh-213).
 
 ## [2.1.2] - 2026-12-03
 
