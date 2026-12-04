@@ -60,3 +60,12 @@ def test_ip_colorizer_cycles_seven_colors():
         assert f"[{host}]" in line and f"3{color}m" in line
     (hl,) = list(formatters.ip_colorizer(("10.0.0.1", True), "payload"))
     assert hl.startswith("\033[30;4")
+
+
+def test_ansi256_rj_accepts_a_non_str_label():
+    # ip.lookup yields ipaddress objects as labels and has no __len__:
+    # len(label) raised TypeError inside console_thread on every line
+    import ipaddress
+
+    (line,) = list(formatters.ansi256_rj((ipaddress.ip_address("10.0.0.1"), False), "x"))
+    assert "[10.0.0.1]" in line

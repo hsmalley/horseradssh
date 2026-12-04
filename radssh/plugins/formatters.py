@@ -44,6 +44,9 @@ def ansi256(tag: tuple[Any, bool], text: str) -> Iterator[str]:
 def ansi256_rj(tag: tuple[Any, bool], text: str) -> Iterator[str]:
     """ANSI 256 colorized output, with host label right-justified"""
     label, hilight = tag
+    # ip.lookup keys clusters by ipaddress objects (no __len__): formatting
+    # must not crash console_thread on every line (round-2 review M6)
+    label = str(label)
     # shutil, not a raw ioctl: the old call unpacked 4 bytes (b"1234") from
     # the 8-byte struct winsize TIOCGWINSZ writes - SystemError (buffer
     # overflow) on a real terminal with Python 3.14, OSError with a piped

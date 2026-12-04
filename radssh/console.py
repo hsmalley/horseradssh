@@ -130,7 +130,10 @@ class RadSSHConsole:
     def join(self, clear_history: bool = False) -> None:
         self.q.join()
         if clear_history:
-            self.recent_history.clear()
+            # Same lock the appender holds: console_thread appends between
+            # q.join() and an unlocked clear just as easily
+            with console_mutex:
+                self.recent_history.clear()
 
     def message(self, message: Any, label: str = "CONSOLE") -> None:
         """Main thread can submit CONSOLE messages directly through instance"""
@@ -148,7 +151,12 @@ class RadSSHConsole:
         if not self.retain_recent:
             return
         self.join()
-        for line in self.recent_history.get(str(label), []):
+        # Snapshot under the mutex the appender holds: a dispatcher thread
+        # queuing output mid-replay let console_thread append during this
+        # iteration - RuntimeError: deque mutated during iteration
+        with console_mutex:
+            recent = list(self.recent_history.get(str(label), ()))
+        for line in recent:
             print("STALLED: " + line, end="")
 
     def console_thread(self) -> None:

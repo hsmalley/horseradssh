@@ -684,3 +684,28 @@ def test_get_skips_paths_with_no_file_name(cluster, tmp_path, capsys, monkeypatc
     _call(builtin_commands, "*get", cluster, str(tmp_path), "/etc/")
     assert runs == []  # refused before any remote command went out
     assert "no file name to save as" in capsys.readouterr().out
+
+
+def test_replay_recent_snapshots_before_iterating(monkeypatch):
+    # replay_recent iterated the live deque while console_thread appends
+    # under console_mutex - RuntimeError: deque mutated during iteration
+    # on a Ctrl-C while other hosts still queued output (round-2 M7).
+    import builtins
+    from collections import deque
+
+    from radssh.console import RadSSHConsole
+
+    console = RadSSHConsole(retain_recent=3)
+    try:
+        console.recent_history["h"] = deque(["first\n", "second\n"])
+        real_print = builtins.print
+
+        def appending_print(*args, **kwargs):
+            if args and str(args[0]).startswith("STALLED"):
+                console.recent_history["h"].append("raced-in\n")  # mutate mid-iteration
+            real_print(*args, **kwargs)
+
+        monkeypatch.setattr(builtins, "print", appending_print)
+        console.replay_recent("h")  # pre-fix: RuntimeError on the second line
+    finally:
+        monkeypatch.setattr(builtins, "print", real_print)
