@@ -32,6 +32,8 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 - **`StreamBuffer.close()` can't stall on a full console queue:** `push()` handles backpressure with `put_nowait` and a discard count, but the final flush in `close()` used a bare blocking `put`. A full queue while the console thread waits on `console_mutex` (held during a write to a full stdout pipe) stalled the worker mid-close. The tail now takes the same path as every other chunk: counted as a discard when dropped, and the line still counts toward `quota.lines` because the remote produced it.
 
+- **One ssh-agent connection per AuthManager, none without an agent:** the agent branch tested the connection property for truthiness (`bool(paramiko.Agent())` is `True` even with `SSH_AUTH_SOCK` unset, so the test always passed and always opened a socket), then constructed a _second_ `paramiko.Agent()` per host to read keys and close it: two sockets per host per connect cycle at `max_threads=120`, on machines with no agent included. The branch now gates on `agent_available`, reads keys from the shared cached connection under a lock (concurrent `get_keys()` on one socket would interleave request and reply), and `close()` takes the same lock.
+
 ## [2.1.1] - 2026-12-03
 
 Cut the same day as 2.1.0: hardening fixes across the shell, auth, `known_hosts`, and plugins, each pinned by a regression test.

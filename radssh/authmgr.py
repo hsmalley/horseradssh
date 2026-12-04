@@ -245,6 +245,9 @@ class AuthManager:
         # close() releases it, and the property reopens on demand so a
         # shared AuthManager survives one cluster closing.
         self._agent_connection: paramiko.Agent | None = None
+        # RLock: agent_keys() and close() hold it around the connection,
+        # and the agent_connection property re-enters from inside them
+        self._agent_lock = threading.RLock()
 
         if auth_file:
             self.read_auth_file(auth_file)
@@ -457,16 +460,17 @@ class AuthManager:
                     )
                     if auth_success:
                         break
-                    # Next, try agent keys, if enabled
-                    if self.agent_connection:
-                        agent_connection = paramiko.Agent()
-                        agent_keys = [(None, x) for x in agent_connection.get_keys()]
-                        auth_success = self.try_auth(T, agent_keys, False, auth_user)
-                        # Early versions of Paramiko would raise exception if
-                        # attempting to close Agent socket if there was no running ssh-agent
-                        # AttributeError: Agent instance has no attribute 'conn'
-                        with contextlib.suppress(AttributeError):
-                            agent_connection.close()
+                    # Next, try agent keys, if enabled. agent_available,
+                    # not truthiness: bool(paramiko.Agent()) is True with
+                    # SSH_AUTH_SOCK unset, and consulting the property
+                    # opens a socket just to be asked - every host on an
+                    # agent-less machine paid for a pointless pair. One
+                    # shared connection, reads serialized under the lock:
+                    # the old per-host paramiko.Agent() was a second
+                    # connect (and close) per host at max_threads.
+                    if self.agent_available:
+                        agent_candidates = [(None, x) for x in self.agent_keys()]
+                        auth_success = self.try_auth(T, agent_candidates, False, auth_user)
                         if auth_success:
                             break
             elif (
@@ -541,18 +545,31 @@ class AuthManager:
     @property
     def agent_connection(self) -> paramiko.Agent:
         """The ssh-agent connection, opened on first use."""
-        if self._agent_connection is None:
-            self._agent_connection = paramiko.Agent()
-        return self._agent_connection
+        with self._agent_lock:
+            if self._agent_connection is None:
+                self._agent_connection = paramiko.Agent()
+            return self._agent_connection
+
+    def agent_keys(self) -> Any:
+        """Keys offered by the shared agent socket.
+
+        One connection for the AuthManager's life; the read is serialized
+        because concurrent get_keys() on one Agent would interleave its
+        request and reply on the same socket. Only the read is locked -
+        the authentication that consumes the keys runs outside it.
+        """
+        with self._agent_lock:
+            return list(self.agent_connection.get_keys())
 
     def close(self) -> None:
         """Release the lazily-opened agent socket (reopen-on-demand)."""
-        if self._agent_connection is not None:
-            # Early Paramiko raised AttributeError closing an agent with no
-            # running ssh-agent (no .conn) - suppress and drop the reference
-            with contextlib.suppress(AttributeError):
-                self._agent_connection.close()
-            self._agent_connection = None
+        with self._agent_lock:
+            if self._agent_connection is not None:
+                # Early Paramiko raised AttributeError closing an agent with no
+                # running ssh-agent (no .conn) - suppress and drop the reference
+                with contextlib.suppress(AttributeError):
+                    self._agent_connection.close()
+                self._agent_connection = None
 
     @property
     def agent_available(self) -> bool:

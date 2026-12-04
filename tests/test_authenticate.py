@@ -151,3 +151,61 @@ def test_try_auth_hostname_peer_falls_through_to_name_matching():
     candidates = [("10.0.0.*", "net-only"), ("stub*", "name-match")]
     auth.try_auth(transport, candidates, as_password=True, auth_user="bob")
     assert transport.passwords == [("bob", "name-match")]
+
+
+_AGENT_SSH_CONFIG = {
+    # publickey only: no password branch, no IdentityFile loop (the list is
+    # explicitly empty so a real ~/.ssh/id_rsa on the test machine never
+    # enters the picture), and agent keys are the last candidate tried
+    "preferredauthentications": ["publickey"],
+    "identityfile": [],
+    "identitiesonly": "no",
+    "pubkeyauthentication": "yes",
+    "batchmode": "yes",
+}
+
+
+def test_agent_path_uses_one_shared_connection(monkeypatch):
+    # The old code tested the agent connection for truthiness - always
+    # true, bool(paramiko.Agent()) ignores SSH_AUTH_SOCK - then opened it
+    # through the property AND constructed a second Agent per host to use
+    # and close: two sockets per host at max_threads, on a machine that
+    # might have no agent at all.
+    opened = []
+
+    class _FakeAgent:
+        def __init__(self):
+            opened.append(self)
+            self.get_keys_calls = 0
+
+        def __bool__(self):
+            return True
+
+        def get_keys(self):
+            self.get_keys_calls += 1
+            return [object()]  # not a PKey: try_auth logs and skips it
+
+    monkeypatch.setattr(paramiko, "Agent", _FakeAgent)
+    monkeypatch.setenv("SSH_AUTH_SOCK", "/tmp/fake-agent.sock")
+    auth = _manager()
+    auth.authenticate(_StubTransport(), dict(_AGENT_SSH_CONFIG))
+    assert len(opened) == 1  # one shared connection, not one per host
+    assert opened[0].get_keys_calls == 1
+
+
+def test_agent_path_builds_nothing_when_ssh_auth_sock_is_unset(monkeypatch):
+    # agent_available short-circuits on the environment: with no
+    # SSH_AUTH_SOCK the property must never be consulted (it would open
+    # an Agent just to be asked whether an agent exists).
+    opened = []
+
+    class _BombAgent:
+        def __init__(self):
+            opened.append(self)
+            raise AssertionError("Agent constructed with SSH_AUTH_SOCK unset")
+
+    monkeypatch.setattr(paramiko, "Agent", _BombAgent)
+    monkeypatch.delenv("SSH_AUTH_SOCK", raising=False)
+    auth = _manager()
+    auth.authenticate(_StubTransport(), dict(_AGENT_SSH_CONFIG))
+    assert opened == []
