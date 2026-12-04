@@ -425,7 +425,21 @@ class KnownHosts:
                     if pending not in fresh._lines:
                         fresh._lines.append(pending)
                         lineno = len(fresh._lines) - 1
-                        entry = HostKeyEntry.from_line(pending, lineno)
+                        try:
+                            entry = HostKeyEntry.from_line(pending, lineno)
+                        except (UnreadableKey, TypeError) as e:
+                            # Lines this instance wrote should always parse,
+                            # but one that does not must not take the save -
+                            # and the connection waiting on it - down with
+                            # an unrelated-looking error. Same handling as
+                            # load(): log the reason, skip the index entry;
+                            # the line itself stays in _lines and is written.
+                            reason = e.args[0] if getattr(e, "args", None) else e
+                            logger.error(
+                                f"Skipping unloadable key line during save ({filename}:{int(lineno + 1):d}): "
+                                f"{pending} [{reason}]"
+                            )
+                            entry = None
                         if entry is not None:
                             fresh._index_entry(entry, lineno)
                 self._lines = fresh._lines

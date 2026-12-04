@@ -722,3 +722,35 @@ def test_exact_match_accepted_under_every_mode(tmp_path, strict):
     config = _sshconfig(path, str(tmp_path / "no_sys_file"), strict=strict)
     kh.verify_transport_key(_fake_transport(key), "pin.test", 22, config)
     assert len(Path(path).read_text().splitlines()) == 1  # nothing added
+
+
+def test_save_survives_a_pending_line_that_no_longer_parses(tmp_path, caplog, monkeypatch):
+    # _save_locked re-parses this instance's own appended lines when an
+    # external writer changed the file. from_line raises UnreadableKey on
+    # a line it cannot parse; before, that escaped save() -> add() ->
+    # verify_transport_key and took down the connection with an
+    # unrelated-looking error. Same handling as load(): log the reason,
+    # skip the index entry, still write the line.
+    import logging as _logging
+
+    key = paramiko.ECDSAKey.generate(curve=ec.SECP384R1())
+    path = _write_kh(tmp_path / "known_hosts", [_line(key, "h1")])
+    hosts = KnownHosts(path)
+    # External writer touches the file between load and save, so the
+    # add() below rebuilds from disk and re-parses its own pending line
+    Path(path).write_text(Path(path).read_text() + "other ssh-ed25519 BBBB\n")
+
+    real_from_line = HostKeyEntry.from_line
+
+    def poison(cls, line, lineno=None, filename=None):
+        if "h2" in str(line):
+            raise UnreadableKey("Invalid known_hosts line", line, lineno)
+        return real_from_line(line, lineno, filename)
+
+    monkeypatch.setattr(HostKeyEntry, "from_line", classmethod(poison))
+    with caplog.at_level(_logging.ERROR, logger="radssh.keys"):
+        hosts.add("h2", paramiko.ECDSAKey.generate(curve=ec.SECP384R1()))  # must not raise
+
+    written = Path(path).read_text()
+    assert "h2" in written  # the pending line was still persisted
+    assert any("during save" in record.getMessage() for record in caplog.records)
