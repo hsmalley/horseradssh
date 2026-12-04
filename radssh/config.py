@@ -11,11 +11,14 @@
 
 """Configuration file module"""
 
+import difflib
 import getpass
 import math
 import os
+import re
 import sys
 import warnings
+from dataclasses import dataclass
 from io import StringIO
 from typing import Any, TextIO
 
@@ -109,6 +112,9 @@ plugins=
 # Selectively disable plugins, if for some reason you want to
 # avoid loading some system (or user) plugins that normally load
 disable_plugins=
+# The alias plugin imports your local shell aliases by sourcing your
+# shell rc file in a subprocess at every startup - off unless you opt in
+plugin.alias.source=off
 
 # Options hostkey.verify and hostkey.known_hosts are obsoleted
 # in favor of using standard SSH Config settings StrictHostKeyChecking
@@ -148,6 +154,163 @@ try_auth_none=off
 # set in this configuration, using the syntax plugin.PLUGIN_NAME.KEYWORD=value
 plugin.star_tty.prompt_delay=5
 """
+
+
+@dataclass(frozen=True)
+class SettingSpec:
+    """Metadata for one settings key: what python -m radssh.setup needs
+    to display, edit, and validate it.
+
+    kind is one of "str" (free text, including list-valued settings),
+    "int", "float", "bool" (on/off), or "choice" (one of choices).
+    Defaults are deliberately absent: they live in default_config and
+    load_default_settings(), so there is one source of truth to drift
+    against, not two.
+    """
+
+    kind: str
+    help: str
+    choices: tuple[str, ...] = ()
+
+
+# Every settings key the setup editor offers, in template order. Keys a
+# plugin reads out of the settings dict but the embedded defaults never
+# provide (the plugin ships its own fallback) are listed too, so the
+# editor can set them. A test pins this dict to load_default_settings()
+# and the config-settings reference: a new setting that skips one of
+# the three fails the suite instead of hiding from the editor.
+settings_schema: dict[str, SettingSpec] = {
+    "loglevel": SettingSpec(
+        "choice",
+        "CRITICAL|ERROR|WARNING|INFO|DEBUG for the session and Paramiko logs",
+        ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"),
+    ),
+    "shell.prompt": SettingSpec("str", "Prompt shown at each command line"),
+    "shell.console": SettingSpec(
+        "choice",
+        "color, monochrome, or module.function formatter from a loaded plugin",
+        ("color", "monochrome"),
+    ),
+    "stalled_job_buffer": SettingSpec(
+        "int", "Keep last N lines of output for in-flight jobs on Ctrl-C (0 = off)"
+    ),
+    "show_altered_commands": SettingSpec(
+        "bool", "Report when a plugin alters your command before executing"
+    ),
+    "auto_tty": SettingSpec("bool", "Enter *tty when the cluster has exactly one ready host"),
+    "max_threads": SettingSpec("int", "Upper bound on the connection/command thread pool"),
+    "connect.retries": SettingSpec(
+        "int", "Automatic re-attempts for transient connect failures (0 disables)"
+    ),
+    "connect.retry_delay": SettingSpec(
+        "float", "Base seconds between connect retries, doubled and jittered per attempt"
+    ),
+    "logdir": SettingSpec("str", "Session log directory; %Y%m%d... strftime elements expand"),
+    "log_out": SettingSpec("str", "Combined stdout log filename in logdir (empty turns it off)"),
+    "log_err": SettingSpec("str", "Combined stderr log filename in logdir (empty turns it off)"),
+    "historyfile": SettingSpec("str", "Command history file, saved across sessions"),
+    "output_mode": SettingSpec(
+        "choice", "How host output is presented", ("stream", "ordered", "off")
+    ),
+    "ordered_placeholder": SettingSpec(
+        "bool", "Show [No Output] placeholder for silent hosts in ordered mode"
+    ),
+    "character_encoding": SettingSpec("str", "Output encoding (default: sys.stdout.encoding)"),
+    "quota.time": SettingSpec(
+        "float", "Abort a command after this many seconds of silence (0 = unlimited)"
+    ),
+    "quota.lines": SettingSpec("int", "Abort a command after this many lines (0 = unlimited)"),
+    "quota.bytes": SettingSpec(
+        "int", "Abort after this many bytes per host; 0 keeps all output in memory"
+    ),
+    "username": SettingSpec(
+        "str", "Login name for SSH sessions (default: $SSH_USER, $USER, $USERNAME, OS login)"
+    ),
+    "authfile": SettingSpec("str", "AuthFile path (supplemental keys and passwords)"),
+    "socket.timeout": SettingSpec("float", "Socket/read timeout in seconds"),
+    "keepalive": SettingSpec("int", "Seconds between keepalive probes"),
+    "domains": SettingSpec(
+        "str", "Space-separated DNS suffixes *auth retries when a hostname stops resolving"
+    ),
+    "plugins": SettingSpec("str", "Plugin directories to load, separated by ;"),
+    "disable_plugins": SettingSpec("str", "Plugin names to skip, separated by ,"),
+    "plugin.alias.source": SettingSpec(
+        "bool", "on: import local shell aliases at startup by sourcing your shell rc file"
+    ),
+    "ssh_config": SettingSpec(
+        "str", "OpenSSH config file read for connection and host-key settings"
+    ),
+    "user.settings": SettingSpec(
+        "str", "User settings file path; blank disables user settings and command-line options"
+    ),
+    "commands.forbidden": SettingSpec("str", "Commands the shell refuses to run, comma-separated"),
+    "commands.restricted": SettingSpec(
+        "str", "Commands run only after typing 100% at STOP, comma-separated"
+    ),
+    "force_tty": SettingSpec(
+        "str", "SSH server version strings that need a forced tty, comma-separated"
+    ),
+    "force_tty.signon": SettingSpec("str", "Command issued at signon for forced-tty hosts"),
+    "force_tty.signoff": SettingSpec("str", "Command issued at signoff for forced-tty hosts"),
+    "try_auth_none": SettingSpec("bool", "on: send an initial auth-none probe (OpenSSH 4.3)"),
+    "plugin.star_tty.prompt_delay": SettingSpec("float", "Seconds before the *tty prompt appears"),
+    "plugin.star_tty.rc_file": SettingSpec("str", "File of startup commands for *tty"),
+    "plugin.sftp.script_exec": SettingSpec(
+        "str", "Wrapper for scripts pushed by *push/*run; %s receives the command"
+    ),
+    "plugin.sftp.temp_dir": SettingSpec(
+        "str", "Remote directory *push/*run place the script in (plugin default: /tmp)"
+    ),
+    "plugin.star_cd.paths": SettingSpec("str", "Extra $PATH entries appended remotely"),
+    "genders_file": SettingSpec(
+        "str", "Path to the genders database (top-level key, not plugin.genders.*)"
+    ),
+}
+
+# shell.console accepts a plugin formatter as module.function; the other
+# choice settings are closed lists.
+_formatter_form = re.compile(r"^[A-Za-z_]\w*\.\w+$")
+
+
+def validate_setting(key: str, value: str) -> str | None:
+    """Return None when value is acceptable for key, else the reason.
+
+    Same tolerance rules the shell applies: plugin.* keys are free
+    (plugins read them themselves), obsolete keys name their replacement,
+    and an unknown key gets the closest real name - a setup tool that
+    writes a typo into a file is worse than one that refuses to.
+    """
+    if key in obsoleted:
+        return f"[{key}] is obsolete and ignored - {obsoleted[key]}"
+    spec = settings_schema.get(key)
+    if spec is None:
+        if key.startswith("plugin."):
+            return None
+        close = difflib.get_close_matches(key, list(settings_schema), n=1)
+        hint = f"; did you mean [{close[0]}]" if close else ""
+        return f"unknown setting [{key}] - no RadSSH setting by that name{hint}"
+    if spec.kind == "bool" and value not in ("on", "off"):
+        return f"{key} must be on or off, not {value!r}"
+    if (
+        spec.kind == "choice"
+        and value not in spec.choices
+        and not (key == "shell.console" and _formatter_form.match(value))
+    ):
+        options = "|".join(spec.choices)
+        return f"{key} must be one of {options}, not {value!r}"
+    if spec.kind == "int" and (not _finite(value) or float(value) != int(float(value))):
+        return f"{key} must be a whole number, not {value!r}"
+    if spec.kind == "float" and not _finite(value):
+        return f"{key} must be a number, not {value!r}"
+    return None
+
+
+def _finite(value: str) -> bool:
+    """True when value parses as a finite float (nan/inf are not settings)."""
+    try:
+        return math.isfinite(float(value))
+    except TypeError, ValueError:
+        return False
 
 
 def load_settings_file(f: TextIO) -> dict[str, str]:
