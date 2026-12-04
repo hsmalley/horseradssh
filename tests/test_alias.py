@@ -19,6 +19,15 @@ def _clean_state():
     alias_plugin.last_command = ""
 
 
+@pytest.fixture
+def alias_source_on():
+    """The opt-in plugin.alias.source=on; loading tests only exercise the
+    rc-sourcing path when the setting enables it."""
+    alias_plugin.settings["source"] = "on"
+    yield
+    alias_plugin.settings["source"] = "off"
+
+
 def _home_with(tmp_path, monkeypatch, filename, content):
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
@@ -26,7 +35,7 @@ def _home_with(tmp_path, monkeypatch, filename, content):
     monkeypatch.setenv("HOME", str(home))
 
 
-def test_init_loads_aliases_from_bashrc(tmp_path, monkeypatch):
+def test_init_loads_aliases_from_bashrc(tmp_path, monkeypatch, alias_source_on):
     _home_with(
         tmp_path,
         monkeypatch,
@@ -37,7 +46,7 @@ def test_init_loads_aliases_from_bashrc(tmp_path, monkeypatch):
     assert alias_plugin.aliases == {"ll": "ls -l", "gs": "git status"}
 
 
-def test_init_strips_prefix_on_the_sh_profile_path_too(tmp_path, monkeypatch):
+def test_init_strips_prefix_on_the_sh_profile_path_too(tmp_path, monkeypatch, alias_source_on):
     # bash prints `alias name='value'` (hence the sed on its two paths); the
     # sh path had no sed, so a shell emitting that reusable-input form left
     # keys as "alias ll", which the first-word match can never hit. bash,
@@ -50,7 +59,7 @@ def test_init_strips_prefix_on_the_sh_profile_path_too(tmp_path, monkeypatch):
     )
 
 
-def test_init_ignores_stray_stdout_lines(tmp_path, monkeypatch):
+def test_init_ignores_stray_stdout_lines(tmp_path, monkeypatch, alias_source_on):
     # Pre-fix: a line without "=" raised ValueError out of init() and
     # disabled the whole alias plugin for the session
     _home_with(
@@ -63,7 +72,7 @@ def test_init_ignores_stray_stdout_lines(tmp_path, monkeypatch):
     assert alias_plugin.aliases == {"ll": "ls -l"}
 
 
-def test_init_tolerates_unquoted_alias_values(tmp_path, monkeypatch):
+def test_init_tolerates_unquoted_alias_values(tmp_path, monkeypatch, alias_source_on):
     # Locks parser tolerance: bash, dash, and macOS sh were all probed and
     # quote even a plain `alias vi=vim`, but the format is shell-defined,
     # so value.strip()[1:-1] must not chop a bare word
@@ -72,7 +81,7 @@ def test_init_tolerates_unquoted_alias_values(tmp_path, monkeypatch):
     assert alias_plugin.aliases == {"vi": "vim"}
 
 
-def test_init_without_any_shell_file_loads_nothing(tmp_path, monkeypatch):
+def test_init_without_any_shell_file_loads_nothing(tmp_path, monkeypatch, alias_source_on):
     monkeypatch.setenv("HOME", str(tmp_path / "empty-home"))
     alias_plugin.init()
     assert alias_plugin.aliases == {}
@@ -104,7 +113,7 @@ def test_history_expansion_guards_do_not_crash():
     assert alias_plugin.command_listener("!999") is None
 
 
-def test_init_survives_a_hanging_shell_rc(monkeypatch, tmp_path):
+def test_init_survives_a_hanging_shell_rc(monkeypatch, tmp_path, alias_source_on):
     # rc sourcing is bounded: an rc file that prompts or hangs must not
     # stall shell startup forever
     (tmp_path / ".bashrc").write_text("alias ll='ls -l'\n")
@@ -122,7 +131,7 @@ def test_init_survives_a_hanging_shell_rc(monkeypatch, tmp_path):
     assert alias_plugin.aliases == {}  # skipped, not crashed
 
 
-def test_init_prefers_zshrc_when_zsh_is_the_shell(monkeypatch, tmp_path):
+def test_init_prefers_zshrc_when_zsh_is_the_shell(monkeypatch, tmp_path, alias_source_on):
     from types import SimpleNamespace
 
     (tmp_path / ".zshrc").write_text("alias zz='zig'\n")
@@ -153,7 +162,7 @@ def test_history_index_zero_and_negatives_stay_literal(monkeypatch):
     assert alias_plugin.command_listener("!1") == "first cmd"
 
 
-def test_init_keeps_rc_stderr_out_of_the_session(tmp_path, monkeypatch, capfd):
+def test_init_keeps_rc_stderr_out_of_the_session(tmp_path, monkeypatch, capfd, alias_source_on):
     # subprocess.run captured stdout only: anything .bashrc printed to
     # stderr (a broken prompt, a missing command) landed unprefixed in
     # the middle of the shell session, unattributed to its source.
@@ -167,3 +176,21 @@ def test_init_keeps_rc_stderr_out_of_the_session(tmp_path, monkeypatch, capfd):
     assert "ll" in alias_plugin.aliases  # stdout side still parsed
     captured = capfd.readouterr()
     assert "bashrc is broken" not in captured.err
+
+
+def test_init_does_not_source_rc_unless_opted_in(tmp_path, monkeypatch):
+    # The default contract: no plugin.alias.source=on means no subprocess
+    # and no aliases - the shell never sources a user rc file or rewrites
+    # typed commands behind the operator's back.
+    _home_with(
+        tmp_path,
+        monkeypatch,
+        ".bashrc",
+        "alias ll='ls -l'\n",
+    )
+    assert alias_plugin.settings.get("source") == "off"  # the shipped default
+    runs = []
+    monkeypatch.setattr(alias_plugin.subprocess, "run", lambda *a, **k: runs.append(a))
+    alias_plugin.init()
+    assert runs == []  # no shell was ever spawned
+    assert alias_plugin.aliases == {}

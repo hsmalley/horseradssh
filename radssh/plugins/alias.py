@@ -45,9 +45,20 @@ def star_history(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None
 last_command = ""
 aliases: dict[str, str] = {}
 
+# Sourcing a shell rc file at every startup spawns an interactive shell
+# and rewrites the first word of commands sent to the fleet, so it is an
+# opt-in: the shell fills this from plugin.alias.source=on.
+settings: dict[str, str] = {"source": "off"}
+
 
 def init(**kwargs: Any) -> None:
-    """Use subprocess to get shell to source a likely alias defining file"""
+    """Use subprocess to get shell to source a likely alias defining file.
+
+    Gated on plugin.alias.source=on - off by default, so a plain shell
+    never runs someone's rc files or silently rewrites typed commands.
+    """
+    if settings.get("source") != "on":
+        return
     # zsh first when it has an rc: a zsh user's bash files (from a shared
     # dotfile repo) rarely hold the aliases they actually use
     candidates = []
@@ -137,7 +148,7 @@ def print_aliases(cluster: Any, logdir: str | None, cmd: str, *args: str) -> Non
         for name, value in aliases.items():
             print(f"    {name} = '{value}'")
     else:
-        print("No local aliases loaded")
+        print("No local aliases loaded (opt in with plugin.alias.source=on in your settings file)")
 
 
 star_commands = {"*alias": print_aliases, "*history": star_history}
