@@ -612,3 +612,324 @@ def test_authenticate_allow_prompt_gates_the_passphrase_prompt(monkeypatch, tmp_
     auth2.authenticate(transport2, dict(base, batchmode="yes"))
     assert prompts == []
     assert transport2.pubkey_calls == []
+
+
+# --- mutation-audit survivors: AuthManager.try_auth -----------------------
+# 70 survivors: 6 were already dead from the authenticate-round tests
+# above; the tests below kill the rest. Equivalents, named so nobody
+# re-chases them: as_password's signature default (every caller passes it
+# positionally), allow_prompt's signature default (the three calls that omit
+# it take password paths that never import a key - the default is dead), the
+# "*" filter mutation (a star passes every filter tier anyway: the glob
+# parser raises into network parse raises into fnmatch(name, "*") -> True),
+# and _importKey's logger argument (every logger call in _importKey is
+# `if logger:`-guarded by design, so logger=None only skips diagnostics).
+
+
+def test_try_auth_defaults_to_the_managers_user():
+    # No auth_user argument: the candidate goes out as default_user, never
+    # as the None the fallback mutation leaves behind
+    calls = []
+
+    class T:
+        def is_active(self):
+            return True
+
+        def getpeername(self):
+            return ("198.51.100.5", 22)
+
+        def is_authenticated(self):
+            return bool(calls)
+
+        def auth_password(self, username, password):
+            calls.append((username, password))
+            return []
+
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    result = auth.try_auth(T(), [("*", "secret")], as_password=True)
+    assert calls == [("tester", "secret")]
+    assert result == "secret"
+
+
+def test_try_auth_reports_a_dropped_remote(caplog):
+    # A dead transport stops the walk with its own logged reason and None
+    import logging
+
+    class T:
+        def is_active(self):
+            return False
+
+    caplog.set_level(logging.ERROR, logger="radssh.auth")
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    result = auth.try_auth(T(), [("*", "x")], as_password=True, auth_user="bob")
+    assert result is None
+    assert any(
+        r.name == "radssh.auth" and r.getMessage() == "Remote dropped connection"
+        for r in caplog.records
+    )
+
+
+@pytest.mark.parametrize(
+    "peer, first_filter",
+    [
+        # three tiers of filter miss, one per continue site
+        (("198.51.100.5", 22), "192.0.2.*"),  # network glob miss
+        (("bastion.example.org", 22), "nowhere*"),  # unparseable peer: name AND peer miss
+        (("198.51.100.5", 22), "web1*"),  # glob and network miss, name miss
+        (("198.51.100.5", 22), "192.0.2.0/24"),  # network-form miss: ip not in net
+    ],
+)
+def test_try_auth_filter_misses_skip_to_the_next_candidate(peer, first_filter):
+    # a non-matching filter SKIPS to the next candidate - a break here
+    # stops the walk before the candidate that would have matched
+    class T:
+        name = "otherhost"
+
+        def __init__(self):
+            self.calls = []
+
+        def is_active(self):
+            return True
+
+        def getpeername(self):
+            return peer
+
+        def is_authenticated(self):
+            return bool(self.calls)
+
+        def auth_password(self, username, password):
+            self.calls.append((username, password))
+            return []
+
+    t = T()
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    auth.try_auth(
+        t, [(first_filter, "skipme"), ("*", "take-me")], as_password=True, auth_user="bob"
+    )
+    assert t.calls == [("bob", "take-me")]
+
+
+def test_try_auth_unusable_password_value_is_logged_and_skipped(caplog):
+    # A value whose str() raises is logged with the failure and the value's
+    # repr, and the walk continues to the next candidate
+    import logging
+
+    class BadStr:
+        def __str__(self):
+            raise RuntimeError("boom")
+
+    class T:
+        def __init__(self):
+            self.calls = []
+
+        def is_active(self):
+            return True
+
+        def getpeername(self):
+            return ("198.51.100.5", 22)
+
+        def is_authenticated(self):
+            return bool(self.calls)
+
+        def auth_password(self, username, password):
+            self.calls.append((username, password))
+            return []
+
+    t = T()
+    caplog.set_level(logging.DEBUG, logger="radssh.auth")
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    auth.try_auth(t, [("*", BadStr()), ("*", "good")], as_password=True, auth_user="bob")
+    assert t.calls == [("bob", "good")]
+    bad = [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "radssh.auth"
+        and r.getMessage().startswith("Unusable password value (boom): [")
+    ]
+    assert len(bad) == 1
+    assert "BadStr object" in bad[0]
+
+
+def test_try_auth_password_attempt_logs_mask_and_peer(caplog):
+    # The debug line masks the secret per character and names the peer's
+    # address - not its port, not None, not an unmasked byte
+    import logging
+
+    secret = "hunter2xyz"
+
+    class T:
+        name = "stubhost"
+
+        def is_active(self):
+            return True
+
+        def getpeername(self):
+            return ("198.51.100.5", 22)
+
+        def is_authenticated(self):
+            return True
+
+        def auth_password(self, username, password):
+            return []
+
+    caplog.set_level(logging.DEBUG, logger="radssh.auth")
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    auth.try_auth(T(), [("*", secret)], as_password=True, auth_user="bob")
+    expected = f"Trying password ({'*' * len(secret)}) for 198.51.100.5"
+    assert any(r.name == "radssh.auth" and r.getMessage() == expected for r in caplog.records)
+
+
+def test_try_auth_bounds_a_server_that_keeps_offering_password(caplog):
+    # The Force10 quirk: retry while the server keeps saying "password" -
+    # but bounded to four rounds, then a warning naming the user, then None
+    import logging
+
+    class T:
+        def __init__(self):
+            self.calls = []
+
+        def is_active(self):
+            return True
+
+        def getpeername(self):
+            return ("198.51.100.5", 22)
+
+        def is_authenticated(self):
+            return False  # never accepts: the bound is what is under test
+
+        def auth_password(self, username, password):
+            self.calls.append((username, password))
+            return ["password"]  # perpetual second stage
+
+    t = T()
+    caplog.set_level(logging.WARNING, logger="radssh.auth")
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    result = auth.try_auth(t, [("*", "pw")], as_password=True, auth_user="bob")
+    assert len(t.calls) == 4
+    assert result is None
+    assert any(
+        r.name == "radssh.auth"
+        and r.getMessage()
+        == "Server still offered a password stage after 4 rounds for bob; "
+        "giving up on this password"
+        for r in caplog.records
+    )
+
+
+def test_try_auth_key_attempt_logs_key_and_offers_the_real_key(caplog):
+    # The key path in one pass: the debug line names the key repr and the
+    # peer address, the REAL key object reaches auth_publickey for the
+    # requesting user, and the key is what a success returns
+    import logging
+
+    key = paramiko.RSAKey.generate(2048)
+
+    class T:
+        def __init__(self):
+            self.pubkey_calls = []
+
+        def is_active(self):
+            return True
+
+        def is_authenticated(self):
+            return bool(self.pubkey_calls)
+
+        def auth_publickey(self, username, k):
+            self.pubkey_calls.append((username, k))
+
+        def getpeername(self):
+            return ("198.51.100.5", 22)
+
+    t = T()
+    caplog.set_level(logging.DEBUG, logger="radssh.auth")
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    result = auth.try_auth(t, [(None, key)])
+    assert t.pubkey_calls == [("tester", key)]  # identity: real key, default user
+    assert result is key
+    assert any(
+        r.name == "radssh.auth"
+        and r.getMessage().startswith("Trying private key (")
+        and "RSA" in r.getMessage()  # stable across paramiko 4/5 repr styles
+        and r.getMessage().endswith(") for 198.51.100.5")
+        for r in caplog.records
+    )
+
+
+def test_try_auth_logs_and_skips_a_key_that_never_loaded(tmp_path, caplog):
+    # A deferred path whose import fails is logged WITH the path and the
+    # import's reason - never (None) - and the walk returns None instead
+    # of offering it
+    import logging
+
+    broken = tmp_path / "id_broken"
+    broken.write_text("not a key at all\n")
+
+    class T:
+        def __init__(self):
+            self.pubkey_calls = []
+
+        def is_active(self):
+            return True
+
+        def is_authenticated(self):
+            return bool(self.pubkey_calls)
+
+        def auth_publickey(self, username, k):
+            self.pubkey_calls.append((username, k))
+
+        def getpeername(self):
+            return ("198.51.100.5", 22)
+
+    t = T()
+    caplog.set_level(logging.ERROR, logger="radssh.auth")
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    auth.deferred_keys[str(broken)] = None  # the identity-scan shape
+    result = auth.try_auth(t, [(None, str(broken))])
+    assert result is None
+    assert t.pubkey_calls == []
+    skips = [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "radssh.auth" and r.getMessage().startswith(f"Skipping SSH key {broken} (")
+    ]
+    assert len(skips) == 1
+    assert not skips[0].endswith("(None)")
+
+    # already-loaded branch: a deferred path whose key IS loaded gets
+    # offered (a lost load reads None and skips instead)
+    key = paramiko.RSAKey.generate(2048)
+    auth2 = AuthManager("tester", auth_file=None, try_auth_none=False)
+    auth2.deferred_keys[str(broken)] = key
+    t2 = T()
+    result2 = auth2.try_auth(t2, [(None, str(broken))])
+    assert t2.pubkey_calls == [("tester", key)]
+    assert result2 is key
+
+
+def test_try_auth_a_filter_may_match_the_peer_string():
+    # Hostname peer that never parses as an IP (tunnel label / proxy
+    # socket): the filter falls through to name matching against BOTH the
+    # target name and the peer string - a peer-only match still offers
+    class T:
+        name = "somehost"
+
+        def __init__(self):
+            self.calls = []
+
+        def is_active(self):
+            return True
+
+        def getpeername(self):
+            return ("bastion.example.org", 22)
+
+        def is_authenticated(self):
+            return bool(self.calls)
+
+        def auth_password(self, username, password):
+            self.calls.append((username, password))
+            return []
+
+    t = T()
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    auth.try_auth(t, [("bastion*", "peer-hit")], as_password=True, auth_user="bob")
+    assert t.calls == [("bob", "peer-hit")]
