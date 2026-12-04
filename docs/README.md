@@ -4,20 +4,20 @@ HorseradSSH is a parallel SSH command runner (the import package is `radssh`). I
 
 This documentation is organized with the [Diátaxis](https://diataxis.fr/) framework: the four kinds of documentation you can use independently, so you can stop hunting for "the doc that explains X."
 
-| Page                                            | Diátaxis quadrant                                   | Choose it when…                                                                                    |
-| ----------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| [Tutorials](tutorials/getting-started.md)       | Tutorials                                           | You are learning RadSSH for the first time, and want a guided, hands-on path to a working session. |
-| [How-to guides](how-to/)                        | How-to guides                                       | You know RadSSH well enough to know what you want done, and need the recipe.                       |
-| [Reference](reference/)                         | Reference                                           | You need facts: a command, a setting, a signature, the exact file format.                          |
-| [Explanation](explanation/)                     | Explanation                                         | You want to understand why things are designed a certain way, or how the parts fit together.       |
-| [Planning](planning/00-vision-and-decisions.md) | Planning: vision, decisions, and the phased roadmap | You want to know what's planned, why, and what's decided versus open.                              |
+| Page                                                                        | Diátaxis quadrant                                   | Choose it when…                                                                                    |
+| --------------------------------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| [Tutorials](tutorials/getting-started.md)                                   | Tutorials                                           | You are learning RadSSH for the first time, and want a guided, hands-on path to a working session. |
+| [How-to guides](how-to/install.md)                                          | How-to guides                                       | You know RadSSH well enough to know what you want done, and need the recipe.                       |
+| [Reference](reference/faq.md)                                               | Reference                                           | You need facts: a command, a setting, a signature, the exact file format.                          |
+| [Explanation](explanation/architecture.md)                                  | Explanation                                         | You want to understand why things are designed a certain way, or how the parts fit together.       |
+| [Planning](https://github.com/hsmalley/horseradssh/tree/main/docs/planning) | Planning: vision, decisions, and the phased roadmap | You want to know what's planned, why, and what's decided versus open.                              |
 
 ## Quick orientation
 
 - **Never used RadSSH?** Start with the [getting started tutorial](tutorials/getting-started.md).
-- **Need to fix something specific?** Jump to [how-to guides](how-to/).
-- **Need exact facts?** Use the [reference](reference/)—commands, settings, formats, API signatures.
-- **Need to understand why?** Read [explanation](explanation/)—architecture, precedence, host keys, plugin model.
+- **Need to fix something specific?** Jump to [how-to guides](how-to/install.md).
+- **Need exact facts?** Use the [reference](reference/faq.md)—commands, settings, formats, API signatures.
+- **Need to understand why?** Read [explanation](explanation/architecture.md)—architecture, precedence, host keys, plugin model.
 
 ## Ground rules used by this documentation
 

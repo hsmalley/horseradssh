@@ -5,7 +5,7 @@
 PRE_COMMIT ?= uvx pre-commit
 PYTHON ?= .venv/bin/python
 
-.PHONY: help python setup lint format fix update-hooks sweep coverage
+.PHONY: help python setup lint format fix update-hooks sweep coverage docs
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -21,6 +21,9 @@ lint: ## Run every check against the whole tree
 
 coverage: ## Run the test suite with a branch-aware coverage report
 	$(PYTHON) -m pytest --cov --cov-report=term-missing
+
+docs: ## Serve the docs site locally at http://127.0.0.1:8000
+	uv run --group docs mkdocs serve
 
 sweep: ## Run the *command suite against a live podman fleet (real-SSH evidence)
 	$(PYTHON) benchmarks/star_sweep.py

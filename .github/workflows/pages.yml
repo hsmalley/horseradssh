@@ -1,0 +1,50 @@
+name: Pages
+
+on:
+  # The site deploys from the default branch only. A manual run deploys
+  # any ref without merging it (workflow_dispatch runs the workflow as it
+  # exists on the chosen ref) - useful to preview a docs change.
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# GitHub Pages publishes via OIDC: pages:write lets the deploy job push
+# the build, id-token:write mints the token Actions verifies, and
+# contents:read covers the checkout. Nothing else needs write access.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Serialize deploys: cancel-in-progress is false so an in-flight publish
+# finishes rather than leaving the site half-updated.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      # --only-group docs: the site is plain Markdown, so the radssh
+      # package and the dev tools (ruff/mypy/pytest) are not needed here -
+      # CI in ci.yml already gates the code on every push.
+      - run: uv sync --only-group docs --python 3.14
+      # --strict promotes every mkdocs warning (broken link, missing
+      # anchor) to a failure, so a bad link cannot ship to the site.
+      - run: uv run --no-sync mkdocs build --strict
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

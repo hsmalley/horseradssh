@@ -17,6 +17,9 @@ build/
 dist/
 *.egg-info/
 
+# MkDocs build output (`mkdocs build`; `make docs` serves without writing)
+site/
+
 # Virtual environments
 .venv/
 venv/

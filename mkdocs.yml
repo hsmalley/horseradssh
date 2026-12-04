@@ -1,0 +1,62 @@
+# MkDocs builds docs/ to the GitHub Pages site
+# (https://hsmalley.github.io/horseradssh/) via .github/workflows/pages.yml.
+# docs/ stays the single source of truth: the same Markdown GitHub serves,
+# with no site-only pages.
+
+site_name: HorseradSSH
+site_description: A spicier and faster RadSSH - a parallel SSH command runner.
+site_url: https://hsmalley.github.io/horseradssh/
+repo_url: https://github.com/hsmalley/horseradssh
+repo_name: hsmalley/horseradssh
+edit_uri: edit/main/docs/
+
+# Internal working notes stay in git but off the published site: the
+# planning tree and the open-work list are repo artifacts, not user
+# documentation. Pages that would link into them link to github.com
+# instead (docs/README.md, docs/explanation/migration-and-roadmap.md),
+# which keeps `mkdocs build --strict` link-clean.
+exclude_docs: |
+  planning/
+  TODO.md
+
+theme:
+  name: material
+  language: en
+  features:
+    - content.code.copy
+
+markdown_extensions:
+  - admonition
+  - pymdownx.superfences
+  - toc:
+      permalink: true
+
+# Every buildable page is listed: an unlisted page still ships, just
+# unreachable from the nav. Order within each quadrant follows how a
+# reader meets the material, not the alphabet.
+nav:
+  - Home: README.md
+  - Tutorials:
+      - Get started with RadSSH: tutorials/getting-started.md
+  - How-to guides:
+      - Install: how-to/install.md
+      - Connect through a jump host: how-to/connect-through-a-jump-host.md
+      - Customize configuration: how-to/customize-configuration.md
+      - Secure credentials: how-to/secure-credentials.md
+      - Troubleshoot: how-to/troubleshoot.md
+      - Script with the API: how-to/script-with-the-api.md
+      - Write a plugin: how-to/write-a-plugin.md
+  - Reference:
+      - StarCommands: reference/star-commands.md
+      - Configuration settings: reference/config-settings.md
+      - CLI modules: reference/cli-modules.md
+      - API: reference/api.md
+      - AuthFile format: reference/authfile-format.md
+      - FAQ: reference/faq.md
+  - Explanation:
+      - Architecture: explanation/architecture.md
+      - Design principles: explanation/design-principles.md
+      - Configuration precedence: explanation/configuration-precedence.md
+      - Host key verification: explanation/host-key-verification.md
+      - Plugin architecture: explanation/plugin-architecture.md
+      - Migration and roadmap: explanation/migration-and-roadmap.md

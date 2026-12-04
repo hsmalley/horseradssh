@@ -41,6 +41,13 @@ Repository = "https://github.com/hsmalley/horseradssh"
 horseradssh = "radssh.shell:radssh_shell_main"
 
 [dependency-groups]
+# Docs site build (make docs, .github/workflows/pages.yml). Deliberately
+# not in dev: a plain `uv sync` stays lean, and only the docs workflow and
+# `uv run --group docs` opt in.
+docs = [
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+]
 dev = [
     "pytest>=8",
     "pytest-cov>=5",
