@@ -124,3 +124,20 @@ def test_shell_entry_resets_accept_all_keys(monkeypatch):
     monkeypatch.setattr(kh, "unconditional_add", True)
     _run_shell(monkeypatch, [])  # no commands: EOF on the first prompt
     assert kh.unconditional_add is False
+
+
+def test_forbidden_list_tolerates_spaces_after_commas(monkeypatch, capsys):
+    # "vi, reboot" split to ["vi", " reboot"] and never matched reboot:
+    # the safeguard slid past a configured entry (round-2 P3)
+    run_calls = _run_shell(monkeypatch, ["reboot", ""], forbidden="vi, reboot")
+    out = capsys.readouterr().out
+    assert "You really don't want to run reboot" in out
+    assert run_calls == []
+
+
+def test_playback_lines_drop_their_trailing_newline(monkeypatch, capsys):
+    # recorded lines carry "\n"; CommandResult.command and session.commands
+    # must not (round-2 P3)
+    run_calls = _run_shell(monkeypatch, [""], playback=iter(["uptime\n"]))
+    capsys.readouterr()
+    assert run_calls == [("uptime", None)]

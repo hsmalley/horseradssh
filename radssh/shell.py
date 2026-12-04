@@ -176,7 +176,7 @@ def shell(
         try:
             if playbackfile:
                 try:
-                    cmd = next(playbackfile)
+                    cmd = next(playbackfile).rstrip("\r\n")
                     print("{} {}".format(defaults["shell.prompt"], cmd.strip()))
                     # Recorded lines are already post-rewrite; safeguards
                     # still get the same line the recorder checked
@@ -197,7 +197,9 @@ def shell(
                 # Feed command line to any registered listeners from plugins
                 for feed in command_listeners:
                     feed_result = feed(cmd)
-                    if feed_result:
+                    # `is not None`, not truthiness: a listener returning
+                    # "" means "swallow this line", not "no change"
+                    if feed_result is not None:
                         if defaults["show_altered_commands"] == "on":
                             cluster.console.message(
                                 f'Command modified from "{cmd}" to "{feed_result}"'
@@ -211,10 +213,14 @@ def shell(
             safeguard_args = raw_cmd.split()
             if safeguard_args:
                 initial_command = _safeguard_target(safeguard_args)
-                if initial_command in defaults["commands.forbidden"].split(","):
+                # strip() the configured lists: "tar, reboot" must still
+                # contain reboot - a space after the comma used to miss
+                forbidden = {c.strip() for c in defaults["commands.forbidden"].split(",")}
+                restricted = {c.strip() for c in defaults["commands.restricted"].split(",")}
+                if initial_command in forbidden:
                     print(f"You really don't want to run {initial_command} without a TTY, do you?")
                     continue
-                if initial_command in defaults["commands.restricted"].split(","):
+                if initial_command in restricted:
                     print(
                         f'STOP! "{initial_command}" is listed as a restricted command (Potentially dangerous)'
                     )
@@ -564,8 +570,12 @@ def radssh_shell_main() -> None:
     _warn_unknown_settings(cmdline_options, defaults)
     defaults.update(cmdline_options)
 
-    if "socket.timeout" in defaults:
-        socket.setdefaulttimeout(float(defaults["socket.timeout"]))
+    if defaults.get("socket.timeout"):
+        try:
+            socket.setdefaulttimeout(float(defaults["socket.timeout"]))
+        except ValueError:
+            # "" (or a typo) used to raise ValueError straight out of startup
+            print(f'Ignoring non-numeric socket.timeout "{defaults["socket.timeout"]}"')
 
     # Setup Logging
     logformat = "%(asctime)s %(levelname)-8s [%(name)s:%(thread)08X] %(message)s"
@@ -599,7 +609,7 @@ def radssh_shell_main() -> None:
         os.path.join(package_dir, "plugins"),
         os.path.join(package_dir, "extra_plugins"),
     ]
-    disable_plugins = defaults["disable_plugins"].split(",")
+    disable_plugins = [p.strip() for p in defaults["disable_plugins"].split(",") if p.strip()]
     plugin_dirs = [x for x in defaults["plugins"].split(";") if x]
     plugin_dirs.extend(system_plugin_dirs)
 

@@ -1071,3 +1071,31 @@ def test_close_connections_releases_the_auth_agent(monkeypatch):
     monkeypatch.setattr(cluster.auth, "close", lambda: closed.append(True))
     cluster.close_connections()
     assert closed == [True]
+
+
+def test_duplicate_host_labels_connect_once(monkeypatch):
+    # Two jobs for one label overwrote connections[label] and leaked the
+    # transport the first established; host_specs kept the LAST spec while
+    # the FIRST transport stayed - now one job, first spec wins (P3)
+    calls = []
+
+    def worker(host, conn, auth, sshconfig=None):
+        calls.append((host, conn))
+        # duck-typed stand-in: close_connection skips non-paramiko values,
+        # and update_connections gets the surface it pokes
+        return SimpleNamespace(
+            is_authenticated=lambda: True,
+            is_active=lambda: True,
+            set_keepalive=lambda i: None,
+        )
+
+    monkeypatch.setattr(ssh, "connection_worker", worker)
+    cluster = ssh.Cluster(
+        [("h1", "first.example"), ("h1", "second.example")],
+        defaults={"ssh_config": ""},
+    )
+    try:
+        assert calls == [("h1", "first.example")]
+        assert cluster.host_specs == {"h1": "first.example"}
+    finally:
+        cluster.close_connections()

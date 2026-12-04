@@ -145,3 +145,16 @@ def test_keyboard_interrupt_in_listener_is_survived(defaults, monkeypatch, capsy
     assert "Ctrl-C: command aborted." in capsys.readouterr().out
     assert cluster.ran == []  # the interrupted line never ran
     assert cluster.closed  # loop kept going until input() ended
+
+
+def test_listener_returning_empty_string_swallows_the_line(defaults, monkeypatch):
+    # `if feed_result:` treated "" as "no change" and ran the original
+    # line; is-not-None means "" = swallow (round-2 P3)
+    cluster = _RecordingCluster()
+    shell_mod.command_listeners.append(lambda cmd: "")
+    try:
+        _run_interactive(cluster, ["hostname"], defaults, monkeypatch)
+    finally:
+        shell_mod.command_listeners.clear()
+    assert cluster.ran == []
+    assert cluster.closed

@@ -630,10 +630,15 @@ def exec_command(
             return_code = 0
         if failure is not None:
             process_completion = f"*** Failed: {failure} ***"
-        if stdout.discards:
-            dropped = int(stdout.discards)
-            logging.getLogger("radssh").warning("StreamBuffer encountered %d discards", dropped)
-            process_completion += f"StreamBuffer encountered {dropped:d} discards"
+        dropped = int(stdout.discards) + int(stderr.discards)
+        if dropped:
+            logging.getLogger("radssh").warning(
+                "%d output lines dropped with the console queue full", dropped
+            )
+            # leading space: appended straight after "*** Complete ***", the
+            # status used to read "...***StreamBuffer..." (round-2 P3), and
+            # stderr's discards counted nowhere at all
+            process_completion += f" StreamBuffer encountered {dropped:d} discards"
             if streamQ is not None:
                 # The console queue was full - which is exactly why those lines
                 # were dropped - so this notice takes the blocking put: unlike
@@ -749,8 +754,11 @@ class Cluster:
         self.user_abort = threading.Event()
         self.connections: dict[str, Any] = {}
         # Original (label, conn) pairs, kept so reconnects reuse the addressing
-        # the session started with instead of re-deriving it from the label
-        self.host_specs = dict(hostlist)
+        # the session started with instead of re-deriving it from the label.
+        # Filled FIRST-wins by the connect loop below: a duplicate label
+        # submits one connection (two jobs overwrote connections[label] and
+        # leaked the transport the first one established)
+        self.host_specs: dict[str, Any] = {}
         self.connect_timings: dict[str, float] = {}
         self.mux = {}
         self.reverse_port: dict[str, int] = {}
@@ -786,7 +794,15 @@ class Cluster:
                     "Unable to process system ssh_config file (%s): %s", system_config, e
                 )
 
+        submitted: set[str] = set()
         for label, conn in hostlist:
+            if label in submitted:
+                logging.getLogger("radssh.connection").warning(
+                    "Duplicate host label %s - later entry ignored", label
+                )
+                continue
+            submitted.add(label)
+            self.host_specs[label] = conn
             conn_config = self.get_ssh_config(label, conn)
             if mux:
                 for idx, mux_var in enumerate(mux.get(label, [])):

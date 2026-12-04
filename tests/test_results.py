@@ -95,7 +95,7 @@ def test_presumed_complete_counts_as_ok_and_keeps_detail():
 def test_appended_diagnostics_do_not_break_marker_match():
     # exec_command concatenates StreamBuffer discard notes directly onto
     # the marker; matching is prefix-based so the note survives verbatim.
-    detail = "*** Complete ***StreamBuffer encountered 2 discards"
+    detail = "*** Complete *** StreamBuffer encountered 2 discards"
     record = HostResult.from_job("alpha", _command_job(detail=detail))
     assert record.status == "ok"
     assert record.detail == detail
