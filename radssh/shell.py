@@ -707,22 +707,33 @@ def radssh_shell_main() -> None:
     # Do the connections if needed, offer names to plugin lookup() functions
     hosts = []
     for arg in connect_list:
+        claimed_empty = False
         for helper, resolver in loaded_plugins.items():
             if hasattr(resolver, "lookup"):
                 try:
-                    cluster = resolver.lookup(arg)
-                    if cluster:
+                    found = resolver.lookup(arg)
+                    # A generator is unconditionally truthy, so the result
+                    # must be materialized before any `if`: an empty one
+                    # (a comment-only hosts file) used to count as a hit,
+                    # and the break skipped the literal-dial fallback
+                    # below - the host vanished without a word. None means
+                    # the plugin declines the arg and never claims it.
+                    resolved = list(found) if found is not None else None
+                    if resolved:
                         logger.debug("%s expanded by %s", arg, helper)
-                        for label, host, conn in cluster:
+                        for label, host, conn in resolved:
                             if conn:
                                 hosts.append((label, conn))
                             else:
                                 hosts.append((label, host))
                         break
+                    if resolved == []:
+                        claimed_empty = True
                 except Exception as e:
                     logger.error("Exception looking up %s via %s: %r", arg, helper, e)
-                    cluster = None
         else:
+            if claimed_empty:
+                logger.warning("%s matched no hosts - dialing it literally", arg)
             hosts.append((arg, None))
 
     # Almost done with all the preliminary setup steps...

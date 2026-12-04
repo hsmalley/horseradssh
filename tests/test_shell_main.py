@@ -147,3 +147,56 @@ def test_main_rejects_an_unknown_loglevel(main_env, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["radssh", "box1.example.com"])
     with pytest.raises(RuntimeError, match="loglevel"):
         shell_mod.radssh_shell_main()
+
+
+def test_main_dials_the_arg_when_a_plugin_lookup_yields_nothing(
+    main_env, monkeypatch, caplog, tmp_path
+):
+    # file_lookup returns a generator - unconditionally truthy - even when
+    # the file holds nothing but comments. `if cluster:` counted that as a
+    # hit, broke the plugin loop, and the for/else fallback never dialed
+    # the arg: "Connecting to 0 hosts" with no explanation. The arg must
+    # still be dialed literally, and the empty claim must be said out loud.
+    import logging
+
+    hosts_file = tmp_path / "hosts.txt"
+    hosts_file.write_text("# only comments here\n")
+    captured = []
+    original_init = _FakeCluster.__init__
+
+    def capture(self, hostlist, *args, **kwargs):
+        # jumpbox.init passes auth positionally
+        original_init(self, hostlist, *args, **kwargs)
+        captured.append(list(self.hostlist))
+
+    monkeypatch.setattr(_FakeCluster, "__init__", capture)
+    monkeypatch.setattr(sys, "argv", ["radssh", str(hosts_file)])
+    with caplog.at_level(logging.WARNING, logger="radssh"):
+        shell_mod.radssh_shell_main()
+    # jumpbox.init also builds an (empty) Cluster at plugin load, so look
+    # for the entry in any captured hostlist, not just the first
+    assert any((str(hosts_file), None) in cluster for cluster in captured)
+    assert any("matched no hosts" in record.getMessage() for record in caplog.records)
+
+
+def test_main_still_expands_a_plugin_lookup_that_yields_hosts(main_env, monkeypatch, tmp_path):
+    # The other half of the contract: a non-empty lookup still claims the
+    # arg and the literal name is NOT dialed alongside it.
+    hosts_file = tmp_path / "hosts_full.txt"
+    hosts_file.write_text("box1.example.org\nbox2.example.org\n")
+    captured = []
+    original_init = _FakeCluster.__init__
+
+    def capture(self, hostlist, *args, **kwargs):
+        # jumpbox.init passes auth positionally
+        original_init(self, hostlist, *args, **kwargs)
+        captured.append(list(self.hostlist))
+
+    monkeypatch.setattr(_FakeCluster, "__init__", capture)
+    monkeypatch.setattr(sys, "argv", ["radssh", str(hosts_file)])
+    shell_mod.radssh_shell_main()
+    expanded = [cluster for cluster in captured if cluster]
+    assert expanded  # jumpbox's cluster is empty; the main one must not be
+    assert ("box1.example.org", "box1.example.org") in expanded[0]
+    assert ("box2.example.org", "box2.example.org") in expanded[0]
+    assert str(hosts_file) not in [label for label, _host in expanded[0]]

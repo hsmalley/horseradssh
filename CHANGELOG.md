@@ -24,6 +24,8 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 - **`HostResult.from_job` tolerates odd result shapes:** `.status`/`.return_code`/`.command` read through `getattr`, matching the bytes normalization `_as_bytes` already promised for the same plugin-parked payloads.
 - **LocalCommand's pre-auth timing is documented** in `run_local_command` and the config reference: HorseradSSH runs it right after the socket opens; OpenSSH runs it after the session is established.
 
+- **A plugin lookup that matches nothing no longer drops the host:** plugin `lookup()` functions return generators, and a generator is always truthy: `if cluster:` counted a comment-only hosts file as a hit, broke out of the plugin loop, and skipped the literal-dial fallback. The host vanished from the connect list (`Connecting to 0 hosts`) with no explanation. Results are materialized before the truthiness test; a claim that yields nothing logs `matched no hosts`, and the name is then dialed as typed.
+
 ## [2.1.1] - 2026-12-03
 
 Cut the same day as 2.1.0: hardening fixes across the shell, auth, `known_hosts`, and plugins, each pinned by a regression test.
