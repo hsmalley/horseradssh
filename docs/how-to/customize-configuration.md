@@ -51,7 +51,7 @@ Uncomment the lines you want to change, and set values. Some useful starting poi
 - `logdir=session_%Y%m%d_%H%M%S`—session logging directory (expands datetime elements)
 - `show_altered_commands=on`—print when a plugin changes your command
 - `plugin.star_tty.prompt_delay=10`—slower `*tty` prompt delay
-- `quota.bytes=10485760`—cap captured output per host at 10 MiB; the default `0` keeps every host's full output in memory
+- `quota.bytes=10485760`—raise the per-host capture cap from the default 4 MiB to 10 MiB; `0` keeps every host's full output in memory
 
 Full list of settings: [Reference → Configuration settings](../reference/config-settings.md).
 

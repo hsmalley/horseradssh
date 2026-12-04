@@ -74,7 +74,7 @@ The built-in registry in `radssh/star_commands.py` also exposes `*?` as an alias
 `*quota` sets or prints three independent limits, each in seconds/bytes/lines:
 
 - `time`—abort a command if no output arrives for this many seconds (`0` = unlimited)
-- `bytes`—abort if total output exceeds this many bytes (`0` = unlimited)
+- `bytes`—abort a host whose output exceeds this many bytes (default `4194304`; `0` = unlimited)
 - `lines`—abort if output exceeds this many lines (`0` = unlimited)
 
 ## Chunk settings

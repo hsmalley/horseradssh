@@ -36,8 +36,9 @@ def test_settings_handles_dotted_names():
     old = cluster.quota.time_limit
     with cluster.settings(**{"quota.time_limit": 5}):
         assert cluster.quota.time_limit == 5
-        # Sibling attributes are untouched
-        assert cluster.quota.byte_limit == 0
+        # Sibling attributes are untouched: byte_limit still holds the
+        # shipped default (4 MiB), not the override and not 0
+        assert cluster.quota.byte_limit == 4194304
     assert cluster.quota.time_limit == old
 
 

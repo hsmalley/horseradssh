@@ -84,13 +84,15 @@ Anything else in the file is ignored. `ProxyJump` isn't ignored, though—it isn
 
 ## Quotas
 
-| Setting       | Default | Description                                                                                              |
-| ------------- | ------- | -------------------------------------------------------------------------------------------------------- |
-| `quota.time`  | `0`     | Abort after this many seconds of silence (`0` = unlimited; fractional values such as `0.5` are accepted) |
-| `quota.bytes` | `0`     | Abort after this many bytes of output (`0` = unlimited)                                                  |
-| `quota.lines` | `0`     | Abort after this many lines of output (`0` = unlimited)                                                  |
+| Setting       | Default   | Description                                                                                              |
+| ------------- | --------- | -------------------------------------------------------------------------------------------------------- |
+| `quota.time`  | `0`       | Abort after this many seconds of silence (`0` = unlimited; fractional values such as `0.5` are accepted) |
+| `quota.bytes` | `4194304` | Abort after this many bytes per host (`0` = unlimited)                                                   |
+| `quota.lines` | `0`       | Abort after this many lines of output (`0` = unlimited)                                                  |
 
-With `quota.bytes=0` (the default), each host's complete stdout and stderr stays in memory for the whole command: N hosts running a chatty command is the memory cost of the session. Set a bytes cap before running heavy commands across a large fleet.
+The default `quota.bytes=4194304` (4 MiB) bounds each host's captured stdout and stderr: a host over the cap ends with a `*** Byte Limit (4194304) Reached ***` marker while every other host completes, instead of the session holding that host's full output. The cap is per host, so session memory worst-case is N times the cap—4 GiB at the 1,000-host fleet the defaults assume. Set `quota.bytes=0` to keep every host's complete output in memory for the whole command, or raise the cap before a command you know runs chatty across the fleet.
+
+`*get` and `*tar`/`*tgz`/`*tbz` run with the cap suspended: file bytes travel through the same captured stdout, and a mid-transfer abort would truncate the archive—or, for `*get`, silently skip the file, since the disk write only happens on exit code 0. Those transfers are as large as the file being fetched.
 
 ## Plugins and auth
 

@@ -75,6 +75,14 @@ def test_auto_tty_present_in_embedded_defaults():
     assert settings.get("auto_tty") == "off"
 
 
+def test_quota_bytes_default_is_four_mib():
+    # 4 MiB per host (2026-12-04): N times the cap is the session's memory
+    # worst case — 4 GiB at the assumed 1,000 hosts. Pinned because "0"
+    # would silently restore unbounded in-memory retention per host.
+    settings = config.load_default_settings()
+    assert settings.get("quota.bytes") == "4194304"
+
+
 def test_load_settings_with_no_files_returns_defaults(isolated_home):
     # The common path: no system file, no user file. Missing files must
     # fall through to the embedded defaults, not raise.

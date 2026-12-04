@@ -215,9 +215,12 @@ def star_get(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     dest = os.path.join(logdir, "files")
     print(f"Collecting files into {os.path.abspath(dest)}")
 
-    # Per-file collection should not stream to the screen; the settings
-    # context manager puts output_mode back even if a transfer fails
-    with cluster.settings(output_mode="off"):
+    # Per-file collection should not stream to the screen, and file bytes
+    # ride the same captured stdout the byte cap counts: a mid-transfer
+    # abort leaves return_code unset and the write below never happens, so
+    # the cap is suspended for the transfer. The settings context manager
+    # restores both values even if a transfer fails
+    with cluster.settings(output_mode="off", **{"quota.byte_limit": 0}):
         for filename in args:
             print(f"Getting {filename}...")
             namepart = os.path.split(filename)[1]

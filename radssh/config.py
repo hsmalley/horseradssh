@@ -88,9 +88,11 @@ ordered_placeholder=on
 
 # Avoiding runaway commands with either too much output, or
 # waiting indefinitely at a user prompt...
+# quota.bytes is per host: 4 MiB stops one chatty host ballooning the
+# session (N x cap is the session's worst case); 0 keeps all output in memory
 quota.time=0
 quota.lines=0
-quota.bytes=0
+quota.bytes=4194304
 
 # Connection & Authentication Options
 # Username defaults via default_username(): $SSH_USER, $USER, $USERNAME,

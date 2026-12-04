@@ -48,7 +48,11 @@ def tar_command(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     try:
         print(remote_command)
         tar_number = next(tar_sequence)
-        res = cluster.run_command(remote_command)
+        # Archive bytes ride captured stdout like any command output: the
+        # per-host byte cap is suspended for the transfer so a large archive
+        # is not cut off mid-stream, and restored with the console quiet state
+        with cluster.settings(**{"quota.byte_limit": 0}):
+            res = cluster.run_command(remote_command)
         for host, job in res.items():
             result = job.result
             if job.completed and result.return_code == 0 and normal_completion(result):

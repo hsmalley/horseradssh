@@ -185,6 +185,13 @@ def split_host_port(spec: str, default_port: int = 22) -> tuple[str, int]:
     return spec, default_port
 
 
+# Per-host output cap shipped as the default: 4 MiB keeps one chatty host
+# from ballooning the session (N hosts times this is the worst case - 4 GiB
+# at the assumed 1,000) while sitting above any legitimate single-command
+# text output. 0 opts back out to unbounded.
+DEFAULT_BYTE_LIMIT = 4 * 1024 * 1024
+
+
 class Quota:
     """Quota values for auto-termination of in-flight commands"""
 
@@ -196,7 +203,12 @@ class Quota:
         # default instead of raising before the first connection is tried.
         # quota.time is fractional, matching what *quota sets at runtime.
         self.time_limit = config.parse_float(defaults.get("quota.time", 0), "quota.time")
-        self.byte_limit = config.parse_int(defaults.get("quota.bytes", 0), "quota.bytes")
+        # The explicit fallback on the parse keeps a non-numeric value from
+        # dropping to unlimited: a typo in the config must not silently
+        # disable the memory bound
+        self.byte_limit = config.parse_int(
+            defaults.get("quota.bytes", DEFAULT_BYTE_LIMIT), "quota.bytes", DEFAULT_BYTE_LIMIT
+        )
         self.line_limit = config.parse_int(defaults.get("quota.lines", 0), "quota.lines")
 
     def time_exceeded(self, idle_time: float) -> bool:

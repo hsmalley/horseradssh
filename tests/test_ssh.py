@@ -664,6 +664,9 @@ def test_non_numeric_settings_warn_and_fall_back_instead_of_crashing():
         assert any("quota.time" in m for m in messages)
         assert any("quota.bytes" in m for m in messages)
         assert cluster.quota.time_limit == 0  # unlimited, not a crash
+        # A bad byte cap falls back to the shipped default, not to 0:
+        # a typo must not silently disable the memory bound
+        assert cluster.quota.byte_limit == 4194304
         assert cluster.dispatcher.threadpool_size >= 1
     finally:
         cluster.close_connections()

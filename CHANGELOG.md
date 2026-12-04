@@ -4,6 +4,8 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+- **`quota.bytes` defaults to 4 MiB per host:** the per-host cap on captured stdout/stderr was `0`, so every host's complete output stayed in memory for the whole command and N chatty hosts was N times their output—the failure mode at fleet scale being the kernel's OOM killer with no diagnostic. The default is now `4194304`: a host over the cap ends with `*** Byte Limit (4194304) Reached ***` while every other host completes, bounding a 1,000-host session at 4 GiB (the fleet size the defaults assume; N times the cap is the arithmetic, documented in the config reference). A non-numeric value now falls back to the default rather than to unlimited, so a typo can't silently disable the bound. `*get` and `*tar`/`*tgz`/`*tbz` suspend the cap around their `run_command`: file bytes travel through the same captured stdout, and for `*get` a byte abort leaves the exit code unset, which gates the disk write—a large fetch would have been silently skipped. The aggregate budget that would bound 10,000 hosts is deferred behind extending `benchmarks/scale_baseline.py` to N=10,000 loopback with RSS recording (see `docs/TODO.md`). Pinned by tests: the shipped default, the bad-value fallback, and both exemption paths (cap suspended during the transfer, restored after).
+
 ## [2.2.0] - 2026-12-04
 
 The settings-file round: a curses editor with a scripted mode over every value in force, shell aliases opt-in instead of sourcing themselves at startup, CI gating changed lines rather than only the total, and `make offline` for air-gapped installs.

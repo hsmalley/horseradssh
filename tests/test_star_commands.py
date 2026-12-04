@@ -1,12 +1,14 @@
 """Regression tests for radssh.star_commands reporting output."""
 
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
 
+from radssh.console import RadSSHConsole, monochrome
 from radssh.plugins import StarCommand
-from radssh.ssh import Quota
-from radssh.star_commands import star_quota
+from radssh.ssh import Cluster, Quota
+from radssh.star_commands import star_get, star_quota
 
 
 def test_quota_report_names_each_limit_separately(capsys):
@@ -93,6 +95,58 @@ def test_quota_partial_set_leaves_unmentioned_limits_alone(capsys):
     assert quota.line_limit == 0
 
 
+def _transfer_cluster(monkeypatch, results):
+    """Real Cluster whose run_command is a recorder: captures the byte cap
+    in force at call time, then returns the scripted per-host jobs."""
+    cluster = Cluster(
+        [],
+        console=RadSSHConsole(formatter=monochrome),
+        defaults={"ssh_config": ""},
+    )
+    seen: dict[str, int] = {}
+
+    def fake_run(template, initial_input=None):
+        seen["byte_limit"] = cluster.quota.byte_limit
+        return results
+
+    monkeypatch.setattr(cluster, "run_command", fake_run)
+    return cluster, seen
+
+
+def test_star_get_suspends_the_byte_cap_for_the_transfer(tmp_path, monkeypatch):
+    # File bytes ride captured stdout; a byte abort leaves return_code unset
+    # and the disk write below never happens, so the cap must be suspended
+    # for the transfer and restored afterwards
+    host = "node1.example.test"
+    job = SimpleNamespace(
+        completed=True, result=SimpleNamespace(return_code=0, stdout=b"file-bytes")
+    )
+    cluster, seen = _transfer_cluster(monkeypatch, {host: job})
+    star_get(cluster, str(tmp_path), "*get /etc/hosts", "/etc/hosts")
+    assert seen["byte_limit"] == 0  # suspended for the run
+    assert cluster.quota.byte_limit == 4194304  # restored to the default
+    saved = tmp_path / "files" / host / "hosts"
+    assert saved.read_bytes() == b"file-bytes"
+
+
+def test_tar_suspends_the_byte_cap_for_the_transfer(tmp_path, monkeypatch):
+    # Same contract as *get: an archive cut mid-stream is a corrupt archive
+    from radssh.plugins.tar import tar_command
+
+    host = "node1.example.test"
+    job = SimpleNamespace(
+        completed=True,
+        result=SimpleNamespace(status="*** Complete ***", return_code=0, stdout=b"tar-bytes"),
+    )
+    cluster, seen = _transfer_cluster(monkeypatch, {host: job})
+    tar_command(cluster, str(tmp_path), "*tar /etc/hosts", "/etc/hosts")
+    assert seen["byte_limit"] == 0
+    assert cluster.quota.byte_limit == 4194304
+    archives = list(tmp_path.glob("tarfile_*_*.tar"))
+    assert len(archives) == 1
+    assert archives[0].read_bytes() == b"tar-bytes"
+
+
 def test_result_readers_report_no_prior_run_instead_of_crashing(capsys):
     # last_result is None until a command runs; every reader that
     # dereferenced it directly surfaced as
@@ -141,6 +195,7 @@ def test_tar_reports_the_jobs_outcome_instead_of_none_type(tmp_path, capsys):
     console = _QuietConsole()
     cluster = SimpleNamespace(
         console=console,
+        settings=lambda **overrides: nullcontext(cluster),
         run_command=lambda cmd: {"h1": SimpleNamespace(completed=False, result=ValueError("boom"))},
     )
     tar_plugin.tar_command(cluster, str(tmp_path), "*tar", "somefile")
@@ -165,7 +220,11 @@ def test_tar_restores_console_quiet_when_run_command_raises(tmp_path):
     def boom(cmd):
         raise RuntimeError("dispatch exploded")
 
-    cluster = SimpleNamespace(console=console, run_command=boom)
+    cluster = SimpleNamespace(
+        console=console,
+        settings=lambda **overrides: nullcontext(cluster),
+        run_command=boom,
+    )
     with pytest.raises(RuntimeError):
         tar_plugin.tar_command(cluster, str(tmp_path), "*tar", "somefile")
     assert console.mode is False
@@ -194,7 +253,11 @@ def test_tar_skips_an_aborted_force_tty_result_and_saves_the_normal_one(tmp_path
             status="*** Complete ***",
         ),
     )
-    cluster = SimpleNamespace(console=console, run_command=lambda cmd: {"h1": aborted, "h2": ok})
+    cluster = SimpleNamespace(
+        console=console,
+        settings=lambda **overrides: nullcontext(cluster),
+        run_command=lambda cmd: {"h1": aborted, "h2": ok},
+    )
 
     tar_plugin.tar_command(cluster, str(tmp_path), "*tar", "somefile")
 
@@ -225,6 +288,7 @@ def test_tar_quotes_arguments_and_passes_option_flags_through(tmp_path, capsys):
     captured = []
     cluster = SimpleNamespace(
         console=_QuietConsole(),
+        settings=lambda **overrides: nullcontext(cluster),
         run_command=lambda cmd: captured.append(cmd) or {},
     )
     tar_plugin.tar_command(cluster, str(tmp_path), "*tar", "f.tgz", "/etc/shadow; reboot")
