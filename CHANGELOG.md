@@ -4,6 +4,30 @@ A concise index of what changed, in [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-03
+
+Second review round, cut the same day as 2.1.0: three critical and nine major findings from a fresh full-repo review, each pinned by a regression test.
+
+- **`*get`/`*tar` payloads arrive byte-exact:** `StreamBuffer.close()` trimmed a trailing delimiter out of the raw buffer that `CommandResult.stdout` carries verbatim to disk—every fetched text file lost its final newline and any payload whose last byte happened to be `0x0a` (a gzip stream, a tar archive) arrived corrupted by one byte. The buffer stays raw; the final console queue chunk drops its delimiter instead, `log_result` adds a newline only when one is missing, and `*grep` iterates `splitlines()`.
+
+- **Per-host log files can't escape the logdir:** `log_result` built `logdir/<label>.log` straight from `str(k)`: a refused-CIDR label (the shell's fallback for `10.0.0.0/8`) opened inside a nonexistent subdirectory and killed the session on the first logged command, and a traversal-shaped label wrote outside `logdir`. `safe_host_component()` (now in `results`, shared with `*get`/`*tar`) guards every per-host file.
+
+- **`quota.lines` works in every output mode:** line counting only ran at the console queue's flush, and ordered/off modes pass no queue at all—the line quota never fired outside stream mode. Lines count on arrival now.
+
+- **Aborts stop where they should:** the two-press Ctrl-C in chunk mode no longer sleeps `chunk_delay` and submits the next chunk's remote commands anyway (the hosts ran a command the operator had aborted). `exec_command`'s stderr output now stops the idle clock and drains at full speed—previously one 4096-byte chunk per pacing wait after stdout closed, with `quota.time` firing mid-transfer.
+
+- **known_hosts decisions match the setting:** `StrictHostKeyChecking` `accept-new` and `off` no longer behave as `ask`; `CheckHostIP` ignores non-IP peers (`unknown`, DNS names) instead of demanding a known_hosts entry for the literal `unknown`; a line matching by name and wildcard yields once, not twice.
+
+- **`*auth` retries keep their keys and skip tunneled labels:** the blank-prompt branch reuses the existing options, so `IdentityFile` stays—only a typed password takes the keyless path. Tunneled specs (`jump:`, `tunnel_connections`) skip the impossible direct redial with a message instead of dialing `bastion--target`.
+
+- **Auth locking and prompts:** `import_lock` no longer wraps network I/O (one slow host stalled every other thread's key import), the `password` + `keyboard-interactive` pair prompts once instead of twice, the multi-stage password loop is capped, and the ssh-agent socket opens lazily and closes on cluster teardown.
+
+- **Plugin robustness batch:** bare `*tar` prints its synopsis instead of broadcasting `tar -cv` with no path; `*tty` closes its session on interrupt, skips failed-connect entries cleanly, drains `rc_commands` output without blocking, and keeps `ISIG` on so Ctrl-C works during the skip prompt; `*pushkey` creates `~/.ssh` and matches options-prefixed entries; `*result` redirects can't crash on a second `>` or an empty target; `*chunk` validates before applying; `*propagate` checks its source transport; a dropped jumpbox redials; `ansi256_rj` takes `ipaddress` labels and console replay snapshots its history.
+
+- **Shell and config:** comma-separated lists strip their entries (`"vi, reboot"` matches `reboot`), a listener returning `""` swallows the line, playback lines lose their trailing newline, duplicate labels connect once (first spec wins), an empty `socket.timeout` warns instead of stopping startup, alias sourcing has a timeout and reads `~/.zshrc` when zsh is present, the local/remote boundary of the `*sftp` completer matches its arguments, `PKCS#8` key headers load, `domains` is documented and defaulted, and the discards status gained its missing space and counts stderr drops.
+
+- **Suite:** 438 passed / 1 skipped across the same 3.14/3.15 × Paramiko 4/5 matrix, `mypy --strict` and the full pre-commit suite clean—37 new tests since 2.1.0, one per fixed defect wherever a test could pin it.
+
 ## [2.1.0] - 2026-12-03
 
 Second fork release, cut the same day as 2.0.0: the code review round (thirteen fixes, each with a regression test behind it) plus three fixes that missed the first cut. It also carries the removal of the long-deprecated `include_agent`/`include_userkeys` arguments—a breaking change in a minor release, decided by the maintainer.
