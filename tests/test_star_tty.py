@@ -7,6 +7,9 @@ and the stdin flags would stay mutated (a raw terminal) for the rest of
 the shell session.
 """
 
+import threading
+
+import paramiko
 import pytest
 
 import radssh.plugins.star_tty as star_tty
@@ -232,6 +235,7 @@ class _Session:
         self.sent = []
         self.pty = None
         self.closed = False
+        self.recv_calls = 0
 
     def get_pty(self, width=None, height=None):
         self.pty = (width, height)
@@ -243,14 +247,22 @@ class _Session:
         self.sent.append(data)
 
     def recv(self, size):
+        self.recv_calls += 1
         return b""
+
+    def recv_ready(self):
+        return False  # silent host: nothing buffered
 
     def close(self):
         self.closed = True
 
 
-class _Transport:
+class _Transport(paramiko.Transport):
+    """paramiko instance (radssh_tty isinstance-checks) with no socket."""
+
     def __init__(self, authenticated=True):
+        # Transport is a Thread subclass: start no thread, open no socket
+        threading.Thread.__init__(self)
         self.authenticated = authenticated
         self.session = _Session()
         self.opened = 0
@@ -361,3 +373,62 @@ def test_radssh_tty_skip_and_abort_keystrokes(monkeypatch, capsys):
     assert cluster.connections["h2"].opened == 0
     out = capsys.readouterr().out
     assert "Starting TTY session for [h1]" in out
+
+
+def test_tty_session_closes_when_interrupted(monkeypatch):
+    # setcbreak keeps ISIG on, so Ctrl-C raises KeyboardInterrupt - which
+    # no except-Exception in the session try catches. session.close() must
+    # still run, or the channel leaks until the transport drops (M11).
+    _patch_terminal(monkeypatch)
+    star_tty.settings["prompt_delay"] = "0"
+
+    def boom(chan, encoding):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(star_tty, "posix_shell", boom)
+    cluster = _TtyCluster(["h1"])
+    with pytest.raises(KeyboardInterrupt):
+        star_tty.radssh_tty(cluster, None, "*tty")
+    assert cluster.connections["h1"].session.closed
+
+
+def test_tty_skips_a_failed_connection_entry(monkeypatch, capsys):
+    # A failed connect parks an Exception in connections; calling
+    # .is_authenticated() on it raised AttributeError into the exception
+    # printer instead of the clean skip the isinstance guard gives now.
+    _patch_terminal(monkeypatch)
+    star_tty.settings["prompt_delay"] = "0"
+    cluster = _TtyCluster([])
+    cluster.connections["bad"] = OSError("failed connect")
+    star_tty.radssh_tty(cluster, None, "*tty", "bad")
+    out = capsys.readouterr().out
+    assert "(not connected)" in out
+    assert "Exception occurred" not in out
+
+
+def test_tty_never_enters_raw_mode_before_cbreak(monkeypatch):
+    # setraw cleared ISIG and setcbreak works on the current mode: ISIG
+    # stayed off, so Ctrl-C during the skip-prompt wait delivered \x03 as
+    # a keystroke instead of SIGINT - contradicting the restore comment.
+    _patch_terminal(monkeypatch)
+    raw_calls = []
+    monkeypatch.setattr(star_tty.tty, "setraw", lambda fd: raw_calls.append(fd))
+    star_tty.settings["prompt_delay"] = "0"
+    monkeypatch.setattr(star_tty, "posix_shell", lambda chan, encoding: None)
+    cluster = _TtyCluster(["h1"])
+    star_tty.radssh_tty(cluster, None, "*tty")
+    assert raw_calls == []
+
+
+def test_rc_drain_never_blocks_on_a_silent_host(monkeypatch):
+    # the old unconditional recv(65536) after the rc commands waited
+    # forever on a host whose rc output was silent; recv_ready-gated now
+    _patch_terminal(monkeypatch)
+    monkeypatch.setattr(star_tty.time, "sleep", lambda s: None)
+    star_tty.settings["prompt_delay"] = "0"
+    star_tty.settings["rc_file"] = "/etc/rc"
+    star_tty.settings["rc_commands"] = ["echo hi"]
+    monkeypatch.setattr(star_tty, "posix_shell", lambda chan, encoding: None)
+    cluster = _TtyCluster(["h1"])
+    star_tty.radssh_tty(cluster, None, "*tty")
+    assert cluster.connections["h1"].session.recv_calls == 0

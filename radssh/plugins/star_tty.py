@@ -22,6 +22,8 @@ import time
 import tty
 from typing import Any
 
+import paramiko
+
 settings: dict[str, Any] = {"prompt_delay": "5.0", "rc_file": None, "rc_commands": []}
 
 
@@ -111,8 +113,12 @@ def radssh_tty(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     old_fcntl = fcntl.fcntl(sys.stdin, fcntl.F_GETFL)
     try:
         # Within this tinkering with stdin, output seems
-        # to require \r\n for end of line
-        tty.setraw(sys.stdin.fileno())
+        # to require \r\n for end of line.
+        # setcbreak only - NO setraw before it: setraw cleared ISIG and
+        # setcbreak works on the current mode, so ISIG stayed OFF and
+        # Ctrl-C during the skip-prompt wait delivered \x03 as a keystroke
+        # instead of SIGINT - contradicting the restore comment below
+        # (round-2 M11; verified on Python 3.14/macOS)
         tty.setcbreak(sys.stdin.fileno())
         fcntl.fcntl(sys.stdin, fcntl.F_SETFL, old_fcntl | os.O_NONBLOCK)
         try:
@@ -145,9 +151,15 @@ def radssh_tty(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
                             break
                 except Exception as e:
                     print(e)
+            session = None
             try:
-                session = None
                 t = cluster.connections[cluster.locate(x)]
+                if not isinstance(t, paramiko.Transport):
+                    # A failed connect parks an Exception here; calling
+                    # .is_authenticated() on it raised AttributeError into
+                    # the exception printer instead of a clean skip
+                    print(f"Skipping TTY request for {str(x)} (not connected)\r")
+                    continue
                 if not t.is_authenticated():
                     print(f"Skipping TTY request for {str(x)} (not authenticated)\r")
                     continue
@@ -163,17 +175,25 @@ def radssh_tty(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
                         session.send((line + "\n").encode(cluster.defaults["character_encoding"]))
                     # Attempt to quietly consume output from the sent commands
                     time.sleep(0.2)
-                    session.recv(65536)
+                    # Drain what arrived WITHOUT blocking: a host whose rc
+                    # commands printed nothing left recv(65536) waiting
+                    # forever before the session even started
+                    while session.recv_ready():
+                        session.recv(65536)
                     # And send an additional newline, to force new prompt line
                     session.send("\n")
                 posix_shell(session, cluster.defaults["character_encoding"])
                 if prompt_delay:
                     print(f"TTY session for {str(x)} completed\r")
-                session.close()
             except Exception as e:
                 print(f"Exception occurred while trying TTY for {str(x)}\r")
                 print(repr(e))
-                if session:
+            finally:
+                # close on EVERY exit: setcbreak keeps ISIG on, so Ctrl-C
+                # raises KeyboardInterrupt - which no except-Exception here
+                # catches - and the channel used to leak until the
+                # transport dropped
+                if session is not None:
                     session.close()
     finally:
         # Nothing above catches KeyboardInterrupt: setcbreak leaves ISIG enabled,
