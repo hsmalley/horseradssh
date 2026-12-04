@@ -1265,3 +1265,20 @@ def test_filter_tty_attrs_strips_csi_and_osc_sequences():
     assert ssh.filter_tty_attrs(raw) == b"plainred"
     # ST-terminated OSC form too
     assert ssh.filter_tty_attrs(b"\x1b]0;t\x1b\\x") == b"x"
+
+
+def test_prep_command_substitutes_digit_bearing_user_vars():
+    # prep_command scanned %[a-zA-Z_]+% - no digits - while *vars happily
+    # accepted %host1%. The name never matched, so the literal %host1%
+    # was sent to the remote host. The class is shared with *vars now.
+    from radssh.console import RadSSHConsole, monochrome
+
+    cluster = ssh.Cluster(
+        [], console=RadSSHConsole(formatter=monochrome), defaults={"ssh_config": ""}
+    )
+    try:
+        cluster.connections = {"node1": object()}
+        cluster.user_vars["%host1%"] = "alpha"
+        assert cluster.prep_command("echo %host1%", "node1") == "echo alpha"
+    finally:
+        cluster.close_connections()

@@ -110,6 +110,13 @@ DEFAULT_HOSTKEY_ALGORITHMS = "ssh-ed25519,ecdsa-sha2-nistp256"
 # set socket.setdefaulttimeout) cannot hold the session open at shutdown.
 CLOSE_DRAIN_TIMEOUT = 30.0
 
+# Session variable names (%name%): one class, shared by *vars validation
+# and prep_command's scan so a name one accepts the other substitutes.
+# They used to disagree - *vars accepted any %...% while the scan was
+# %[a-zA-Z_]+%, so %host1% could be defined yet was sent to the remote
+# host literally.
+USER_VAR_PATTERN = re.compile(r"%[a-zA-Z0-9_]+%")
+
 # known_hosts records every RSA host key as ssh-rsa, but SHA-1 host
 # signatures are disabled in OpenSSH 8.8+ and absent from paramiko's
 # defaults - offering only the recorded name leaves no common algorithm
@@ -1283,7 +1290,7 @@ class Cluster:
     def prep_command(self, cmd: str, target: str) -> str:
         """Preprocess command line for target host execution (%ip%, %host%, etc)"""
         # Scan for all %var% constructs - we won't care to honor any quoting rules
-        vars = set(re.findall("%[a-zA-Z_]+%", cmd))
+        vars = set(USER_VAR_PATTERN.findall(cmd))
         if not vars:
             return cmd
         t = self.connections[target]

@@ -37,7 +37,7 @@ from typing import Any
 
 from .plugins import StarCommand
 from .results import safe_host_component
-from .ssh import CommandResult
+from .ssh import USER_VAR_PATTERN, CommandResult
 
 forwarding_dest = ("127.0.0.1", 80)
 
@@ -379,8 +379,15 @@ def star_vars(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
         pprint.pprint(cluster.user_vars)
     else:
         var = args[0]
-        if not (var.startswith("%") and var.endswith("%")):
-            print('User variables must start and end with "%"')
+        if not USER_VAR_PATTERN.fullmatch(var):
+            # Same class prep_command scans for: a name this rejects is
+            # one the expander would never have found anyway - before,
+            # %host1% was accepted here, stored, and then sent to the
+            # remote host as a literal
+            print(
+                'User variables must start and end with "%" '
+                "(letters, digits, and _ between, e.g. %host1%)"
+            )
             return
         if args[0] in cluster.user_vars:
             print(f"{args[0]} is currently set to [{cluster.user_vars[args[0]]}]")

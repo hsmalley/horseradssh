@@ -345,3 +345,21 @@ def test_call_routes_an_unknown_command_to_help(capsys):
     out = capsys.readouterr().out
     assert "*retry -" in out
     assert "Invoking *command failed" not in out
+
+
+def test_vars_accepts_digit_names_prep_command_actually_substitutes(capsys, monkeypatch):
+    # *vars validated only start/end "%", while prep_command scanned
+    # %[a-zA-Z_]+%: %host1% could be defined here and was then sent to
+    # the remote host as a literal. One shared class accepts digits on
+    # both sides now (the expander side is pinned in test_ssh.py).
+    from radssh.star_commands import star_vars
+
+    cluster = SimpleNamespace(user_vars={})
+    monkeypatch.setattr("builtins.input", lambda prompt: "alpha")
+    star_vars(cluster, None, "*vars %host1%", "%host1%")
+    assert cluster.user_vars == {"%host1%": "alpha"}
+
+    capsys.readouterr()
+    star_vars(cluster, None, "*vars %not a name%", "%not a name%")
+    assert 'must start and end with "%"' in capsys.readouterr().out
+    assert "%not a name%" not in cluster.user_vars  # rejected before prompting
