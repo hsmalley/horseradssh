@@ -33,7 +33,7 @@ def init(**kwargs: Any) -> None:
     rc_file = settings.get("rc_file")
     if rc_file:
         try:
-            with open(os.path.expanduser(rc_file)) as f:
+            with open(os.path.expanduser(rc_file), encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
                     if not line.startswith("#"):

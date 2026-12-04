@@ -57,7 +57,7 @@ class Recorder:
         """
         written = len(self.data)
         if self.data:
-            with open(self.filename, "a") as f:
+            with open(self.filename, "a", encoding="utf-8") as f:
                 f.write("".join(f"{entry}\n" for entry in self.data))
             self.data.clear()
         if self.vars:
@@ -68,7 +68,7 @@ class Recorder:
                 k: "<redacted>" if re.search(r"pass|secret|token|key|cred", str(k), re.I) else v
                 for k, v in self.vars.items()
             }
-            with open(self.filename + ".vars", "w") as f:
+            with open(self.filename + ".vars", "w", encoding="utf-8") as f:
                 f.write(pprint.pformat(saved))
         return written
 
@@ -147,12 +147,12 @@ def playback(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     if os.path.exists(filename + ".vars"):
         print("Loading saved variables...")
         try:
-            with open(filename + ".vars") as var_file:
+            with open(filename + ".vars", encoding="utf-8") as var_file:
                 cluster.user_vars.update(ast.literal_eval(var_file.read()))
         except Exception as e:
             print(f"Failed to load variables from [{filename}]" + ".vars")
             print(f"{e!r}")
-    with open(filename) as f:
+    with open(filename, encoding="utf-8") as f:
         shell(cluster, logdir, f, cluster.defaults)
     print(f"*** Playback of {filename} complete ***")
 

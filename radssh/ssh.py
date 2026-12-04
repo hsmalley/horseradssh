@@ -810,7 +810,9 @@ class Cluster:
                 "Loading SSH Config file: %s", self.defaults["ssh_config"]
             )
             try:
-                with open(os.path.expanduser(self.defaults["ssh_config"])) as user_config:
+                with open(
+                    os.path.expanduser(self.defaults["ssh_config"]), encoding="utf-8"
+                ) as user_config:
                     self.sshconfig.parse(user_config)
             except OSError as e:
                 logging.getLogger("radssh").warning("Unable to process user ssh_config file: %s", e)
@@ -820,7 +822,7 @@ class Cluster:
                 # OSX location
                 system_config = "/etc/ssh_config"
             try:
-                with open(system_config) as sysconfig:
+                with open(system_config, encoding="utf-8") as sysconfig:
                     self.sshconfig.parse(sysconfig)
             except OSError as e:
                 logging.getLogger("radssh").warning(

@@ -273,8 +273,10 @@ class AuthManager:
                 self.logger.error(message)
                 return
         try:
-            with open(auth_file) as f:
-                for line_no, line in enumerate(f, 1):
+            with open(auth_file, "rb") as f:
+                # Decode before the first line parses: a bad byte skips the
+                # whole file instead of loading a prefix of its credentials
+                for line_no, line in enumerate(f.read().decode("utf-8").split("\n"), 1):
                     line = line.rstrip("\n\r")
                     # Strip BEFORE the comment test: fields[0] only starts
                     # with "#" when the line itself does, so "  # note" fell
@@ -352,6 +354,10 @@ class AuthManager:
         except OSError:
             # Quietly fail if auth_file cannot be read
             pass
+        except UnicodeDecodeError as e:
+            message = f"Auth file {auth_file} is not valid UTF-8; not loading it ({e})"
+            warnings.warn(RuntimeWarning(message), stacklevel=2)
+            self.logger.error(message)
 
     def add_password(self, password: Any, filter: str | None = None) -> None:
         """Append to list of passwords to try based on filtering, but only keep at most one default"""

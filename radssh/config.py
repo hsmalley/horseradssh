@@ -304,7 +304,7 @@ def load_settings(cmdline_args: list[str] | dict[str, str] | None = None) -> dic
     settings = load_default_settings()
     # Also load the system-wide settings
     if os.path.exists(system_settings_file):
-        with open(system_settings_file) as f:
+        with open(system_settings_file, encoding="utf-8") as f:
             system_settings = load_settings_file(f)
             obsoleted_check(system_settings, system_settings_file)
             settings.update(system_settings)
@@ -312,7 +312,7 @@ def load_settings(cmdline_args: list[str] | dict[str, str] | None = None) -> dic
     if settings.get("user.settings"):
         user_settings_file = os.path.expanduser(settings.get("user.settings", ""))
         if os.path.exists(user_settings_file):
-            with open(user_settings_file) as f:
+            with open(user_settings_file, encoding="utf-8") as f:
                 user_settings = load_settings_file(f)
                 obsoleted_check(user_settings, user_settings_file)
                 settings.update(user_settings)

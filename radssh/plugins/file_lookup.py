@@ -33,7 +33,7 @@ def lookup(name: str) -> Iterator[tuple[str, str, None]] | None:
     if os.path.isdir(name):
         return __generator(os.listdir(name))
     if os.path.isfile(name) or os.path.islink(name):
-        with open(name) as source:
+        with open(name, encoding="utf-8") as source:
             content = source.readlines()
         if content:
             return __generator(content)

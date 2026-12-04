@@ -328,7 +328,7 @@ class KnownHosts:
             except OSError:
                 self._loaded_stat = None
             offset = len(self._lines)
-            with open(filename) as f:
+            with open(filename, encoding="utf-8") as f:
                 for lineno, line in enumerate(f):
                     self._lines.append(line.rstrip("\n"))
                     try:
@@ -448,7 +448,7 @@ class KnownHosts:
                 # else may be able to write it: tighten whatever mode it had
                 os.fchmod(fd, 0o600)
             os.ftruncate(fd, 0)
-            with os.fdopen(fd, "w") as f:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
                 fd = None  # ownership of the descriptor moved to the file
                 for line in self._lines:
                     if line is not None:

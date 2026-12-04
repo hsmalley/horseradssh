@@ -205,7 +205,7 @@ def shell(
                             )
                         cmd = str(feed_result)
                 if logdir:
-                    with open(os.path.join(logdir, "session.commands"), "a") as f:
+                    with open(os.path.join(logdir, "session.commands"), "a", encoding="utf-8") as f:
                         f.write(f"{cmd}\n")
             # Safeguards run against the line as entered, ahead of the
             # listener rewrite in effect (see raw_cmd above)
