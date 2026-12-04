@@ -2,8 +2,7 @@
 
 force_tty sessions get return_code forced to 0 whatever ended the
 command, so the completion marker decides whether a host counts as a
-completion — pre-fix the summary gated on rc == 0 and counted an
-aborted run as a success.
+completion — rc 0 alone would count an aborted run as a success.
 """
 
 import pytest
@@ -52,9 +51,9 @@ def test_dispatcher_failures_group_under_none():
 
 
 def test_session_complete_exits_zero_with_message_on_stdout(capsys):
-    # F5: SystemExit("Session complete") exits 1 with the message on
-    # stderr - a successful *tty session looked like a failure to any
-    # wrapper script or && chain
+    # SystemExit(str) exits 1 with the message on stderr - a successful
+    # *tty session must not look like a failure to a wrapper script or
+    # && chain
     import radssh.shell
 
     with pytest.raises(SystemExit) as exc:
@@ -66,8 +65,8 @@ def test_session_complete_exits_zero_with_message_on_stdout(capsys):
 
 
 def test_importing_the_shell_module_does_not_create_ssh_dir(tmp_path):
-    # R26: ~/.ssh was created at import time, surprising API users who
-    # just imported the module; it now happens in radssh_shell_main
+    # importing the module must not create ~/.ssh (API users just
+    # imported); the mkdir happens in radssh_shell_main
     import os
     import subprocess
     import sys

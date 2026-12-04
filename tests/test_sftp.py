@@ -286,9 +286,8 @@ def test_cleanup_quotes_the_remote_path(script, tmp_path, monkeypatch, capsys):
 
 
 def test_sftp_completer_local_remote_boundaries():
-    # split() drops the trailing space: "*sftp " (1 token) used to complete
-    # REMOTE and "*sftp /data " (2 tokens) LOCAL - both backwards
-    # (round-2 P3). after_space separates "still on arg 1" from "arg 2".
+    # after_space separates "still on arg 1" from "arg 2": "*sftp " must
+    # complete REMOTE and "*sftp /data " LOCAL, not the reverse
     calls = []
     fake = SimpleNamespace(
         complete_local_path=lambda *a: calls.append("local"),

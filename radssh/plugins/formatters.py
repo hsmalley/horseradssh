@@ -45,12 +45,10 @@ def ansi256_rj(tag: tuple[Any, bool], text: str) -> Iterator[str]:
     """ANSI 256 colorized output, with host label right-justified"""
     label, hilight = tag
     # ip.lookup keys clusters by ipaddress objects (no __len__): formatting
-    # must not crash console_thread on every line (round-2 review M6)
+    # must not crash console_thread on every line
     label = str(label)
-    # shutil, not a raw ioctl: the old call unpacked 4 bytes (b"1234") from
-    # the 8-byte struct winsize TIOCGWINSZ writes - SystemError (buffer
-    # overflow) on a real terminal with Python 3.14, OSError with a piped
-    # stdin - and neither was caught, so console_thread died on every line.
+    # shutil, not a raw ioctl: hand-unpacking winsize mis-sized the buffer
+    # and raised where nothing caught it, killing console_thread per line
     width = shutil.get_terminal_size((80, 24)).columns
 
     color = palette[hash(label) % len(palette)]

@@ -37,10 +37,10 @@ def test_ansi256_rj_right_justifies_the_label(monkeypatch):
 
 
 def test_ansi256_rj_survives_a_piped_stdin():
-    # The old fcntl.ioctl path raised OSError when fd 0 was not a terminal
-    # (and SystemError from its 4-byte buffer on a real one), killing
-    # console_thread on every formatted line. Under pytest stdin is
-    # captured: this must simply produce output.
+    # The terminal-size probe must not raise when fd 0 is not a terminal
+    # (a raw ioctl does), which would kill console_thread on every
+    # formatted line. Under pytest stdin is captured: this must simply
+    # produce output.
     (line,) = list(formatters.ansi256_rj(("web", False), "x"))
     assert "[web]" in line
 

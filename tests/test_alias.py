@@ -105,8 +105,8 @@ def test_history_expansion_guards_do_not_crash():
 
 
 def test_init_survives_a_hanging_shell_rc(monkeypatch, tmp_path):
-    # subprocess.run had no timeout: an rc file that prompts or hangs
-    # stalled shell startup forever (round-2 P3)
+    # rc sourcing is bounded: an rc file that prompts or hangs must not
+    # stall shell startup forever
     (tmp_path / ".bashrc").write_text("alias ll='ls -l'\n")
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(alias_plugin, "aliases", {})
@@ -140,3 +140,13 @@ def test_init_prefers_zshrc_when_zsh_is_the_shell(monkeypatch, tmp_path):
     alias_plugin.init()
     assert seen["cmd"][0] == "zsh"
     assert alias_plugin.aliases == {"zz": "zig"}
+
+
+def test_history_index_zero_and_negatives_stay_literal(monkeypatch):
+    # history indexes are 1-based: !0 is the usage error bash treats it
+    # as (not hist[-1], the MOST recent entry), and !-1 stays literal
+    monkeypatch.setattr(alias_plugin, "gather_history", lambda: ["first cmd", "second cmd"])
+    assert alias_plugin.command_listener("!0") is None
+    assert alias_plugin.command_listener("!-1") is None
+    # 1-based indexing still works
+    assert alias_plugin.command_listener("!1") == "first cmd"

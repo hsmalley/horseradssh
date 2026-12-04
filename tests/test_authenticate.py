@@ -51,7 +51,6 @@ def _manager():
     auth = AuthManager("tester", auth_file=None, try_auth_none=False)
     # No filtered passwords: self.passwords stays empty, so the first
     # try_auth call fails and the default-password attempt is what succeeds
-    # — the path that used to fall through to the next auth method.
     auth.add_password(PlainText("default-secret"))
     return auth
 
@@ -84,10 +83,9 @@ def test_authenticate_walks_every_method_while_auth_is_failing(monkeypatch):
 
 
 def test_auth_none_uses_the_ssh_config_user():
-    # F4: auth_none resolved auth_user from ssh_config ("User bob") and
-    # then passed the shell's default user instead - on a server that
-    # accepts the none method, the session logged in as the wrong
-    # identity and reported success for it.
+    # auth_none must use the ssh_config user ("User bob"): passing the
+    # shell's default user on a server that accepts the none method logs
+    # in as the wrong identity and reports success for it.
     class _NoneAcceptingTransport(_StubTransport):
         def __init__(self):
             super().__init__()
@@ -105,10 +103,10 @@ def test_auth_none_uses_the_ssh_config_user():
 
 
 def test_try_auth_filters_match_the_tunneled_target_not_the_jump_host():
-    # R2: try_auth resolved the peer with getpeername(), which on a
-    # tunneled Transport reports the jump host's socket - a password
-    # scoped to one network was offered to hosts in another, and a
-    # target-scoped password was skipped.
+    # An authfile filter scopes a password to the TARGET's network:
+    # getpeername() on a tunneled Transport reports the jump host's
+    # socket, which would match the wrong side - a target-scoped password
+    # skipped, a network-scoped one offered elsewhere.
     class _TunneledTransport(_StubTransport):
         def __init__(self):
             super().__init__()

@@ -294,8 +294,8 @@ def test_dump_reports_an_empty_agent(capsys, monkeypatch):
 
 
 def test_agent_opens_lazily_and_close_releases_it(monkeypatch):
-    # __init__ opened paramiko.Agent() eagerly and never closed it: one
-    # leaked agent fd per AuthManager (round-2 review, Major 10.1).
+    # The agent socket opens lazily and close() releases it: an eager,
+    # never-closed Agent() leaks one fd per AuthManager.
     opened = []
 
     class _FakeAgent:
@@ -325,9 +325,9 @@ def test_agent_opens_lazily_and_close_releases_it(monkeypatch):
 
 
 def test_keyboard_interactive_after_password_does_not_re_prompt(monkeypatch):
-    # preferredauthentications with both methods: 3 failed prompts in the
-    # password round fell through to keyboard-interactive and asked 3 MORE
-    # times for the same secret (round-2 review, Major 10.2).
+    # With preferredauthentications listing both methods, a failed
+    # password round must not hand keyboard-interactive more prompts for
+    # the same secret.
     prompts = []
 
     def scripted(_prompt):
@@ -350,7 +350,7 @@ def test_keyboard_interactive_after_password_does_not_re_prompt(monkeypatch):
 
 def test_password_stage_loop_is_bounded():
     # A server that keeps answering "password" (Force10's multi-stage
-    # quirk, weaponized) looped try_auth forever (round-2 M10.4).
+    # quirk, weaponized) must not loop try_auth forever.
     class _Relentless(_AuthTransport):
         def auth_password(self, user, password):
             self.password_calls.append(password)
@@ -365,10 +365,10 @@ def test_password_stage_loop_is_bounded():
 
 
 def test_import_lock_free_during_network_auth(monkeypatch):
-    # import_lock wrapped T.auth_password: one slow host stalled every
-    # other thread's _importKey and prompt until THIS server answered or
-    # timed out (round-2 review, Major 10.3). Probe the lock from a second
-    # thread while the network call runs.
+    # import_lock guards the key TABLE only, never T.auth_password: one
+    # slow host must not stall every other thread's _importKey and
+    # prompts. Probe the lock from a second thread while the network call
+    # runs.
     import threading
 
     monkeypatch.setattr(authmgr_mod, "user_password", lambda _p: "pw")
@@ -395,3 +395,27 @@ def test_import_lock_free_during_network_auth(monkeypatch):
     auth.authenticate(transport, {"preferredauthentications": ["password"], "user": "tester"})
     assert transport.authenticated
     assert observed and all(observed), "import_lock was held during network auth"
+
+
+def test_invalid_numberofpasswordprompts_falls_back_to_three(monkeypatch, caplog):
+    # A garbage ssh_config value must not raise ValueError out of
+    # authenticate() as an opaque connect failure with no hint
+    import logging
+
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    monkeypatch.setattr(authmgr_mod, "user_password", lambda _p: "guess")
+    transport = _AuthTransport(allowed=("password",))
+    with caplog.at_level(logging.WARNING, logger="radssh.auth"):
+        result = auth.authenticate(
+            transport,
+            {
+                "preferredauthentications": ["password"],
+                "numberofpasswordprompts": "plenty",
+                "user": "tester",
+            },
+        )
+    assert not result
+    # the fallback value bounds the prompt loop instead of raising: 3
+    # rounds at the OpenSSH default, then a clean falsy return
+    assert len(transport.password_calls) == 3
+    assert any("NumberOfPasswordPrompts" in r.getMessage() for r in caplog.records)

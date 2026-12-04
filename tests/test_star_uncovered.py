@@ -400,7 +400,8 @@ def test_propagate_splits_a_port_bearing_label(capsys):
 
     sftp_plugin.propagate_file(fake, None, "*propagate", f"{label}:/etc/hostname")
 
-    # The pre-fix code split on the first colon and looked up "root@10.0.0.5"
+    # split on the colon that introduces the path: the first colon would
+    # look up "root@10.0.0.5", which is never in the cluster
     assert located == [label]
     assert pushed["dst"] == "/etc/hostname"
     assert pushed["attrs"].st_size == 7
@@ -576,9 +577,10 @@ def test_genders_optional_command_is_skipped_without_the_module():
 
 
 def test_get_quotes_metacharacters_in_paths(cluster, tmp_path, capsys, monkeypatch):
-    # R1: *get composed "cat {filename}" unquoted, so a path next to a shell
-    # metacharacter became more remote command, on every enabled host -
-    # bypassing commands.forbidden/restricted, which see only "*get"
+    # *get must quote its path: an unquoted "cat {filename}" lets a path
+    # next to a shell metacharacter become more remote command on every
+    # enabled host - bypassing commands.forbidden/restricted, which see
+    # only "*get"
     _add_hosts(cluster, "h1")
     runs = []
 
@@ -593,10 +595,10 @@ def test_get_quotes_metacharacters_in_paths(cluster, tmp_path, capsys, monkeypat
 
 
 def test_get_without_a_logdir_prints_a_message_and_runs_nothing(cluster, capsys, monkeypatch):
-    # R7: os.path.join(logdir, "files") - with None it raised TypeError, and
-    # with the supported empty (stdout-only) logdir it silently collected
-    # into ./files under the operator's cwd. Empty logdir is documented
-    # support, so the command refuses instead of guessing.
+    # os.path.join(None, "files") raises TypeError, and the supported
+    # empty (stdout-only) logdir would silently collect into ./files under
+    # the operator's cwd. Empty logdir is documented support, so the
+    # command refuses instead of guessing.
     _add_hosts(cluster, "h1")
     runs = []
     monkeypatch.setattr(
@@ -628,7 +630,8 @@ def test_added_label_resolves_user_and_port_without_a_host_spec(cluster):
 
 def test_forwarding_closes_the_channel_when_the_connect_fails(monkeypatch):
     # Nothing will ever relay on the channel if the destination connect
-    # fails: it used to stay parked on the transport until disconnect
+    # fails: close it instead of parking it on the transport until
+    # disconnect
     import radssh.star_commands as star_cmds
 
     def refuse(dest):
@@ -673,8 +676,9 @@ def test_jump_lookup_without_a_target_reports_instead_of_raising(capsys):
 
 
 def test_get_keeps_host_labels_inside_the_destination(cluster, tmp_path, capsys, monkeypatch):
-    # A label with path separators or a dot component ("../escape") used to
-    # join straight into the path: *get wrote OUTSIDE logdir/files
+    # A label with path separators or a dot component ("../escape") must
+    # not join straight into the path: *get would write OUTSIDE
+    # logdir/files
     _add_hosts(cluster, "../escape")
     monkeypatch.setattr(
         cluster,
@@ -703,9 +707,9 @@ def test_get_skips_paths_with_no_file_name(cluster, tmp_path, capsys, monkeypatc
 
 
 def test_replay_recent_snapshots_before_iterating(monkeypatch):
-    # replay_recent iterated the live deque while console_thread appends
-    # under console_mutex - RuntimeError: deque mutated during iteration
-    # on a Ctrl-C while other hosts still queued output (round-2 M7).
+    # replay_recent must iterate a snapshot: console_thread appends under
+    # console_mutex while it runs, and iterating the live deque raises
+    # RuntimeError on a Ctrl-C while other hosts still queue output.
     import builtins
     from collections import deque
 
@@ -722,14 +726,14 @@ def test_replay_recent_snapshots_before_iterating(monkeypatch):
             real_print(*args, **kwargs)
 
         monkeypatch.setattr(builtins, "print", appending_print)
-        console.replay_recent("h")  # pre-fix: RuntimeError on the second line
+        console.replay_recent("h")  # must survive an append mid-iteration
     finally:
         monkeypatch.setattr(builtins, "print", real_print)
 
 
 def test_bare_tar_prints_usage_instead_of_broadcasting(cluster, monkeypatch, capsys, tmp_path):
-    # raw function registration: bare *tar broadcast "tar -cv " (no path)
-    # to every host; StarCommand(min_args=1) prints the synopsis (M11)
+    # raw function registration: a bare *tar gets the synopsis, not a
+    # pathless "tar -cv " broadcast to every host
     from radssh.plugins import tar as tar_plugin
 
     sent = []
@@ -742,8 +746,8 @@ def test_bare_tar_prints_usage_instead_of_broadcasting(cluster, monkeypatch, cap
 
 
 def test_propagate_refuses_a_source_without_a_usable_connection(cluster, capsys):
-    # a failed connect parks an Exception in connections; open_sftp_client()
-    # on it raised AttributeError instead of naming the problem (M11)
+    # a failed connect parks an Exception in connections: refuse by name
+    # instead of raising AttributeError out of open_sftp_client()
     cluster.connections["src"] = OSError("failed connect")
     sftp_plugin.propagate_file(cluster, None, "*propagate", "src:/etc/hosts")
     assert "no authenticated connection" in capsys.readouterr().out
@@ -784,8 +788,8 @@ def test_star_result_redirect_guards(cluster, monkeypatch, tmp_path, capsys):
 
 
 def test_star_chunk_validates_before_applying(cluster, capsys):
-    # negatives fed Chunker an empty leading chunk and time.sleep a
-    # ValueError; a bad delay left chunk_size already changed (M11)
+    # negatives would feed Chunker an empty leading chunk and time.sleep a
+    # ValueError; a bad delay must not leave chunk_size already changed
     from radssh.star_commands import star_chunk
 
     star_chunk(cluster, None, "*chunk", "-1")

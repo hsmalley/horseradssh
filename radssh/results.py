@@ -35,10 +35,8 @@ def safe_host_component(host: object) -> str:
     Host labels are operator input (and *add/jump/file_lookup specs can
     carry odd shapes like ``10.0.0.0/8``): a label with a path separator
     or a dot component must never point per-host log/result files outside
-    the directory they were told to write into - and a slash used to make
-    ``logdir/<label>.log`` open inside a nonexistent subdirectory, killing
-    the session. Lives here (not star_commands) so ssh.py can use it
-    without an import cycle.
+    the directory they were told to write into. Lives here (not
+    star_commands) so ssh.py can use it without an import cycle.
     """
     parts = [p for p in str(host).replace(os.sep, "/").split("/") if p not in ("", ".", "..")]
     return "_".join(parts) or "host"
@@ -106,15 +104,16 @@ class HostResult:
                 error=repr(job.result),
             )
         result = job.result
-        detail = str(result.status)
-        status = "ok" if result.return_code == 0 and normal_completion(result) else "failed"
+        detail = str(getattr(result, "status", ""))
+        return_code = getattr(result, "return_code", None)
+        status = "ok" if return_code == 0 and normal_completion(result) else "failed"
         return cls(
             host,
             status,
-            str(result.command),
-            result.return_code,
-            _as_bytes(result.stdout),
-            _as_bytes(result.stderr),
+            str(getattr(result, "command", "")),
+            return_code,
+            _as_bytes(getattr(result, "stdout", b"")),
+            _as_bytes(getattr(result, "stderr", b"")),
             job.start_time,
             job.end_time,
             detail=detail,

@@ -18,7 +18,6 @@ thresholds.
 """
 
 import queue
-from collections.abc import Iterator
 from typing import Any
 
 
@@ -44,7 +43,6 @@ class StreamBuffer:
         # Local data: empty buffer with reset marker position
         self.buffer = b""
         self.marker = 0
-        self.pull_marker = 0
         self.line_count = 0
         self.active = True
         self.discards = 0
@@ -62,9 +60,8 @@ class StreamBuffer:
         if data:
             self.buffer += data
             # Count on arrival: the flush below only runs when a queue
-            # exists, and ordered/off output modes pass streamQ=None -
-            # line_count (quota.lines) used to stay 0 there and the line
-            # quota never fired outside stream mode
+            # exists, but quota.lines must count in ordered/off modes too
+            # (they pass streamQ=None)
             self.line_count += data.count(self.delimiter)
             if len(self.buffer) - self.marker > self.blocksize:
                 flush_needed = True
@@ -105,25 +102,6 @@ class StreamBuffer:
                         self.discards += flushed
                     self.marker += 1 + pos
 
-    def pull(self, size: int = 0) -> bytes:
-        """Non-queue access to accumulated data as bytes"""
-        if not self.active and self.pull_marker == len(self.buffer):
-            raise EOFError
-        data = self.buffer[self.pull_marker :]
-        if size == 0 or self.pull_marker + size <= len(self.buffer):
-            # Return all pending data
-            self.pull_marker = len(self.buffer)
-            return data
-        self.pull_marker += size
-        return data[:size]
-
-    def rewind(self, position: int = 0) -> None:
-        if position < 0 or position > len(self.buffer):
-            raise ValueError(
-                f"Invalid rewind position {int(position):d}: only range [0:{len(self.buffer):d}] exists"
-            )
-        self.pull_marker = position
-
     def close(self) -> None:
         """Signal end of writes - flushes queue; the raw buffer stays exact.
 
@@ -145,11 +123,6 @@ class StreamBuffer:
                     self.line_count += 1
         self.marker = len(self.buffer)
         self.active = False
-
-    def __iter__(self) -> Iterator[str]:
-        """Yield lines of text from accumulated bytes in buffer"""
-        for x in self.buffer.split(self.delimiter):
-            yield x.decode(self.encoding, "replace")
 
     def __len__(self) -> int:
         """Count of bytes (not characters) in buffer"""

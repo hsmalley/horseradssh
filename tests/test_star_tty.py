@@ -59,8 +59,9 @@ def test_terminal_state_restored_when_session_is_interrupted(monkeypatch):
 
 
 def test_settings_carries_the_rc_commands_default():
-    # R15: rc_commands was created only in init(), so *tty through the API
-    # (or a loader skip) raised KeyError at the first rc consumption
+    # rc_commands ships as a default: *tty through the API (or a loader
+    # skip that never runs init()) must not raise KeyError at the first rc
+    # consumption
     assert star_tty.settings.get("rc_commands") == []
 
 
@@ -80,8 +81,8 @@ def test_radssh_tty_refuses_when_stdin_is_not_a_terminal(monkeypatch, capsys):
 
 
 def test_terminal_size_falls_back_when_stdin_is_not_a_tty(monkeypatch):
-    # R16: fd 0 under piped stdin (cron, CI, API embeds) - the ioctl raised
-    # OSError before *tty's restore path even existed
+    # fd 0 under piped stdin (cron, CI, API embeds) - the ioctl raises
+    # OSError before *tty's restore path even exists; fall back to 80x24
     def boom(*args, **kwargs):
         raise OSError(25, "Inappropriate ioctl for device")
 
@@ -198,9 +199,9 @@ def test_posix_shell_sends_stdin_to_the_channel(monkeypatch, capsys):
 
 
 def test_posix_shell_decodes_past_an_undecodable_byte(monkeypatch, capsys):
-    # The old partial_buf held b"\xff" and re-failed on EVERY later read:
-    # output stalled for the rest of the session. The decoder now replaces
-    # the bad byte and keeps going.
+    # An undecodable byte must be replaced once, not held: a bad byte in
+    # the buffer re-fails on every later read and stalls output for the
+    # rest of the session.
     chan = _Chan([b"\xff", b"hi", b""])
 
     def fake_select(read, write, err, timeout=None):
@@ -378,7 +379,7 @@ def test_radssh_tty_skip_and_abort_keystrokes(monkeypatch, capsys):
 def test_tty_session_closes_when_interrupted(monkeypatch):
     # setcbreak keeps ISIG on, so Ctrl-C raises KeyboardInterrupt - which
     # no except-Exception in the session try catches. session.close() must
-    # still run, or the channel leaks until the transport drops (M11).
+    # still run, or the channel leaks until the transport drops.
     _patch_terminal(monkeypatch)
     star_tty.settings["prompt_delay"] = "0"
 

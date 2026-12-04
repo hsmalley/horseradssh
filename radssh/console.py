@@ -20,6 +20,7 @@ and stderr is a boolean indicating if the message content came from
 stderr (highlight) or not.
 """
 
+import contextlib
 import getpass
 import os
 import queue
@@ -45,6 +46,16 @@ def ansi_supported(stream: TextIO | None = None) -> bool:
     if os.environ.get("TERM", "") == "dumb":
         return False
     return stream.isatty()
+
+
+def new_console_queue(host_count: int) -> queue.Queue[Any]:
+    """The console output queue: 4 pending items per host, floored at 300.
+
+    A fixed-size queue overflows when N concurrent jobs flush output at once
+    (StreamBuffer then discards on queue.Full), and queue.Queue(0) would be
+    unbounded rather than empty.
+    """
+    return queue.Queue(max(300, 4 * host_count))
 
 
 def user_input(prompt: str) -> str:
@@ -91,10 +102,7 @@ class RadSSHConsole:
         formatter: Callable[[tuple[Any, bool], str], Iterator[str]] | None = None,
         retain_recent: int = 0,
     ) -> None:
-        if q:
-            self.q = q
-        else:
-            self.q = queue.Queue(300)
+        self.q = q if q is not None else new_console_queue(0)
         if formatter is None:
             formatter = colorizer if ansi_supported() else monochrome
         self.formatter = formatter
@@ -176,9 +184,22 @@ class RadSSHConsole:
                             if self.retain_recent:
                                 self.recent_history[str(tag[0])].append(line)
                         sys.stdout.flush()
-            except Exception as e:
-                print(f"Console Thread Exception: {str(e)}\n")
-                print(f"({tag}): {text}\n")
+            except BaseException as e:
+                # The reporter must not take the thread down: a broken stdout
+                # makes its own print() raise, the thread dies, and every
+                # later q.join() hangs forever. os.write(2) bypasses the
+                # failed wrapper; signals only reach the main thread anyway.
+                try:
+                    print(f"Console Thread Exception: {str(e)}\n")
+                    print(f"({tag}): {text}\n")
+                except BaseException:
+                    with contextlib.suppress(Exception):
+                        os.write(
+                            2,
+                            f"Console Thread Exception: {e} ({tag}): {text}\n".encode(
+                                "utf-8", "replace"
+                            ),
+                        )
             finally:
                 # Only for a successful get(): an unmatched task_done() raises
                 # ValueError, and a missing one hangs q.join() forever. tag and

@@ -50,7 +50,8 @@ def do_jumpbox_connections(via: str, dest: Iterable[str]) -> Iterator[tuple[str,
         return
     for y in dest:
         try:
-            s = jump.open_channel("direct-tcpip", (y, 22), ("", 0))
+            target, port = ssh.split_host_port(y)
+            s = jump.open_channel("direct-tcpip", (target, port), ("", 0))
             yield (("--".join([via, y]), y, s))
         except Exception as e:
             print(f"Unable to connect to {y} via jumpbox {via}")
@@ -67,9 +68,8 @@ def add_jumpbox(host: str) -> None:
             and current.is_authenticated()
         ):
             return
-        # A dropped/dead entry blocked every retry: the old locate()-truthy
-        # return trusted a dead transport forever (round-2 M11). Release
-        # what remains and redial below.
+        # A dropped/dead entry must not block every retry: release what
+        # remains and redial below.
         if isinstance(current, paramiko.Transport):
             current.close()
         jb.cluster.connections.pop(existing, None)
@@ -78,7 +78,7 @@ def add_jumpbox(host: str) -> None:
     # reference an unbound name (that masked the real error with an
     # UnboundLocalError) and must not record a failure as a live connection,
     # so the next jump: lookup can retry
-    t = None
+    t: paramiko.Transport | None = None
     try:
         # ~/.ssh/config applies to the jump too: without it the jump dialed
         # the bare label on port 22, ignoring User/Port/HostName/
@@ -91,17 +91,16 @@ def add_jumpbox(host: str) -> None:
             print(f"Failed to authenticate to Jumpbox ({host})")
             jb_user = input(f"Enter username for [{host}]: ")
             jb_passwd = getpass.getpass(f"Enter password for {jb_user}@{host}: ")
-            # The typed password is the credential this loop exists for.
-            # include_agent/include_userkeys used to claim this reauth
-            # withheld keys — AuthManager deprecated them because ssh_config
-            # owns that policy now (IdentitiesOnly/IdentityFile are honored
-            # in authenticate()), and passing them only warned and did
-            # nothing.
+            # The typed password is the credential this loop exists for;
+            # ssh_config owns key policy (IdentitiesOnly/IdentityFile are
+            # honored in authenticate()), so no key flags are passed here.
             reauth = AuthManager(jb_user, auth_file=None, default_password=jb_passwd)
             previous = t
-            t = ssh.connection_worker(host, None, reauth, sshconfig)
-            # Every failed attempt's transport used to pile up unreleased
+            # Close before redialing: a redial that raises must not leave
+            # the failed attempt parked (t = None keeps it out of the finally)
             previous.close()
+            t = None
+            t = ssh.connection_worker(host, None, reauth, sshconfig)
             retries -= 1
 
     except Exception as e:

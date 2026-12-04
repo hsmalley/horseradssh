@@ -35,10 +35,8 @@ def banner(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     for host, conn in cluster.connections.items():
         if isinstance(conn, paramiko.Transport):
             # get_banner() is the *auth* banner (a pre-auth message some
-            # servers send); OpenSSH never sends one, so it returns None and
-            # every host reported "No SSH Banner Received". The identification
-            # string each server does send lives in remote_version - that is
-            # the banner the docs promise, so fall back to it.
+            # servers send, never OpenSSH); the identification string every
+            # server does send lives in remote_version - fall back to it.
             banner_text = conn.get_banner() or conn.remote_version
             if isinstance(banner_text, bytes):
                 banner_text = banner_text.decode(encoding, "replace")

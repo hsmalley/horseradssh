@@ -223,9 +223,8 @@ def propagate_file(cluster: Any, logdir: str | None, cmd: str, *args: str) -> No
         # Here, we don't care if the source node is enabled or not, grab the file content regardless
         t = cluster.connections[source_host]
         if not (isinstance(t, paramiko.Transport) and t.is_authenticated()):
-            # A failed connect parks an Exception here: open_sftp_client()
-            # on it raised AttributeError into star.call's printer
-            # instead of naming the problem (round-2 M11)
+            # A failed connect parks an Exception here: refuse by name
+            # instead of raising AttributeError out of open_sftp_client()
             print(f"Host [{source_host}] has no authenticated connection - nothing to propagate")
             return
         s = t.open_sftp_client()
@@ -238,7 +237,7 @@ def propagate_file(cluster: Any, logdir: str | None, cmd: str, *args: str) -> No
         print("Pushing master copy to remote hosts...")
         cluster.sftp(tempname, path, attrs)
     finally:
-        # A failure mid-transfer used to leave the fetched master copy behind
+        # the fetched master copy is temporary on every path
         os.remove(tempname)
 
 
@@ -247,8 +246,7 @@ def custom_completer(completer: Any, buffer: str, lead_in: str, text: str, state
     # Shift to local path completion only for the 1st parameter (2nd arg),
     # or the 2nd parameter when a leading --keep shifts everything over.
     # split() drops the trailing space, so "after_space" separates
-    # "still on arg 1" from "arg 1 done, arg 2 next" (round-2 P3:
-    # "*sftp " completed REMOTE - and "*sftp /data " completed LOCAL)
+    # "still on arg 1" from "arg 1 done, arg 2 next"
     first_arg_is_flag = len(words) > 1 and words[1] == "--keep"
     after_space = buffer.endswith((" ", "\t"))
     if first_arg_is_flag:

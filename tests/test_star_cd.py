@@ -21,8 +21,8 @@ def _cluster():
 
 
 def test_star_cd_rejoins_a_path_with_spaces():
-    # The shell split()s the line, so `*cd /my dir` arrives as two arguments;
-    # pre-fix only args[0] was used and the rest was silently dropped
+    # The shell split()s the line, so `*cd /my dir` arrives as two
+    # arguments; all of them belong to the path, not just the first
     cluster = _cluster()
     star_cd_plugin.star_cd(cluster, None, "*cd /my dir", "/my", "dir")
     assert star_cd_plugin.settings["curr_dir"] == "/my dir"

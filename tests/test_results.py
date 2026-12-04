@@ -155,3 +155,18 @@ def test_cluster_results_maps_last_result():
         assert results["beta"].status == "failed"
     finally:
         cluster.close_connections()
+
+
+def test_result_without_command_result_shape_is_normalized():
+    # _as_bytes already defends stdout/stderr against odd plugin-parked
+    # results; .status/.return_code/.command must be equally tolerant
+    job = JobSummary(True, 1, "just a string")
+    record = HostResult.from_job("alpha", job)
+    assert record.status == "failed"
+    assert record.return_code is None
+    assert record.command == ""
+    assert record.detail == ""
+    # a non-command object carries no stdout: normalized to empty bytes,
+    # not an AttributeError on .status
+    assert record.stdout == b""
+    assert record.stderr == b""

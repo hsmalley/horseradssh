@@ -38,9 +38,8 @@ def install(plugin: str, dest: str) -> None:
     Install a single plugin module
     """
     # discover_plugin warns and returns (None, None, {}) for a module it
-    # could not load. The old comment said "Install anyway (may consider
-    # blocking)" - copying broken code onto the startup path was never the
-    # offer (R19): a module that fails discovery is refused, with why.
+    # could not load; such a module is refused, with why, instead of being
+    # copied onto the startup path.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         radssh.plugins.discover_plugin(plugin)
@@ -62,7 +61,7 @@ def install_plugins(*args: str) -> None:
         return
     # The user's own plugin directory, not site-packages: a uv-managed or
     # system install is not writable in steady state, and code shipped by
-    # the package should not mix with code added later (R19)
+    # the package should not mix with code added later
     install_dir = os.path.expanduser("~/.radssh/plugins")
     os.makedirs(install_dir, mode=0o700, exist_ok=True)
     print("Installing plugins into", install_dir)

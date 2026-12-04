@@ -37,7 +37,7 @@ import paramiko
 
 from . import config, known_hosts
 from .authmgr import AuthManager
-from .console import RadSSHConsole, user_password
+from .console import RadSSHConsole, new_console_queue, user_password
 from .dispatcher import Dispatcher, UnfinishedJobs
 from .ipmatch import glob_addresses, parse_address, parse_network, peer_address
 from .keepalive import KeepAlive, ServerNotResponding
@@ -50,7 +50,12 @@ from .streambuffer import StreamBuffer
 # process (*get, multiplex(), tunnel_connections(), the jumpbox plugin).
 user_abort = threading.Event()
 
-FILTER_TTY_ATTRS_RE = re.compile(b"\x1b\\[(\\d)+(;(\\d+))*m")
+# CSI (colors, cursor moves, erasure) and OSC (window titles, BEL- or
+# ST-terminated): what force_tty sessions emit into tagged log lines
+FILTER_TTY_ATTRS_RE = re.compile(
+    rb"\x1b\[[0-9;?]*[@-~]"  # CSI: parameter bytes, then a final byte
+    rb"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"  # OSC: content up to BEL or ST
+)
 
 # Map ssh_config LogLevels to Python logging module levels
 # This may need some future adjustment, as the labels don't quite line up
@@ -99,6 +104,29 @@ def is_retryable(exc: BaseException) -> bool:
 # key type we cannot verify.
 DEFAULT_HOSTKEY_ALGORITHMS = "ssh-ed25519,ecdsa-sha2-nistp256"
 
+# known_hosts records every RSA host key as ssh-rsa, but SHA-1 host
+# signatures are disabled in OpenSSH 8.8+ and absent from paramiko's
+# defaults - offering only the recorded name leaves no common algorithm
+# and negotiation fails. Widen to the SHA-2 variants (same key blob, so
+# the entry still verifies); ssh-rsa stays last for pre-7.2 sshd.
+RSA_HOSTKEY_ALGORITHMS = ("rsa-sha2-512", "rsa-sha2-256", "ssh-rsa")
+
+
+def hostkey_algorithms_from(keys: Iterable[Any]) -> list[str]:
+    """Host-key algorithms to advertise for known_hosts entries `keys`.
+
+    The entry types in known_hosts order, deduplicated; an ssh-rsa entry
+    expands to RSA_HOSTKEY_ALGORITHMS (see there).
+    """
+    preferred: list[str] = []
+    for entry in keys:
+        name = entry.key.get_name()
+        for candidate in RSA_HOSTKEY_ALGORITHMS if name == "ssh-rsa" else (name,):
+            if candidate not in preferred:
+                preferred.append(candidate)
+    return preferred
+
+
 # What Cluster.enable()'s pattern matching can resolve to: a parsed network,
 # a set of parsed addresses from an IP glob, or neither (name wildcard).
 _IpPattern = (
@@ -109,8 +137,22 @@ _IpPattern = (
 
 
 def filter_tty_attrs(line: bytes) -> bytes:
-    """Handle the attributes for colors, etc."""
+    """Strip ANSI CSI/OSC escape sequences (colors, cursor moves, titles)."""
     return FILTER_TTY_ATTRS_RE.sub(b"", line)
+
+
+def split_host_port(spec: str, default_port: int = 22) -> tuple[str, int]:
+    """(host, port) from a tunnel target given as "host" or "host:port".
+
+    Exactly one colon separates host from port: a bare IPv6 literal carries
+    several and passes through untouched on the default port (bracketed
+    "[::1]:2200" is not supported here).
+    """
+    if spec.count(":") == 1:
+        host, _, port = spec.partition(":")
+        if host and port.isdigit():
+            return host, int(port)
+    return spec, default_port
 
 
 class Quota:
@@ -122,9 +164,6 @@ class Quota:
         self.time_limit = int(defaults.get("quota.time", 0))
         self.byte_limit = int(defaults.get("quota.bytes", 0))
         self.line_limit = int(defaults.get("quota.lines", 0))
-
-    def settings(self) -> tuple[int, int, int]:
-        return self.time_limit, self.byte_limit, self.line_limit
 
     def time_exceeded(self, idle_time: float) -> bool:
         # idle_time, not elapsed wall time: exec_command passes quiet_time -
@@ -140,28 +179,28 @@ class Quota:
 
 
 class CommandResult:
-    """Generic object to save a bunch of fields"""
+    """One command's outcome: stdout/stderr are bytes for every consumer."""
 
-    # Declared so type checkers see the fields exec_command, sftp_thread,
-    # and the consumers read back; construction stays kwargs-driven.
-    command: str
-    return_code: int | None
-    status: str
-    stdout: bytes
-    stderr: bytes
-
-    def __init__(self, **kwargs: Any) -> None:
-        # Contract: stdout/stderr are bytes everywhere downstream (log_result,
-        # *grep, *lines, HostResult). Enforce it here so a producer that
-        # formats a str fails at construction, naming the field, instead of
-        # raising TypeError in a consumer three calls later.
-        for field in ("stdout", "stderr"):
-            if field in kwargs and not isinstance(kwargs[field], bytes):
-                raise TypeError(
-                    f"CommandResult.{field} must be bytes, not {type(kwargs[field]).__name__}"
-                )
-        for k, v in kwargs.items():
-            self.__setattr__(k, v)
+    def __init__(
+        self,
+        command: str,
+        return_code: int | None,
+        status: str,
+        stdout: bytes,
+        stderr: bytes,
+    ) -> None:
+        # Bytes contract enforced at construction (log_result, *grep, *lines,
+        # HostResult all read bytes): a producer that formats a str fails
+        # here, naming the field, instead of raising TypeError in a consumer
+        # three calls later.
+        for name, value in (("stdout", stdout), ("stderr", stderr)):
+            if not isinstance(value, bytes):
+                raise TypeError(f"CommandResult.{name} must be bytes, not {type(value).__name__}")
+        self.command = command
+        self.return_code = return_code
+        self.status = status
+        self.stdout = stdout
+        self.stderr = stderr
 
     def __repr__(self) -> str:
         return f'{self.status} "{self.command}" : [{self.return_code}]'
@@ -212,6 +251,10 @@ def run_local_command(
     includes doing possible substitutions that are not done by Paramiko's
     ssh_config, as they involve connection specific values that are not known
     at the time of original lookup.
+
+    Runs BEFORE authentication (connection_worker invokes it right after the
+    socket is up); OpenSSH runs LocalCommand after the session is established,
+    so a LocalCommand assuming an authenticated session behaves differently.
     """
     if sshconfig.get("permitlocalcommand", "no") != "yes":
         return
@@ -369,8 +412,9 @@ def connection_worker(
             keys = list(sys_known_hosts.matching_keys(verify_host, int(port)))
             keys.extend(user_known_hosts.matching_keys(verify_host, int(port)))
             if keys:
-                # Only request the key types from known_hosts
-                t._preferred_keys = [x.key.get_name() for x in keys]
+                # Only request the key types from known_hosts; ssh-rsa
+                # entries widen per RSA_HOSTKEY_ALGORITHMS
+                t._preferred_keys = hostkey_algorithms_from(keys)
             else:
                 # Order per HostKeyAlgorithms, or bump Paramiko precedence of ECDSA
                 t._preferred_keys = sshconfig.get(
@@ -382,12 +426,10 @@ def connection_worker(
             known_hosts.verify_transport_key(t, verify_host, int(port), sshconfig)
 
     except Exception as e:
-        # Deliberately re-raised: the dispatcher records the job as failed with
-        # this exception as the reason, so *info and connection summaries can
-        # say what happened. Closing the transport and returning it instead -
-        # as this used to - reported every handshake death as an unexplained
-        # "dropped" connection, and a banner EOF arrived labelled "Unable to
-        # verify host key", which sent the diagnosis in the wrong direction.
+        # Deliberately re-raised after close(): the dispatcher records this
+        # exception as the job's failure, so *info and the connection summary
+        # can say what actually happened instead of reporting an unexplained
+        # "dropped" connection.
         t.close()
         logger = logging.getLogger("radssh.connection")
         if isinstance(e, known_hosts.HostKeyError):
@@ -423,9 +465,8 @@ def prime_persistent_session(s: Any, stdout: StreamBuffer) -> bytes | None:
         data = s.recv(2048)
     except TimeoutError:
         pass
-    # recv() yields bytes: splitting on the str "\n" raised TypeError, which
-    # nothing used to catch. Timeout and "no usable prompt line" are separate
-    # outcomes here rather than one merged handler, so neither can mask the other.
+    # recv() yields bytes, so split on b"\n". Timeout and "no usable prompt
+    # line" stay separate outcomes so neither can mask the other.
     prompt_lines = [x.strip() for x in data.split(b"\n") if x.strip()]
     if not prompt_lines:
         stdout.push(f"\n=== Start of Exec: Failed to read prompt [{data!r}] ===\n\n")
@@ -489,9 +530,9 @@ def exec_command(
         try:
             # Channel setup belongs INSIDE the try: open_session/exec/send
             # and prime_persistent_session reach for a transport that died
-            # between the is_authenticated() check and now, and an exception
-            # here used to escape exec_command entirely instead of coming
-            # back as a failed result (and skipped the channel close).
+            # between the is_authenticated() check and now; an exception here
+            # must come back as a failed result with the channel closed, not
+            # escape exec_command.
             # list() the channels: the transport thread mutates the dict we
             # scan for the persistent session
             for s in list(t._channels.values()):
@@ -571,11 +612,10 @@ def exec_command(
                     # instantly and no timeout will ever pace this loop.
                     # Block on status_event (exit-status or close arrives
                     # there) and credit the wait to the idle clock - but
-                    # only when THIS pass produced nothing: stderr data
-                    # arriving between EOF checks used to be throttled to
-                    # 4096B per wait (~10KB/s) and ignored by quota.time.
-                    # When stdout is not at EOF, recv()'s own timeout above
-                    # is the pacing - no second wait needed.
+                    # only when THIS pass produced nothing, so stderr data
+                    # arriving between EOF checks is read at full speed and
+                    # still counts for quota.time. When stdout is not at EOF,
+                    # recv()'s own timeout above is the pacing.
                     s.status_event.wait(quiet_increment)
                     quiet_time += quiet_increment
                 # Check quota limits
@@ -622,11 +662,10 @@ def exec_command(
         ):
             # A persistent session has no real exit status: report 0 only for
             # a completion that actually finished (prompt returned, presumed
-            # complete, clean loop exit). The old unconditional assignment
-            # overwrote return_code = None after an abort, quota limit,
-            # server-not-responding, or exception - an aborted run reported
-            # rc 0 to every consumer that trusts the code alone (*grep,
-            # *err, summarize_return_codes callers)
+            # complete, clean loop exit). An abort, quota limit,
+            # server-not-responding, or exception keeps rc None, so consumers
+            # that trust the code alone (*grep, *err, summarize_return_codes)
+            # never read an aborted run as success.
             return_code = 0
         if failure is not None:
             process_completion = f"*** Failed: {failure} ***"
@@ -635,9 +674,7 @@ def exec_command(
             logging.getLogger("radssh").warning(
                 "%d output lines dropped with the console queue full", dropped
             )
-            # leading space: appended straight after "*** Complete ***", the
-            # status used to read "...***StreamBuffer..." (round-2 P3), and
-            # stderr's discards counted nowhere at all
+            # leading space: the note is appended straight after the marker
             process_completion += f" StreamBuffer encountered {dropped:d} discards"
             if streamQ is not None:
                 # The console queue was full - which is exactly why those lines
@@ -677,7 +714,7 @@ def sftp_thread(
         with contextlib.suppress(OSError):
             s.chown(dstfile, attrs.st_uid, attrs.st_gid)
     finally:
-        # close on every path: a failed put/chmod used to leak the client
+        # close on every path, including a failed put/chmod
         s.close()
     return CommandResult(
         command=f"SFTP {srcfile} -> {dstfile}",
@@ -724,11 +761,7 @@ class Cluster:
         if console:
             self.console = console
         else:
-            # Console queue depth: 4 pending items per connection, so N
-            # concurrent jobs flushing at once have room instead of hitting
-            # queue.Full (StreamBuffer then drops whole blocks of output).
-            outQ: queue.Queue[Any] = queue.Queue(4 * len(hostlist))
-            self.console = RadSSHConsole(outQ)
+            self.console = RadSSHConsole(new_console_queue(len(hostlist)))
             self.console.quiet(True)
         # A caller-supplied dict may be partial: fill in anything it omits
         # so later direct lookups (max_threads, output_mode, ...) cannot
@@ -1082,9 +1115,8 @@ class Cluster:
             spec = self.host_specs.get(k)
             if spec is not None and not isinstance(spec, str):
                 # jump:/tunnel_connections parked the Channel/socket here:
-                # there is no direct address to redial, and resolving a
-                # hostname from the LABEL used to dial "bastion--target"
-                # directly - always a failure
+                # there is no direct address to redial, and the LABEL
+                # ("bastion--target") is not a hostname
                 self.console.message(
                     f"{k}: tunneled connection - reconnect through its jump host",
                     "RECONNECT",
@@ -1092,9 +1124,8 @@ class Cluster:
                 continue
             self.console.message(str(k), "RECONNECT")
             # Address the host the way the session originally did: the label
-            # carries user@host:port and the original conn spec may too. The
-            # old code dialed str(k):22, which cannot work for anything except
-            # a bare hostname on the default port.
+            # and the original conn spec may both carry user@host:port, so
+            # dialing the bare label on port 22 would be wrong for both.
             conn_config = self.get_ssh_config(k, spec)
             hostname = self._resolve_hostname(str(conn_config.get("hostname", k)))
             # Only a FRESH auth skips identity files: the blank-prompt branch
@@ -1146,8 +1177,8 @@ class Cluster:
         if jumpbox:
             t = self.connections.get(jumpbox)
         else:
-            # first connection, whatever it is: an empty cluster used to
-            # index [0] of an empty list
+            # first connection, whatever it is; next() on an empty cluster
+            # yields None
             t = next(iter(self.connections.values()), None)
         tunnel_list = []
         # A failed connect parks an Exception here (the Ctrl-C path), and it
@@ -1156,7 +1187,8 @@ class Cluster:
             return None
         for host in hostlist:
             try:
-                s = t.open_channel("direct-tcpip", (host, 22), (host, 22))
+                target, port = split_host_port(host)
+                s = t.open_channel("direct-tcpip", (target, port), (target, port))
                 tunnel_list.append((host, s))
             except Exception as e:
                 self.console.q.put((("TUNNEL", True), f"Unable to tunnel to {host}: {e}"))
@@ -1311,34 +1343,20 @@ class Cluster:
                     continue
                 ordered_list.append(k)
                 # Now we have a legit command line to execute
-                if self.output_mode == "stream":
-                    self.pending[
-                        self.dispatcher.submit(
-                            exec_command,
-                            k,
-                            t,
-                            cmd,
-                            self.quota,
-                            self.console.q,
-                            self.defaults["character_encoding"],
-                            host_input,
-                            self.user_abort,
-                        )
-                    ] = k
-                else:
-                    self.pending[
-                        self.dispatcher.submit(
-                            exec_command,
-                            k,
-                            t,
-                            cmd,
-                            self.quota,
-                            None,
-                            self.defaults["character_encoding"],
-                            host_input,
-                            self.user_abort,
-                        )
-                    ] = k
+                streamq = self.console.q if self.output_mode == "stream" else None
+                self.pending[
+                    self.dispatcher.submit(
+                        exec_command,
+                        k,
+                        t,
+                        cmd,
+                        self.quota,
+                        streamq,
+                        self.defaults["character_encoding"],
+                        host_input,
+                        self.user_abort,
+                    )
+                ] = k
             # Wait for background jobs to complete
             poll_failures = 0
             pending_at_last_failure = len(self.pending)
@@ -1352,10 +1370,10 @@ class Cluster:
                             while ordered_list and ordered_list[0] in result:
                                 host = ordered_list.pop(0)
                                 job = result[host]
-                                # A failed job's result is the exception itself,
-                                # not a CommandResult. Read it defensively: one
-                                # failed host used to raise AttributeError here,
-                                # which abandoned every host queued behind it.
+                                # A failed job's result is the exception
+                                # itself, not a CommandResult: read it
+                                # defensively so one failed host cannot
+                                # abandon every host queued behind it.
                                 stdout = job.result.stdout if job.completed else b""
                                 stderr = job.result.stderr if job.completed else b""
                                 if stdout:

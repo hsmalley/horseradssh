@@ -161,3 +161,24 @@ def test_username_default_follows_env_precedence(monkeypatch):
     assert config.load_default_settings()["username"] == "from_user"
     monkeypatch.setenv("SSH_USER", "from_ssh_user")
     assert config.load_default_settings()["username"] == "from_ssh_user"
+
+
+def test_space_separated_option_for_known_setting_is_accepted():
+    # OpenSSH-style spacing ("--loglevel DEBUG") applies the setting with
+    # a hint toward the = form, and does not leave "DEBUG" in the connect
+    # list for the shell to dial as a host.
+    args = ["host1", "--loglevel", "DEBUG"]
+    with pytest.warns(RuntimeWarning, match="space-separated"):
+        options = config.command_line_settings(args, known={"loglevel"})
+    assert options == {"loglevel": "DEBUG"}
+    assert args == ["host1"]
+
+
+def test_space_separated_form_never_eats_a_host_under_unknown_keyword():
+    # The inverse guard: only a KNOWN keyword consumes its neighbor, so a
+    # mistyped bare flag can never swallow a hostname into the settings dict
+    args = ["host1", "--logglevel", "DEBUG"]
+    with pytest.warns(RuntimeWarning, match="Invalid command line option"):
+        options = config.command_line_settings(args, known={"loglevel"})
+    assert options == {}
+    assert args == ["host1", "DEBUG"]

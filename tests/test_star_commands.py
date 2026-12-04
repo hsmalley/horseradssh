@@ -218,7 +218,8 @@ def test_starcommand_help_text_fallback_without_docstring():
 
 
 def test_tar_quotes_arguments_and_passes_option_flags_through(tmp_path, capsys):
-    # R1: *tar joined args with spaces - "/x; reboot" was two remote commands
+    # *tar must quote its arguments: "/x; reboot" is one path, not two
+    # remote commands
     import radssh.plugins.tar as tar_plugin
 
     captured = []
@@ -237,8 +238,9 @@ def test_tar_quotes_arguments_and_passes_option_flags_through(tmp_path, capsys):
 
 
 def test_tar_without_a_logdir_prints_a_message_and_runs_nothing(capsys):
-    # R7: with the empty (stdout-only) logdir the archive path resolved to
-    # the cwd; with None os.path.join raised TypeError mid-command
+    # with the empty (stdout-only) logdir the archive path would resolve
+    # to the cwd; with None os.path.join raises TypeError mid-command -
+    # refuse instead
     import radssh.plugins.tar as tar_plugin
 
     captured = []
@@ -252,7 +254,8 @@ def test_tar_without_a_logdir_prints_a_message_and_runs_nothing(capsys):
 
 
 def test_record_without_a_logdir_refuses_instead_of_raising(capsys):
-    # R7: the relative-tape fallback joined logdir unconditionally
+    # the relative-tape fallback must not join an absent logdir
+    # unconditionally
     import radssh.plugins.vcr as vcr_plugin
 
     vcr_plugin.vcr = None
@@ -270,8 +273,8 @@ def test_record_without_a_logdir_refuses_instead_of_raising(capsys):
 
 
 def test_record_saves_variables_with_secret_names_redacted(tmp_path, capsys):
-    # R24: user_vars fills from input() at % prompts - a %PASSWORD% was
-    # written to <tape>.vars verbatim, and an explicit tape path can land
+    # user_vars fills from input() at % prompts, so a %PASSWORD% must not
+    # land in <tape>.vars verbatim; an explicit tape path can also land
     # outside the 0700 session logdir
     import radssh.plugins.vcr as vcr_plugin
 

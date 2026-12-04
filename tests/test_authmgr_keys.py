@@ -92,14 +92,11 @@ def test_missing_file_raises_rather_than_returning(tmp_path):
 
 def test_import_survives_stock_modern_key_and_keeps_the_decoder_ring_lazy(tmp_path):
     # Both halves of the import case, checked in one fresh interpreter so
-    # the assertions are about import behavior itself rather than about what
-    # earlier tests happened to do first (the ring half used to be a bare
-    # class-attribute assertion in the running test process, which failed
-    # confusingly if any earlier test ever decrypted a PKCSOAEP authfile
-    # entry):
-    #  - a stock OpenSSH-format ~/.ssh/id_rsa used to abort the import
-    #  - the PKCS decoder rings were built at class-body time, which would also
-    #    prompt on an encrypted key during import
+    # the assertions are about import behavior itself rather than about
+    # what earlier tests happened to do first:
+    #  - a stock OpenSSH-format ~/.ssh/id_rsa must not abort the import
+    #  - the PKCS decoder rings must not be built at class-body time, which
+    #    would also prompt on an encrypted key during import
     home = tmp_path / "home"
     (home / ".ssh").mkdir(parents=True)
     (home / ".ssh" / "id_rsa").write_text(OPENSSH_KEY_HEADER)
@@ -140,7 +137,7 @@ def test_dump_prints_a_key_that_has_no_deferred_entry(capsys):
     # a key added through AuthManager.add_key() made the print raise
     auth = authmgr.AuthManager("tester", auth_file=None)
     auth.add_key("/nonexistent/never-deferred", filter="10.0.0.1")
-    authmgr.dump_auth(auth)  # pre-fix: NameError
+    authmgr.dump_auth(auth)  # reports the entry, no NameError
     assert "/nonexistent/never-deferred" in capsys.readouterr().out
 
 
@@ -151,8 +148,8 @@ def test_main_prints_usage_with_the_flag_documented(capsys):
 
 
 def test_pushkey_reports_a_bad_key_without_crashing(tmp_path, capsys):
-    # R11: _importKey returns an exception object on failure, and
-    # push_key called k.get_name() on it - AttributeError
+    # _importKey returns an exception object on failure: push_key must
+    # report it, not call k.get_name() on it (AttributeError)
     import radssh.plugins.ssh_key as ssh_key
 
     bad = tmp_path / "garbage_key"
@@ -174,8 +171,8 @@ def test_pushkey_reports_a_bad_key_without_crashing(tmp_path, capsys):
 
 
 def test_agent_reports_disabled_without_a_socket(monkeypatch, capsys):
-    # R12: bool(paramiko.Agent()) is True with SSH_AUTH_SOCK unset, so
-    # __str__ said "Agent Enabled" and the dump printed "available (0 keys)"
+    # bool(paramiko.Agent()) is True with SSH_AUTH_SOCK unset: __str__
+    # and the dump must report the agent disabled, not "Enabled (0 keys)"
     monkeypatch.delenv("SSH_AUTH_SOCK", raising=False)
     auth = authmgr.AuthManager("tester", auth_file=None)
     assert "Agent Disabled" in str(auth)

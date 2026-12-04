@@ -55,9 +55,8 @@ def posix_shell(chan: Any, encoding: str = "UTF-8") -> None:
             if chan in r:
                 x = chan.recv(1024)
                 if len(x) == 0:
-                    # EOF no longer hides behind the stdout-writability
-                    # check: when stdout was not writable the old code
-                    # never broke and spun recv() forever
+                    # break unconditionally: gating on stdout writability
+                    # would spin recv() forever when stdout is not writable
                     sys.stdout.write("\r\n*** EOF ***\r\n")
                     break
                 text = decoder.decode(x)
@@ -114,11 +113,8 @@ def radssh_tty(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     try:
         # Within this tinkering with stdin, output seems
         # to require \r\n for end of line.
-        # setcbreak only - NO setraw before it: setraw cleared ISIG and
-        # setcbreak works on the current mode, so ISIG stayed OFF and
-        # Ctrl-C during the skip-prompt wait delivered \x03 as a keystroke
-        # instead of SIGINT - contradicting the restore comment below
-        # (round-2 M11; verified on Python 3.14/macOS)
+        # setcbreak, not setraw: setraw clears ISIG, and Ctrl-C during the
+        # skip-prompt wait must raise SIGINT, not arrive as a keystroke.
         tty.setcbreak(sys.stdin.fileno())
         fcntl.fcntl(sys.stdin, fcntl.F_SETFL, old_fcntl | os.O_NONBLOCK)
         try:
@@ -189,10 +185,9 @@ def radssh_tty(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
                 print(f"Exception occurred while trying TTY for {str(x)}\r")
                 print(repr(e))
             finally:
-                # close on EVERY exit: setcbreak keeps ISIG on, so Ctrl-C
-                # raises KeyboardInterrupt - which no except-Exception here
-                # catches - and the channel used to leak until the
-                # transport dropped
+                # close on EVERY exit, including KeyboardInterrupt (ISIG
+                # stays on under setcbreak and no except-Exception catches
+                # it): a leaked channel lives until the transport drops
                 if session is not None:
                     session.close()
     finally:

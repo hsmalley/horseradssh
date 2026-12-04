@@ -62,7 +62,7 @@ class Recorder:
             self.data.clear()
         if self.vars:
             # user_vars fills from input() at % prompts - a %PASSWORD%
-            # landed here verbatim (R24). Redact secret-looking NAMES in
+            # landed here verbatim. Redact secret-looking NAMES in
             # the file; the live dict keeps its real values for the session
             saved = {
                 k: "<redacted>" if re.search(r"pass|secret|token|key|cred", str(k), re.I) else v

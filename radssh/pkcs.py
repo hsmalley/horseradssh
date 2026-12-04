@@ -21,104 +21,93 @@ import base64
 import os
 from typing import Any, cast
 
+import cryptography
+import cryptography.hazmat.backends
+import cryptography.hazmat.primitives
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding
+from cryptography.hazmat.primitives.serialization import (
+    load_pem_private_key,
+    load_ssh_public_key,
+)
+
 from .console import user_password
 
+load_ssh_private_key: Any
 try:
-    import cryptography
-    import cryptography.hazmat.backends
-    import cryptography.hazmat.primitives
-    from cryptography.hazmat.primitives import hashes
-    from cryptography.hazmat.primitives.asymmetric import padding
-    from cryptography.hazmat.primitives.serialization import (
-        load_pem_private_key,
-        load_ssh_public_key,
-    )
-
-    load_ssh_private_key: Any
-    try:
-        # ssh-keygen has written OPENSSH-format private keys (instead of PEM)
-        # since OpenSSH 7.8; loading them needs cryptography >= 40.
-        from cryptography.hazmat.primitives.serialization import load_ssh_private_key
-    except ImportError:
-        load_ssh_private_key = None
-
-    # Replace PyCrypto OAEP functionality with crytpography
-    # cryptography.io way - RSA private key object provides decrypt,
-    # public key object provides encrypt, but each needs a padding
-    # parameter of OAEP that needs to be constructed.
-    class PKCS1_OAEP:
-        def __init__(self, setup: PKCS_OAEP, oaep_hash: str) -> None:
-            keydata = setup.keydata
-            if keydata is None:
-                raise PKCSError(f"No RSA Key available: [{setup.keyfile}]")
-            self.backend = cryptography.hazmat.backends.default_backend()
-            if oaep_hash == "sha256":
-                digest: hashes.HashAlgorithm = hashes.SHA256()
-            elif oaep_hash == "sha1":
-                # Bandit B303: SHA-1 OAEP is the PyCrypto-era default that
-                # every existing PKCSOAEP authfile line was encrypted with —
-                # this branch exists to decode those lines. New ciphertext
-                # is PKCSOAEP256 (SHA-256); see PKCS_OAEP.oaep_hash.
-                digest = hashes.SHA1()  # nosec B303
-            else:
-                raise PKCSError(f"Unsupported OAEP hash [{oaep_hash}] (sha1, sha256)")
-            self.oaep = padding.OAEP(
-                mgf=padding.MGF1(algorithm=digest),
-                algorithm=digest,
-                label=None,
-            )
-            if keydata.startswith(b"ssh-rsa"):
-                self.private_key: Any = None
-                # Any: the union load_ssh_public_key returns includes key
-                # types without encrypt(); this class is RSA-only by contract
-                self.public_key: Any = load_ssh_public_key(keydata, self.backend)
-            else:
-                if b"BEGIN OPENSSH PRIVATE KEY" in keydata:
-                    if load_ssh_private_key is None:
-                        raise PKCSError(
-                            f"OPENSSH key format requires cryptography >= 40 [{setup.keyfile}]"
-                        )
-                    load_key = load_ssh_private_key
-                else:
-                    load_key = load_pem_private_key
-                try:
-                    self.private_key = load_key(
-                        keydata, password=setup.default_passphrase, backend=self.backend
-                    )
-                except TypeError:
-                    if setup.default_passphrase:
-                        # No need to interactively prompt - we failed
-                        raise
-                    # user_password returns str; cryptography requires bytes
-                    # (a str raises "Cannot convert str instance to a buffer"),
-                    # so the prompted path never loaded a key until it encoded
-                    passphrase = user_password(f"Enter passphrase for [{setup.keyfile}]: ")
-                    self.private_key = load_key(
-                        keydata,
-                        password=passphrase.encode("utf-8"),
-                        backend=self.backend,
-                    )
-                self.public_key = self.private_key.public_key()
-
-        def encrypt(self, msg: bytes) -> bytes:
-            return cast(bytes, self.public_key.encrypt(msg, self.oaep))
-
-        def decrypt(self, data: bytes) -> bytes:
-            if not self.private_key:
-                raise PKCSError("Unable to decrypt - No private key")
-            return cast(bytes, self.private_key.decrypt(data, self.oaep))
-
-
-except ImportError as exc:
-    # cryptography ships with every supported Paramiko; there is no fallback
-    # backend (the PyCrypto path was removed with the HorseradSSH fork).
-    raise ImportError(
-        "HorseradSSH requires the cryptography package (installed as a Paramiko dependency)"
-    ) from exc
+    # ssh-keygen has written OPENSSH-format private keys (instead of PEM)
+    # since OpenSSH 7.8; loading them needs cryptography >= 40.
+    from cryptography.hazmat.primitives.serialization import load_ssh_private_key
+except ImportError:
+    load_ssh_private_key = None
 
 
 class PKCSError(Exception):
     pass
+
+
+class PKCS1_OAEP:
+    """RSA-OAEP over one loaded key: public key encrypts, private key decrypts."""
+
+    def __init__(self, setup: PKCS_OAEP, oaep_hash: str) -> None:
+        keydata = setup.keydata
+        if keydata is None:
+            raise PKCSError(f"No RSA Key available: [{setup.keyfile}]")
+        self.backend = cryptography.hazmat.backends.default_backend()
+        if oaep_hash == "sha256":
+            digest: hashes.HashAlgorithm = hashes.SHA256()
+        elif oaep_hash == "sha1":
+            # Bandit B303: SHA-1 OAEP is the PyCrypto-era default that
+            # every existing PKCSOAEP authfile line was encrypted with —
+            # this branch exists to decode those lines. New ciphertext
+            # is PKCSOAEP256 (SHA-256); see PKCS_OAEP.oaep_hash.
+            digest = hashes.SHA1()  # nosec B303
+        else:
+            raise PKCSError(f"Unsupported OAEP hash [{oaep_hash}] (sha1, sha256)")
+        self.oaep = padding.OAEP(
+            mgf=padding.MGF1(algorithm=digest),
+            algorithm=digest,
+            label=None,
+        )
+        if keydata.startswith(b"ssh-rsa"):
+            self.private_key: Any = None
+            # Any: the union load_ssh_public_key returns includes key
+            # types without encrypt(); this class is RSA-only by contract
+            self.public_key: Any = load_ssh_public_key(keydata, self.backend)
+        else:
+            if b"BEGIN OPENSSH PRIVATE KEY" in keydata:
+                if load_ssh_private_key is None:
+                    raise PKCSError(
+                        f"OPENSSH key format requires cryptography >= 40 [{setup.keyfile}]"
+                    )
+                load_key = load_ssh_private_key
+            else:
+                load_key = load_pem_private_key
+            try:
+                self.private_key = load_key(
+                    keydata, password=setup.default_passphrase, backend=self.backend
+                )
+            except TypeError:
+                if setup.default_passphrase:
+                    # No need to interactively prompt - we failed
+                    raise
+                # user_password returns str; cryptography requires bytes
+                # (a str raises "Cannot convert str instance to a buffer")
+                passphrase = user_password(f"Enter passphrase for [{setup.keyfile}]: ")
+                self.private_key = load_key(
+                    keydata,
+                    password=passphrase.encode("utf-8"),
+                    backend=self.backend,
+                )
+            self.public_key = self.private_key.public_key()
+
+    def encrypt(self, msg: bytes) -> bytes:
+        return cast(bytes, self.public_key.encrypt(msg, self.oaep))
+
+    def decrypt(self, data: bytes) -> bytes:
+        if not self.private_key:
+            raise PKCSError("Unable to decrypt - No private key")
+        return cast(bytes, self.private_key.decrypt(data, self.oaep))
 
 
 class PKCS_OAEP:

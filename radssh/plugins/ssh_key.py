@@ -51,7 +51,7 @@ def push_key(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     # BOTH the grep and the append fail without it (mkdir -p + chmod 700 is
     # also what OpenSSH StrictModes expects). The grep matches an
     # options-prefixed entry ("from=... ssh-rsa AAAA...") as well, so a key
-    # installed with options is not appended twice (round-2 M11).
+    # installed with options is not appended twice.
     key_id = f"{k.get_name()} {k.get_base64()}"
     comment = f"{getpass.getuser()}@{socket.gethostname()}"
     cluster.run_command(

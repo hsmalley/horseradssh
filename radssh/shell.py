@@ -29,7 +29,6 @@ import difflib
 import logging
 import os
 import pprint
-import queue
 import readline
 import socket
 import stat
@@ -43,7 +42,7 @@ import paramiko
 
 from . import config, known_hosts, ssh, version
 from .authmgr import AuthManager
-from .console import RadSSHConsole, ansi_supported, monochrome, user_password
+from .console import RadSSHConsole, ansi_supported, monochrome, new_console_queue, user_password
 from .results import normal_completion
 
 # star is the star_commands module, or a NullStarCommands fallback instance
@@ -140,8 +139,8 @@ def _safeguard_target(args: list[str]) -> str:
     """Resolve the command the forbidden/restricted lists should match.
 
     Steps past `sudo` and its options: `sudo -u root reboot` resolves to
-    `reboot`. The old second-token check resolved `-u`, so any
-    option-bearing sudo line skipped the restricted-command prompt.
+    `reboot`, so an option-bearing sudo line still reaches the
+    restricted-command prompt.
     """
     tokens = args
     if os.path.basename(args[0]) == "sudo":
@@ -167,7 +166,7 @@ def shell(
     defaults: dict[str, Any] | None = None,
 ) -> None:
     """Very basic interactive shell"""
-    # Accept-all-keys is process state (R14); a session resets it. API
+    # Accept-all-keys is process state; a session resets it. API
     # callers reach this entry directly, so clear here as well as in main
     known_hosts.unconditional_add = False
     if not defaults:
@@ -190,9 +189,9 @@ def shell(
                     print("\n<Ctrl-C> during input\nUse EOF (<Ctrl-D>) or *exit to exit shell\n")
                     continue
                 # Safeguards match the line as typed: capture it before any
-                # listener rewrites it (star_cd's "cd <dir>; " prefix used to
-                # turn `reboot` into `cd /var; reboot`, making
-                # commands.forbidden/restricted see "cd")
+                # listener rewrites it - a star_cd "cd <dir>; " prefix would
+                # hand commands.forbidden/restricted "cd" instead of the
+                # command
                 raw_cmd = cmd
                 # Feed command line to any registered listeners from plugins
                 for feed in command_listeners:
@@ -214,7 +213,7 @@ def shell(
             if safeguard_args:
                 initial_command = _safeguard_target(safeguard_args)
                 # strip() the configured lists: "tar, reboot" must still
-                # contain reboot - a space after the comma used to miss
+                # contain reboot
                 forbidden = {c.strip() for c in defaults["commands.forbidden"].split(",")}
                 restricted = {c.strip() for c in defaults["commands.restricted"].split(",")}
                 if initial_command in forbidden:
@@ -278,11 +277,30 @@ def shell(
                     )
         except KeyboardInterrupt:
             # The second Ctrl-C of run_command's two-press abort lands here
-            # too; that handler owns the in-flight report (R27)
+            # too; that handler owns the in-flight report
             print("Ctrl-C: command aborted.")
         except EOFError as e:
             print(e)
             break
+        except SystemExit as e:
+            # *exit closes connections itself; any other sys.exit() must
+            # still reach the closing tail or transports linger. A tape's
+            # *exit means "session over", so playback re-raises.
+            if playbackfile is not None:
+                raise
+            if e.code not in (None, 0, ""):
+                print(e.code)
+            break
+        except Exception as e:
+            # One line failing locally (plugin listener, API misuse inside
+            # run_command) must not end the session or skip
+            # close_connections. Playback stays fail-fast: a diverging tape
+            # surfaces its error instead of skipping ahead of the recording.
+            if playbackfile is not None:
+                raise
+            logging.getLogger("radssh").exception("Command failed locally")
+            print(f"Command failed locally: {type(e).__name__}: {e}")
+            print("The session continues; the traceback is in radssh.log")
     print("Shell exiting")
     cluster.close_connections()
 
@@ -545,15 +563,14 @@ def radssh_shell_main() -> None:
     args = sys.argv[1:]
     # Handled before any config is read: --help must work when the
     # settings files are broken, and must not create ~/.ssh, load
-    # plugins, or connect to anything. -h used to fall through as a host
-    # and dialed a machine named "-h".
+    # plugins, or connect to anything.
     if "-h" in args or "--help" in args:
         _print_usage()
         return
     if "--version" in args:
         print(f"HorseradSSH {version}")
         return
-    # Session boundaries (R14, R26): reset accept-all-keys BEFORE any
+    # Session boundaries: reset accept-all-keys BEFORE any
     # connection can prompt, and create ~/.ssh here - importing this module
     # must not create directories for API users
     known_hosts.unconditional_add = False
@@ -562,8 +579,10 @@ def radssh_shell_main() -> None:
     defaults = config.load_settings()
     # Keep command line options separately, for reuse in sshconfig
     # defaults. command_line_settings consumes args IN PLACE - what it
-    # leaves behind is this session's connect list (R23)
-    cmdline_options = config.command_line_settings(args, bool(defaults.get("user.settings")))
+    # leaves behind is this session's connect list
+    cmdline_options = config.command_line_settings(
+        args, bool(defaults.get("user.settings")), known=set(defaults)
+    )
     # Checked against the merged settings (not just the embedded
     # defaults), so a key the user already defines in a config file is
     # known and a typo'd one is not
@@ -574,7 +593,7 @@ def radssh_shell_main() -> None:
         try:
             socket.setdefaulttimeout(float(defaults["socket.timeout"]))
         except ValueError:
-            # "" (or a typo) used to raise ValueError straight out of startup
+            # a non-numeric value is ignored instead of raising out of startup
             print(f'Ignoring non-numeric socket.timeout "{defaults["socket.timeout"]}"')
 
     # Setup Logging
@@ -603,7 +622,7 @@ def radssh_shell_main() -> None:
     # Load Plugins to aid in host lookups and add *commands dynamically
     loaded_plugins: dict[str, Any] = {}
     # System plugins ship inside the package. Derive their directories from
-    # this file's location so discovery works from any cwd or argv[0] (Phase 1.2).
+    # this file's location so discovery works from any cwd or argv[0].
     package_dir = os.path.dirname(os.path.abspath(__file__))
     system_plugin_dirs = [
         os.path.join(package_dir, "plugins"),
@@ -717,9 +736,7 @@ def radssh_shell_main() -> None:
 
     # Create a RadSSHConsole instance for screen output
     job_buffer = int(defaults["stalled_job_buffer"])
-    # 4 pending items per connected host: a fixed-size queue overflows when
-    # N jobs flush output at once, and StreamBuffer discards on queue.Full.
-    console_q: queue.Queue[Any] = queue.Queue(max(300, 4 * len(hosts)))
+    console_q = new_console_queue(len(hosts))
     console_name = defaults["shell.console"]
     console: RadSSHConsole | None = None
     if "." in console_name:

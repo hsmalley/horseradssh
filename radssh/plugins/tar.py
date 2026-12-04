@@ -59,8 +59,6 @@ def tar_command(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
                 with open(outfile, "wb") as f:
                     f.write(result.stdout)
             else:
-                # No exception is active here: traceback.print_exc() used to
-                # print "NoneType: None" instead of anything about the job
                 if not job.completed:
                     detail = repr(result)
                 elif not normal_completion(result):
@@ -75,8 +73,8 @@ def tar_command(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
 
 
 star_commands = {
-    # min_args=1: bare *tar used to broadcast "tar -cv " (no path) to
-    # every host; StarCommand prints the synopsis instead (round-2 M11)
+    # min_args=1: a bare *tar gets the synopsis, not a pathless "tar -cv "
+    # broadcast to every host
     "*tar": StarCommand(tar_command, min_args=1),
     "*tgz": StarCommand(tar_command, min_args=1),
     "*tbz": StarCommand(tar_command, min_args=1),

@@ -104,8 +104,10 @@ def command_listener(cmd: str) -> str | None:
         # History substitution !nnn
         try:
             n = int(words[0][1:])
-            hist = gather_history()
-            new_cmd = hist[n - 1]
+            if n >= 1:
+                # 1-based, as in bash: !0 and negative indexes are usage
+                # errors, not negative indexing into the history
+                new_cmd = gather_history()[n - 1]
         except ValueError, IndexError:
             # !nnn with a non-numeric or out-of-range entry: leave as typed
             pass

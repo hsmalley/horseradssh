@@ -79,9 +79,8 @@ def test_genders_plugin_loads_without_the_optional_package(capsys):
 def test_install_targets_the_user_directory_and_refuses_broken_modules(
     tmp_path, monkeypatch, capsys
 ):
-    # R19: install() copied into site-packages (unwritable under uv in
-    # steady state) and installed modules that failed discovery - the old
-    # comment read "Install anyway (may consider blocking)"
+    # install() targets the user's own plugin directory (site-packages is
+    # unwritable under uv) and refuses modules that fail discovery
     import radssh.plugins.__main__ as plugin_cli
 
     monkeypatch.setenv("HOME", str(tmp_path))

@@ -132,9 +132,8 @@ def star_result(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     if not cluster.last_result:
         print("No results: no command has been run yet")
         return
-    # Check for redirect (> or >>). split(..., 1): a second ">" used to
-    # explode the 2-way unpack with ValueError, and an empty target died
-    # in open() with FileNotFoundError (round-2 M11)
+    # Check for redirect (> or >>): split(..., 1) tolerates a second ">"
+    # in the target, and an empty target is a usage error
     mode = None
     hosts = cmdline
     outfile = ""
@@ -303,8 +302,7 @@ def flow(s1: Any, s2: Any) -> None:
                 else:
                     break
     finally:
-        # Both ends close no matter which side raised: an error mid-relay
-        # used to skip the closes and leak the socket and the channel
+        # Both ends close no matter which side raised
         for end in (s1, s2):
             with contextlib.suppress(Exception):
                 end.close()
@@ -394,9 +392,9 @@ def star_vars(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
 def star_chunk(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """View or set chunkiness of the cluster"""
     if args:
-        # Validate BOTH values before writing either: a bad delay used to
-        # leave chunk_size already changed, and negatives fed Chunker an
-        # empty leading chunk / time.sleep a ValueError (round-2 M11)
+        # Validate BOTH values before writing either: a bad delay must not
+        # leave chunk_size already changed, and negatives would feed Chunker
+        # an empty leading chunk / time.sleep a ValueError
         try:
             size = int(args[0])
             delay = float(args[1]) if len(args) > 1 else None

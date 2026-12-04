@@ -206,8 +206,9 @@ def test_reauth_dials_the_original_address_not_the_label_on_port_22(monkeypatch)
 
 
 def test_connection_worker_raises_when_the_peer_dies_mid_handshake():
-    # The old code logged "Unable to verify host key" and returned a closed
-    # transport, which the summary called "dropped" - no reason, wrong label.
+    # The handshake failure must surface as the job's exception, naming
+    # the reason - not a closed transport the summary calls "dropped" with
+    # no cause (never a host-key label for a banner EOF).
     server = socket.socket()
     server.bind(("127.0.0.1", 0))
     server.listen(1)
@@ -262,11 +263,12 @@ def test_dropped_output_is_reported_on_the_console_queue():
 
 
 def test_fast_results_do_not_trigger_a_phantom_stall(monkeypatch):
-    # update_connections polls async_results(5). A result read in the window
-    # before inQ.task_done() used to raise UnfinishedJobs and wait out the full
-    # 5s for work that had already finished - instant connects took 5+ seconds
-    # and the console reported a STALLED job that was done. Every retry round
-    # calls this path, so the stall compounded.
+    # update_connections polls async_results(5): a result read in the
+    # window before inQ.task_done() must not raise UnfinishedJobs and wait
+    # out the full 5s for work that had already finished - instant
+    # connects would take 5+ seconds and the console would report a
+    # STALLED job that was done. Every retry round calls this path, so the
+    # stall compounds.
     monkeypatch.setattr(ssh, "connection_worker", lambda *args, **kwargs: _LiveTransport())
     hosts = [(f"h{i}", f"h{i}.example") for i in range(3)]
 
@@ -281,9 +283,9 @@ def test_fast_results_do_not_trigger_a_phantom_stall(monkeypatch):
 
 
 def test_proxyjump_is_refused_with_the_translation():
-    # F2: ProxyJump was silently ignored - a direct connection that never
-    # touched the jump host, failing as "host unreachable" with no hint.
-    # Refusing must name the fix, not just the failure.
+    # ProxyJump must be refused with the fix named: silently ignoring it
+    # made a direct connection that never touched the jump host, failing
+    # as "host unreachable" with no hint.
     with pytest.raises(ValueError, match="ProxyJump is not supported") as exc:
         ssh.connection_worker(
             "web1",

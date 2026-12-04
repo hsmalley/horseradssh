@@ -28,7 +28,7 @@ from typing import Any
 import paramiko
 
 from .config import default_username
-from .console import user_password
+from .console import console_mutex, user_password
 from .ipmatch import glob_contains, parse_address, parse_network, peer_address
 from .pkcs import PKCS_OAEP
 
@@ -99,7 +99,7 @@ class RSAES_OAEP_Text:
 
 # Paramiko 4+ dropped DSA private-key support (no DSSKey attribute). Route the
 # DSA fallback through the flow's native failure type so its except-clauses keep
-# working instead of hitting AttributeError (Phase 0.3).
+# working instead of hitting AttributeError.
 _DSSKey = getattr(paramiko, "DSSKey", None)
 
 
@@ -169,9 +169,8 @@ def _importKey(
         key = try_types(None, failures)
     except paramiko.PasswordRequiredException:
         # The file is encrypted, and which type it is stays unknown until it
-        # decrypts - prompting only RSAKey (as this used to) can never open an
-        # encrypted ed25519 or ecdsa key, because the right passphrase then
-        # fails the RSA type check. So try every type per passphrase guess.
+        # decrypts: every type must be tried per passphrase guess, or an
+        # encrypted ed25519/ecdsa key can never open.
         if not allow_prompt:
             return RuntimeError(f"private key is passphrase-protected: {filename}")
         for _attempt in range(3):
@@ -193,10 +192,12 @@ def _importKey(
                     filename,
                     " | ".join(round_failures),
                 )
-            print(
-                f"Passphrase did not open {filename}: "
-                f"{round_failures[0] if round_failures else 'no detail'}"
-            )
+            with console_mutex:
+                # worker threads print here: keep prompts from interleaving
+                print(
+                    f"Passphrase did not open {filename}: "
+                    f"{round_failures[0] if round_failures else 'no detail'}"
+                )
         return RuntimeError(f"3 failed passphrase attempts for {filename}")
 
     if key is not None:
@@ -474,7 +475,16 @@ class AuthManager:
                     auth_success = self.try_auth(
                         T, [(None, self.default_passwords[None])], True, auth_user
                     )
-                retries = int(sshconfig.get("numberofpasswordprompts", 3))
+                try:
+                    retries = int(sshconfig.get("numberofpasswordprompts", 3))
+                except TypeError, ValueError:
+                    # fall back instead of failing the connect opaquely on a
+                    # garbage ssh_config value
+                    self.logger.warning(
+                        'Invalid NumberOfPasswordPrompts "%s"; using 3',
+                        sshconfig.get("numberofpasswordprompts"),
+                    )
+                    retries = 3
                 if sshconfig.get("batchmode", "no") == "yes":
                     retries = 0
                 # The lock guards the shared password TABLE only. Holding it
@@ -488,9 +498,9 @@ class AuthManager:
                 while not auth_success and retries > 0 and T.is_active():
                     if not password:
                         if already_prompted:
-                            # Already asked in the password round; asking
-                            # again here handed the operator 3 MORE prompts
-                            # for a secret that just failed (round-2 M10.2)
+                            # Already asked in the password round: do not
+                            # hand the operator more prompts for a secret
+                            # that just failed
                             break
                         password = PlainText(
                             user_password(f"Please enter a password for ({auth_user}@{T.name}) :")
@@ -503,19 +513,16 @@ class AuthManager:
                         with self.import_lock:
                             self.default_passwords[auth_user] = password
                     else:
-                        # Wipe password and prompt again, if able
-                        print("Password incorrect")
+                        # Wipe password and prompt again, if able. Worker
+                        # thread: console_mutex keeps prompts from interleaving
+                        with console_mutex:
+                            print("Password incorrect")
                         password = None
 
         # Part 2 of save_banner workaround - shove it into the current auth_handler
         if T.save_banner:
             T.auth_handler.banner = T.save_banner
         return auth_success
-
-    def interactive_password(self) -> None:
-        self.default_passwords[None] = PlainText(
-            user_password(f"Please enter a password for ({self.default_user}) :")
-        )
 
     def __str__(self) -> str:
         return f"<{self.__class__.__name__} for {self.default_user} : [{len(self.keys):d} Keys, Agent {'Enabled' if self.agent_available else 'Disabled'}, {len(self.passwords):d} Passwords]>"
@@ -566,9 +573,8 @@ class AuthManager:
                 # the socket is the jump host, and the filter scopes a
                 # password to the TARGET's network. The peer is not always
                 # an IP: a hostname target (radssh_peer) or a ProxyCommand
-                # socket ("unknown", "") makes parse_address raise - which
-                # used to abort authentication outright whenever any filter
-                # existed. A name falls through to fnmatch instead.
+                # socket ("unknown", "") makes parse_address raise, so a
+                # name falls through to fnmatch instead
                 peer = str(peer_address(T)[0])
                 try:
                     remote_ip: Any = parse_address(peer)
@@ -602,10 +608,10 @@ class AuthManager:
                     self.logger.debug(
                         "Trying password (%s) for %s", "*" * len(key), peer_address(T)[0]
                     )
-                    # Quirky Force10 servers seem to request further password attempt
-                    # for a second stage - retry password as long as it is listed as an
-                    # option, but BOUNDED: a server (or middlebox) that keeps answering
-                    # "password" held this thread in an unbounded loop (round-2 M10.4)
+                    # Quirky Force10 servers request a further password attempt
+                    # for a second stage - retry while "password" stays offered,
+                    # but BOUNDED: a server that always answers "password" would
+                    # otherwise hold this thread forever
                     for _stage in range(4):
                         if "password" not in T.auth_password(auth_user, str(key)):
                             break
@@ -659,8 +665,7 @@ def dump_auth(sample: AuthManager, show_secrets: bool = False) -> None:
     """Print one AuthManager's contents for inspection.
 
     Passwords stay masked unless show_secrets: diagnostic output lands in
-    terminals, scrollback, CI logs, and pastebins. (The dump used to print
-    repr() of every password entry and of the default-password dict.)
+    terminals, scrollback, CI logs, and pastebins.
     """
     from .known_hosts import printable_fingerprint
 
@@ -670,8 +675,7 @@ def dump_auth(sample: AuthManager, show_secrets: bool = False) -> None:
         print(f"Explicit keys ({len(sample.keys):d})")
         for filter, keyfile in sample.keys:
             # Fallback for a key registered without a deferred entry
-            # (AuthManager.add_key): key_info used to be assigned only in
-            # the deferred branch, and this print raised NameError
+            # (AuthManager.add_key)
             key_info = str(keyfile)
             if keyfile in sample.deferred_keys:
                 try:

@@ -184,7 +184,7 @@ def test_jumpbox_reauth_carries_the_typed_password_without_deprecated_kwargs(mon
         # carrying the password the operator typed
         assert len(attempts) == 4
         # ~/.ssh/config reaches the jump connection: the stanza's
-        # User/Port/HostName used to be ignored (bare label, port 22)
+        # User/Port/HostName must apply (not the bare label on port 22)
         assert all(isinstance(sshconfig, dict) for _auth, sshconfig in attempts)
         assert all(a.default_user == "jane" for a, _ in attempts[1:])
         # default_password lands in default_passwords (add_password without
@@ -197,8 +197,8 @@ def test_jumpbox_reauth_carries_the_typed_password_without_deprecated_kwargs(mon
 
 
 def test_err_with_a_non_numeric_argument_prints_usage(capsys):
-    # R22: int() blew up before the guarded loop and surfaced as
-    # "Invoking *command failed: ValueError" with no usage hint
+    # a non-numeric argument gets the usage hint, not a bare ValueError
+    # surfacing as "Invoking *command failed"
     from radssh.plugins.grep import star_error
 
     star_error(_FakeCluster(), None, "*err", "abc")
@@ -206,8 +206,9 @@ def test_err_with_a_non_numeric_argument_prints_usage(capsys):
 
 
 def test_pattern_comes_from_the_typed_name_not_a_fixed_offset():
-    # R22: cmdline[6:]/[7:]/[9:] encoded each command's name length - a
-    # renamed or aliased handler would silently shift the pattern
+    # the pattern comes from the typed name, not a fixed offset: offsets
+    # encode each command's name length and shift for a renamed/aliased
+    # handler
     from radssh.plugins.grep import _pattern_from
 
     assert _pattern_from("*grep foo  bar") == ("*grep", "foo  bar")
@@ -216,8 +217,7 @@ def test_pattern_comes_from_the_typed_name_not_a_fixed_offset():
 
 
 def test_add_jumpbox_redials_a_dropped_jumpbox(monkeypatch, capsys):
-    # locate() truthiness returned early forever: a dropped/dead jumpbox
-    # entry could never be redialed (round-2 review M11)
+    # a dropped/dead jumpbox entry must not block every later redial
     jumpbox.init(defaults={"ssh_config": ""}, auth=AuthManager(auth_file=None, try_auth_none=False))
     dialed = []
 

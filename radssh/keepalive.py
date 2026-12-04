@@ -16,6 +16,7 @@ response, so we can tell if the remote server is responding, instead
 of just padding out the local Send-Q buffer with unsendable data.
 """
 
+import logging
 import struct
 import threading
 from typing import Any
@@ -75,10 +76,14 @@ class KeepAlive:
     def __init__(self, transport: Any, threshold: int = 5) -> None:
         self.transport = transport
         self.threshold = threshold
-        # Save the slot this overwrites: the docstring above names the risk
-        # (the transport kept a foreign Event after the command ended), but
-        # nothing enforced it (R13)
+        # Save the slot this overwrites so restore() can put it back: the
+        # transport must not keep a foreign Event after the command ends
         self._prior_event = getattr(transport, "completion_event", _ABSENT)
+        if self._prior_event is not _ABSENT:
+            logging.getLogger("radssh").warning(
+                "KeepAlive: transport %s completion_event already in use by another waiter",
+                getattr(transport, "name", "?"),
+            )
         self.transport.completion_event = threading.Event()
         self.pending_count = 0
 

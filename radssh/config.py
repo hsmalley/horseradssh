@@ -221,43 +221,81 @@ def load_default_settings() -> dict[str, str]:
 
 
 def command_line_settings(
-    cmdline_args: list[str] | None = None, permitted: bool = True
+    cmdline_args: list[str] | None = None,
+    permitted: bool = True,
+    known: set[str] | None = None,
 ) -> dict[str, str]:
     """Load settings from command line args of the form "--keyword=value"
 
     Mutates cmdline_args in place: consumed --keyword=value entries are
     removed from the list, and radssh_shell_main uses what remains as
-    the connect list (R23). Callers that need their list intact must
+    the connect list. Callers that need their list intact must
     pass a copy.
+
+    `known` names the settings that exist (the merged defaults). When it
+    is given, a bare "--keyword value" is accepted for one of those
+    keywords - OpenSSH-style spacing. Only a KNOWN keyword consumes its
+    neighbor: a mistyped bare flag still warns and leaves the next token
+    in the connect list, so a hostname can never be swallowed by an
+    unknown option. Without `known`, bare flags behave as before: warn,
+    drop, keep the neighbors.
     """
     if cmdline_args is None:
         cmdline_args = []
-    settings = {}
-    for arg in list(cmdline_args):
-        if arg.startswith("--"):
-            try:
-                k, v = arg.split("=", 1)
-                # Only apply command line option if user.settings is still enabled
-                if permitted:
-                    commandline_setting = {k[2:]: v}
-                    obsoleted_check(commandline_setting, "command line argument")
-                    settings.update(commandline_setting)
-                else:
-                    warnings.warn(
-                        RuntimeWarning(
-                            f"Command line option: {arg} (ignored) - User settings disabled by administrator"
-                        ),
-                        stacklevel=2,
-                    )
-            except ValueError:
+    settings: dict[str, str] = {}
+    kept: list[str] = []
+    args = list(cmdline_args)
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
+        if not arg.startswith("--"):
+            kept.append(arg)
+            continue
+        key, separator, attached = arg[2:].partition("=")
+        if separator:
+            value: str | None = attached
+        else:
+            # Bare --keyword: consume the neighbor only for a known setting
+            neighbor = args[i] if i < len(args) else None
+            if (
+                known is not None
+                and key in known
+                and neighbor is not None
+                and not neighbor.startswith("--")
+            ):
+                value = neighbor
+                i += 1
                 warnings.warn(
                     RuntimeWarning(
-                        f"Invalid command line option: {arg} (ignored) - "
-                        "command line settings take the form --keyword=value"
+                        f"Command line option: {arg} {value} (space-separated; "
+                        f"prefer {arg}={value})"
                     ),
                     stacklevel=2,
                 )
-            cmdline_args.remove(arg)
+            else:
+                value = None
+        if value is None:
+            warnings.warn(
+                RuntimeWarning(
+                    f"Invalid command line option: {arg} (ignored) - "
+                    "command line settings take the form --keyword=value"
+                ),
+                stacklevel=2,
+            )
+            continue
+        if not permitted:
+            warnings.warn(
+                RuntimeWarning(
+                    f"Command line option: {arg} (ignored) - User settings disabled by administrator"
+                ),
+                stacklevel=2,
+            )
+            continue
+        commandline_setting = {key: value}
+        obsoleted_check(commandline_setting, "command line argument")
+        settings.update(commandline_setting)
+    cmdline_args[:] = kept
     return settings
 
 

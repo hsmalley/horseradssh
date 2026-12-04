@@ -1,4 +1,4 @@
-"""Tab completion never raises into readline (R9).
+"""Tab completion never raises into readline.
 
 A completer exception prints a traceback into the prompt instead of
 completing. The three paths that could raise: a remote parent directory

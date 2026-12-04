@@ -63,3 +63,29 @@ def test_status_written_with_ansi(monkeypatch, capsys):
     monkeypatch.setattr(radssh.console, "ansi_supported", lambda stream=None: True)
     RadSSHConsole(formatter=monochrome).status("Ready")
     assert "\x1b]2;Ready\x07" in capsys.readouterr().out
+
+
+def test_console_thread_survives_a_broken_stdout(monkeypatch):
+    # A broken stdout must not take the reporter down: if the handler's
+    # own print() dies with the stream, every later q.join() (quiet,
+    # join, the shell's per-command drain) hangs forever
+    import queue
+    import sys as sys_mod
+    import time
+
+    class BrokenStream:
+        def write(self, *_args):
+            raise OSError("stdout is gone")
+
+        def flush(self):
+            raise OSError("stdout is gone")
+
+    q = queue.Queue()
+    console = RadSSHConsole(q, formatter=monochrome)
+    monkeypatch.setattr(sys_mod, "stdout", BrokenStream())
+    q.put((("h", False), "hello"))
+    deadline = time.time() + 5
+    while q.unfinished_tasks and time.time() < deadline:
+        time.sleep(0.05)
+    assert not q.unfinished_tasks, "console thread died with the queue undrained"
+    assert console.background_thread.is_alive()

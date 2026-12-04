@@ -1,14 +1,13 @@
 """The shell entry point's command line help and version flags.
 
-`--help` used to fall through as an invalid option (a RuntimeWarning,
-then the interactive host prompt) and `-h` was taken as a hostname, so
-the shell dialed a machine named "-h". Both flags are answered before
-any config is read, so the help path must touch nothing: no settings
-files, no ~/.ssh, no plugins, no connection.
+Both flags are answered before any config is read, so the help path must
+touch nothing: no settings files, no ~/.ssh, no plugins, no connection -
+not even when a host list travels alongside them (-h must never be dialed
+as a hostname).
 
-The unknown-setting warning covers the sibling defect: a typo'd
---keyword=value pair was accepted and read by nothing, so the session
-ran on the default in silence.
+The unknown-setting warning covers mistyped --keyword=value pairs: a key
+that is not a setting is read by nothing, so the session would silently
+run on the default.
 """
 
 import warnings

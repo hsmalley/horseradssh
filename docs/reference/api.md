@@ -22,6 +22,8 @@ Cluster(hostlist, auth=None, console=None, mux=None, defaults=None)
 | `mux`      | Multiplexing configuration dict, populated by `Cluster.multiplex()`. Each mux value is addressable as `<label>:<index>` in command templates.                                                                           |
 | `defaults` | Optional settings dict. Any key you omit is filled from the built-in defaults, so a partial dict works; keys you supply win. The dict you pass is copied—RadSSH never writes into it.                                   |
 
+> **Concurrency:** Run one `Cluster` execution call at a time. `run_command`, `sftp`, and star commands such as `*get` and `*push` share the cluster's pending-job table; overlapping calls steal each other's results and corrupt the ordered-output bookkeeping. Thread-safe as documented today: `Dispatcher.submit`, `AuthManager.authenticate` and its key/password tables, `known_hosts.load`, and the console queue. `close_connections` ends the cluster—don't race it against new work.
+
 ### `run_command(template, initial_input=None)`
 
 Issues a command on all enabled, live hosts. Returns `{host: JobSummary}`. `initial_input`, when given, is written to each command's stdin as the session opens—it feeds prompts such as `sudo -S` on hosts without a tty. it's not sent to hosts on a persistent `force_tty` session (their line discipline would echo it back); those get a console message instead.
@@ -96,10 +98,6 @@ AuthManager(
 
 Try to authenticate against a Paramiko transport `T`. Returns a truthy value on success—`True` from the auth_none probe, or the credential (key or password) that authenticated—and a falsy value when every offered method fails.
 
-### `interactive_password()`
-
-Prompts for a password (fallback when key/agent auth fails).
-
 ## `radssh.console.RadSSHConsole`
 
 ```python
@@ -119,7 +117,7 @@ Module-level helper: prompt for a line of input with console access serialized b
 ## `radssh.dispatcher.Dispatcher`
 
 ```python
-Dispatcher(outQ=None, threadpool_size=100, dynamic_expansion=False)
+Dispatcher(outQ=None, threadpool_size=100)
 ```
 
 ### `submit(handler, *args, **kwargs)` / `wait()` / `async_results(timeout=3)` / `terminate()`
@@ -169,7 +167,7 @@ StreamBuffer(
 )
 ```
 
-Push/pull line-buffered data with bounded buffer semantics.
+Push line-buffered data into the queue with bounded-buffer semantics; `close()` flushes the remainder and keeps the raw buffer byte-exact.
 
 ## `radssh.pkcs.PKCS_OAEP`
 
@@ -193,8 +191,8 @@ Same operations on raw bytes, returning binary ciphertext/plaintext instead of B
 KnownHosts(filename=None)
 ```
 
-Pass a path to read and write a known_hosts file. With no argument, the object holds no entries and `check()` reports every key as unknown.
+Pass a path to read and write a known_hosts file. With no argument, the object holds no entries and `matching_keys()` yields nothing.
 
-### `add(hostname, key, hash_hostname=False)` / `load(filename)` / `save(filename=None)` / `check(hostname, key)` / `matching_keys(hostname, port=22)`
+### `add(hostname, key, hash_hostname=False)` / `load(filename)` / `save(filename=None)` / `matching_keys(hostname, port=22)`
 
 Reads and writes known_hosts files in OpenSSH format, with per-host, hashed-host, and wildcard matching. `save()` writes to `filename` (or the file the object loaded) and preserves original lines. `matching_keys()` yields every `HostKeyEntry` matching a hostname, honoring negation entries; non-default ports use the `[host]:port` form. `HostKeyEntry.from_line` parses `ssh-rsa`, `ssh-ed25519`, every `ecdsa-sha2-nistp*` curve, OpenSSH certificate lines (`*-cert-v01@openssh.com`), and `ssh-dss` where the installed Paramiko still ships the Digital Signature Algorithm (DSA) key class. Any other type raises `UnreadableKey`, and `load()` skips the line with the log message `Skipping unloadable key line (<file>:<line>): <line> [<reason>]`. See [Explanation → Host key verification](../explanation/host-key-verification.md#known-limitations).

@@ -17,9 +17,9 @@ from typing import Any
 def _pattern_from(cmdline: str) -> tuple[str, str]:
     """(command name, argument text) from the typed line.
 
-    Deriving beats the old fixed offsets ([6:], [7:], [9:]): those encoded
-    each command's name length, so a renamed or aliased handler would
-    silently shift the pattern (R22).
+    Derived from the line, not fixed offsets: offsets would encode each
+    command's name length and silently shift the pattern for a renamed or
+    aliased handler.
     """
     head, sep, rest = cmdline.partition(" ")
     return head, rest if sep else ""
@@ -90,8 +90,8 @@ def star_error(cluster: Any, logdir: str | None, cmdline: str, *args: str) -> No
     try:
         specific_codes = [int(x) for x in args]
     except ValueError:
-        # The old int() blew up before the guarded loop, surfacing as
-        # "Invoking *command failed: ValueError" with no usage hint (R22)
+        # a non-numeric argument gets the usage hint below, not a bare
+        # ValueError surfacing as "Invoking *command failed"
         print("Usage: *err [return code ...] (no arguments: every non-zero host)")
         return
     for host in cluster:

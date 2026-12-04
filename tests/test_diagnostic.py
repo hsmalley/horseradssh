@@ -14,8 +14,8 @@ def test_linux_distribution_info_uses_distro_when_available(monkeypatch):
 
 
 def test_linux_distribution_info_survives_removed_api(monkeypatch):
-    # distro.linux_distribution() is deprecated and scheduled for removal;
-    # pre-fix the diagnostic raised AttributeError on a distro without it
+    # distro.linux_distribution() is deprecated and scheduled for
+    # removal; a module without it must not crash the diagnostic
     fake = types.ModuleType("distro")
     monkeypatch.setitem(sys.modules, "distro", fake)
     assert diagnostic.linux_distribution_info() is None

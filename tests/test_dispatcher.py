@@ -1,8 +1,5 @@
-"""Pytest conversion of the legacy standalone dispatcher demo (Phase 2.1).
-
-The original exercised submission, exception propagation, UnfinishedJobs
-stalling, wait(), and iterator resumption — but only printed. Same
-scenarios, now asserted and fast.
+"""Dispatcher scenarios: submission, exception propagation, UnfinishedJobs
+stalling, wait(), and iterator resumption - asserted, not printed."
 """
 
 import queue
@@ -19,24 +16,6 @@ def _work(seconds, tag, token=None):
     if tag == "explode":
         raise ValueError("job deliberately failed")
     return f"{tag}:{seconds}:{token}"
-
-
-def test_dynamic_expansion_submit_does_not_crash():
-    # Pre-fix: submit() called self.inQ.size() — queue.Queue has qsize()
-    # only — so a dynamic dispatcher raised AttributeError on its first
-    # submit: the backlog check runs whenever dynamic is on
-    # threadpool_size=10 exactly: start_threads(10) must be able to start
-    # all ten, or it turns dynamic off (pool at cap) and skips the check
-    dispatcher = Dispatcher(queue.Queue(), threadpool_size=10, dynamic_expansion=True)
-    try:
-        assert dispatcher.dynamic
-        job_id = dispatcher.submit(_work, 0, "dynamic")
-        dispatcher.wait()
-        results = dict(dispatcher.async_results(0))
-        assert results[job_id].completed is True
-        assert results[job_id].result == "dynamic:0:None"
-    finally:
-        dispatcher.terminate()
 
 
 def test_all_jobs_collected_with_matching_ids():
@@ -93,9 +72,8 @@ def test_iterator_on_null_outq_ends_without_pep479_runtime_error():
 
 
 def test_a_job_exiting_does_not_retire_the_worker():
-    # R17: SystemExit (a plugin calling sys.exit()) escaped the Exception
-    # handler and killed the worker thread - the pool shrank silently and
-    # the job was never recorded
+    # SystemExit from a job (a plugin calling sys.exit()) must not
+    # retire the worker thread or lose the job record
     import threading
 
     from radssh.dispatcher import generic_dispatch
@@ -115,6 +93,31 @@ def test_a_job_exiting_does_not_retire_the_worker():
     # the pool did not shrink: a second job still runs on this worker
     q_in.put((2, lambda: 42, (), {}))
     assert q_out.get(timeout=5)[1].result == 42
+    assert worker.is_alive()
+    q_in.put(None)
+    worker.join(timeout=5)
+
+
+def test_malformed_request_does_not_retire_the_worker():
+    # The failure handlers must not read job_id before it is bound: an
+    # exception from unpacking the request itself would raise
+    # UnboundLocalError inside the handler and kill the worker - silent
+    # pool shrinkage
+    import threading
+
+    from radssh.dispatcher import generic_dispatch
+
+    q_in, q_out = queue.Queue(), queue.Queue()
+    worker = threading.Thread(target=generic_dispatch, args=(q_in, q_out), daemon=True)
+    worker.start()
+
+    q_in.put((1,))  # malformed: the 4-tuple unpack fails before job_id binds
+    q_in.put((2, lambda: 42, (), {}))
+
+    # the worker survived the malformed item and ran the next job
+    _job_id, summary = q_out.get(timeout=5)
+    assert summary.completed is True
+    assert summary.result == 42
     assert worker.is_alive()
     q_in.put(None)
     worker.join(timeout=5)

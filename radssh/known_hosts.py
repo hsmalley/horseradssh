@@ -56,16 +56,12 @@ def printable_fingerprint(k: Any) -> str:
 def load(filename: str) -> KnownHosts:
     """Load a known_hosts file, reloading it when the file changed on disk
 
-    The cache used to live for the life of the process, so a key added by
-    another tool - or a revoked line - during a long session never reached
-    verification. The size and mtime signature fixes that: an edited file
-    is re-read on the next lookup, and a file that appears after startup
-    is picked up too - and so is a file that DELETED: stat_key is None no
-    longer counts as "unchanged", because a vanished known_hosts must stop
-    vouching for anything. Writes go through add()/save(), which refresh
-    the recorded signature after persisting, so a session's own write can
-    never look like an external edit (which used to fork a second cached
-    copy whose later save silently erased keys this one had just added).
+    The size and mtime signature decides: an edited file is re-read on the
+    next lookup, a file that appears after startup is picked up too, and a
+    DELETED file stops vouching for anything (stat_key None is not
+    "unchanged"). Writes go through add()/save(), which refresh the
+    recorded signature after persisting, so a session's own write never
+    looks like an external edit.
     """
     filename = os.path.expanduser(filename)
     with _lock:
@@ -86,35 +82,6 @@ def load(filename: str) -> KnownHosts:
                 _loaded_files[filename]._filename = filename
             _loaded_stats[filename] = stat_key
     return _loaded_files[filename]
-
-
-def find_first_key(
-    hostname: str, known_hosts_files: list[str] | None = None, port: int = 22
-) -> HostKeyEntry | None:
-    """
-    Look for first matching host key in a sequence of known_hosts files
-    """
-    if known_hosts_files is None:
-        known_hosts_files = ["~/.ssh/known_hosts"]
-    for f in known_hosts_files:
-        x = load(f)
-        try:
-            entry = next(x.matching_keys(hostname, port))
-            return entry
-        except StopIteration:
-            continue
-    return None
-
-
-def find_all_keys(hostname: str, port: int = 22) -> Iterator[HostKeyEntry]:
-    """
-    Generator to yield all matching keys from all loaded files.
-    If no files were loaded, autoload ~/.ssh/known_hosts
-    """
-    if not _loaded_files:
-        load("~/.ssh/known_hosts")
-    for f in _loaded_files.values():
-        yield from f.matching_keys(hostname, port)
 
 
 def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict[str, Any]) -> None:
@@ -507,19 +474,18 @@ class KnownHosts:
 
         Results memoize per (hostname, port): one connect runs this four
         times per host (connection_worker and check_record each read both
-        files), and every call used to re-parse the matched key lines from
-        base64 and re-run the hashed scan. add(), load(), and clear() drop
-        the memo when the table changes; a reload from disk builds a fresh
-        object. The hashed scan stays linear on a cold lookup - OpenSSH
-        salts every line independently, so only the memo (not a dict probe)
-        can remove the repeat cost.
+        files). add(), load(), and clear() drop the memo when the table
+        changes; a reload from disk builds a fresh object. The hashed scan
+        stays linear on a cold lookup - OpenSSH salts every line
+        independently, so only the memo (not a dict probe) can remove the
+        repeat cost.
         """
         if hostname and port != 22:
             hostname = f"[{hostname}]:{int(port):d}"
         memo_key = (hostname, port)
         # Build (or fetch) the full result list under _lock, then yield
         # outside it: holding the lock across yields would keep it held
-        # while a caller sits on a half-consumed generator (find_first_key
+        # while a caller sits on a half-consumed generator (a caller that
         # takes one item and drops the rest).
         with _lock:
             results = self._match_memo.get(memo_key)
@@ -527,7 +493,7 @@ class KnownHosts:
                 built: list[HostKeyEntry] = []
                 # One line can carry an exact name AND a wildcard ("web1,*"):
                 # the three scans below must yield that line once, not twice
-                # (duplicate entries reached check_record and find_first_key)
+                # (duplicate entries reached check_record and matching callers)
                 seen: set[int] = set()
 
                 def emit(lineno: int, negation_matters: bool) -> None:
@@ -550,23 +516,6 @@ class KnownHosts:
                 self._match_memo[memo_key] = built
                 results = built
         yield from results
-
-    def check(self, hostname: str, key: Any) -> bool:
-        """
-        Return True if the given key is associated with the given hostname
-        for any non-negated matched line. If a marker is associated with the
-        line, the line does not qualify as a direct key comparison, as it
-        is either @revoked, or @cert-authority, which needs a different
-        comparison to check.
-        """
-        for e in self.matching_keys(hostname):
-            if (
-                e.key.get_name() == key.get_name()
-                and not e.marker
-                and e.key.get_base64() == key.get_base64()
-            ):
-                return True
-        return False
 
     def clear(self) -> None:
         """

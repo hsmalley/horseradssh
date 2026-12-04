@@ -63,6 +63,9 @@ def generic_dispatch(inQ: queue.Queue[Any], outQ: queue.Queue[Any] | None) -> No
     """General purpose dispatch thread"""
     while True:
         start_time = 0.0
+        # Bound before the request exists: a failure in get()/unpack must
+        # not reach the handlers below with job_id unassigned
+        job_id: int | None = None
         try:
             request = inQ.get()
             start_time = time.time()
@@ -75,16 +78,20 @@ def generic_dispatch(inQ: queue.Queue[Any], outQ: queue.Queue[Any] | None) -> No
                 outQ.put((job_id, JobSummary(True, job_id, result, start_time)))
         except Exception as e:
             # Set result to the exception instead of the return value, since we don't have one
-            if outQ:
+            if outQ and job_id is not None:
                 outQ.put((job_id, JobSummary(False, job_id, e, start_time)))
+            if job_id is None:
+                # No job to report under: log and keep the worker - dying
+                # here shrinks the pool silently
+                logging.warning(
+                    "Dispatcher received a malformed request (%s): worker continuing", e
+                )
             logging.debug(traceback.format_exc())
         except BaseException as e:
-            # A BaseException from the job - a plugin calling sys.exit(),
-            # most often - escaped the handler above and killed this worker:
-            # the pool shrank silently and the job was never recorded (R17).
-            # Record it and keep the worker: one job must not retire a
-            # dispatcher thread.
-            if outQ:
+            # A BaseException from a job - a plugin calling sys.exit(), most
+            # often - must not retire a dispatcher thread or lose the job:
+            # record it and keep the worker.
+            if outQ and job_id is not None:
                 outQ.put((job_id, JobSummary(False, job_id, e, start_time)))
             logging.warning("Job raised %s: worker continuing", type(e).__name__)
         finally:
@@ -94,12 +101,7 @@ def generic_dispatch(inQ: queue.Queue[Any], outQ: queue.Queue[Any] | None) -> No
 class Dispatcher:
     """Generic threaded queue job dispatcher"""
 
-    def __init__(
-        self,
-        outQ: queue.Queue[Any] | None = None,
-        threadpool_size: int = 100,
-        dynamic_expansion: bool = False,
-    ) -> None:
+    def __init__(self, outQ: queue.Queue[Any] | None = None, threadpool_size: int = 100) -> None:
         self.inQ: queue.Queue[Any] = queue.Queue()
         self.outQ = outQ
         self.threadpool_size = threadpool_size
@@ -108,19 +110,7 @@ class Dispatcher:
         self.thread_sequence = count()
         self.job_sequence = count()
         self.terminated = threading.Event()
-        if dynamic_expansion:
-            # Start a few threads now, submit will dynamically grow if needed
-            self.dynamic = True
-            self.start_threads(10)
-        else:
-            self.dynamic = False
-            self.start_threads(threadpool_size)
-
-    def start_threads(self, num: int = 1) -> None:
-        """Grow the threadpool by the requested size, up to limit threadpool_size, set in __init__()"""
-        if self.terminated.is_set():
-            return
-        while num > 0 and len(self.workers) < self.threadpool_size:
+        for _ in range(threadpool_size):
             thr = threading.Thread(
                 target=generic_dispatch,
                 args=(self.inQ, self.outQ),
@@ -129,19 +119,12 @@ class Dispatcher:
             )
             thr.start()
             self.workers.append(thr)
-            num -= 1
-        # Turn off dynamic expansion if we hit threadpool_size
-        if num:
-            self.dynamic = False
 
     def submit(self, handler: Callable[..., Any], *args: Any, **kwargs: Any) -> int:
         if not callable(handler):
             raise TypeError(f"Cannot use {handler!r} as dispatch handler")
         if self.terminated.is_set():
             raise RuntimeError("Dispatcher has been terminated: Unable to submit calls")
-        if self.dynamic and self.inQ.qsize() > 1:  # qsize: stdlib queue has no size()
-            # Start a few more worker threads if we are backlogged
-            self.start_threads(3)
         job_id = next(self.job_sequence)
         self.inQ.put((job_id, handler, args, kwargs))
         self.requests += 1
@@ -188,19 +171,13 @@ class Dispatcher:
                 break
 
     def terminate(self) -> None:
-        """Cleanup a Dispatcher as best as we can"""
-        # Should only be called when a dispatched thread call goes so wrong that
-        # it is unable to self-poll and return/timeout on its own, as in flaky connection
-        # requests. exec_command calls can check the user_abort event when socket reads
-        # from stdout/stderr timeout. When interrupting connection_worker thread loops,
-        # it is necessary to construct a new Dispatcher object with fresh queues and thread
-        # pool, since the lost connection thread(s) will prevent the join()/wait() and
-        # unfinished_tasks from behaving properly, and it is more straightforward to
-        # abandon the Dispatcher than deal with a future outQ object eventually showing up
-        # when we least expect it.
-        # Set the terminated flag, and put a bunch of None objects into inQ to trigger the
-        # non-blocked threads to terminate cleanly. Other resource cleanup may be added later,
-        # but stopping whatever threads we can is top priority.
+        """Shut the pool down: flag it, then wake each worker with a None request.
+
+        A caller whose threads are stuck (a connection job that never
+        returns) abandons this Dispatcher and constructs a fresh one: a lost
+        worker prevents join()/wait() from completing, and its late result
+        must not surface in a later batch's queue.
+        """
         self.terminated.set()
         for _thr in self.workers:
             self.inQ.put(None)

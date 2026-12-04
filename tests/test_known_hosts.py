@@ -1,8 +1,7 @@
 """
-Regression tests for Phase 1.6 (docs/planning/01-modernization.md):
-known_hosts must read modern host-key types. The pre-fix probe fed an
-ssh-ed25519 and an ecdsa-sha2-nistp384 line to matching_keys and got
-nothing back.
+Regression tests for known_hosts reading modern host-key types:
+ssh-ed25519 and ecdsa-sha2-nistp384 lines must come back from
+matching_keys.
 """
 
 import base64
@@ -22,6 +21,13 @@ from radssh.known_hosts import HostKeyEntry, KnownHosts, UnreadableKey
 from radssh.ssh import DEFAULT_HOSTKEY_ALGORITHMS
 
 HOST = "web1.example.org"
+
+
+def _first_key(host, path, port=22):
+    """First entry matching `host` in the file at `path`, else None."""
+    import radssh.known_hosts as kh
+
+    return next(kh.load(str(path)).matching_keys(host, port), None)
 
 
 class _TtyStub:
@@ -394,9 +400,9 @@ def test_from_line_rejections_are_not_double_wrapped():
 
 
 def test_conditional_add_fails_loudly_when_stdin_is_not_a_terminal(monkeypatch):
-    # F9: headless (redirected stdin) died inside input() with a bare
-    # EOFError in a dispatcher thread - a failed connect with no hint that
-    # a prompt was the cause. Fail with host, fingerprint, and the fix.
+    # Headless (redirected stdin) must not die inside input() with a bare
+    # EOFError in a dispatcher thread - a failed connect with no hint
+    # that a prompt was the cause. Fail with host, fingerprint, and fix.
     import io
 
     import radssh.known_hosts as kh
@@ -416,32 +422,31 @@ def test_conditional_add_fails_loudly_when_stdin_is_not_a_terminal(monkeypatch):
 
 
 def test_load_reloads_when_the_file_changes(tmp_path):
-    # F7: the cache lived for the life of the process, so a key added by
-    # another tool mid-session never reached verification. The size/mtime
-    # signature reloads it on the next lookup.
+    # The cache must not outlive the file: a key added by another tool
+    # mid-session has to reach verification. The size/mtime signature
+    # reloads the file on the next lookup.
     import os
-
-    import radssh.known_hosts as kh
 
     path = tmp_path / "known_hosts"
     first = paramiko.RSAKey.generate(2048)
     second = paramiko.RSAKey.generate(2048)
     path.write_text(_line(first, "one.example") + "\n")
-    assert kh.find_first_key("one.example", [str(path)]) is not None
-    assert kh.find_first_key("two.example", [str(path)]) is None
+    assert _first_key("one.example", path) is not None
+    assert _first_key("two.example", path) is None
 
     # Another process appends a key; size alone already differs
     with open(path, "a") as f:
         f.write(_line(second, "two.example") + "\n")
-    assert kh.find_first_key("two.example", [str(path)]) is not None
+    assert _first_key("two.example", path) is not None
     # and the reload sees the whole file, not just the new line
-    assert kh.find_first_key("one.example", [str(path)]) is not None
+    assert _first_key("one.example", path) is not None
     assert os.path.exists(path)
 
 
 def test_line_parser_accepts_tabs_and_double_spaces():
-    # F8: split(" ") rejected a tab-separated or double-spaced line as
-    # UnreadableKey, logging an error and silently dropping a real key
+    # split() must accept tabs and double spaces: split(" ") rejects those
+    # lines as UnreadableKey, logging an error and silently dropping a
+    # real key
     key = paramiko.RSAKey.generate(2048)
     line = _line(key)
     assert HostKeyEntry.from_line(line.replace(" ", "\t")) is not None
@@ -449,9 +454,9 @@ def test_line_parser_accepts_tabs_and_double_spaces():
 
 
 def test_checkhostip_checks_the_configured_target_not_the_jump_host(tmp_path):
-    # F3: for a tunneled connection getpeername() reports the jump host, so
-    # CheckHostIP compared the target's key against the JUMP host's line and
-    # (strict=yes) raised HostKeyError for a perfectly pinned target
+    # CheckHostIP must compare the configured target: getpeername() on a
+    # tunneled connection reports the jump host, so (strict=yes) a
+    # perfectly pinned target would raise HostKeyError
     from types import SimpleNamespace
 
     from radssh import known_hosts as kh
@@ -478,8 +483,8 @@ def test_checkhostip_checks_the_configured_target_not_the_jump_host(tmp_path):
 
 
 def test_repeated_misses_do_not_grow_the_index(tmp_path):
-    # R5: _index is a defaultdict - READING it for a missing host created
-    # the key, so every distinct miss grew the table for the session's life
+    # _index is a defaultdict - READING it for a missing host creates the
+    # key, so distinct misses must not grow the table for the session's life
     key = paramiko.RSAKey.generate(2048)
     path = tmp_path / "known_hosts"
     path.write_text(_line(key) + "\n")
@@ -487,13 +492,13 @@ def test_repeated_misses_do_not_grow_the_index(tmp_path):
     before = len(hosts._index)
     for name in ("a.example", "b.example", "c.example"):
         assert list(hosts.matching_keys(name)) == []
-    assert len(hosts._index) == before  # pre-fix: +3
+    assert len(hosts._index) == before  # misses must not index
 
 
 def test_parsed_entries_reuse_until_the_table_changes(tmp_path, monkeypatch):
-    # R5: every call re-parsed key lines from base64 - four times per
-    # connect. A repeat lookup must be free; add() must drop the memo so
-    # a newly accepted key is still found.
+    # A repeat lookup must be free (parsed entries are memoized - one
+    # connect re-parses them otherwise); add() must drop the memo so a
+    # newly accepted key is still found.
     import radssh.known_hosts as kh
 
     key1 = paramiko.RSAKey.generate(2048)
@@ -540,8 +545,8 @@ def test_add_reload_add_does_not_lose_keys(tmp_path):
 
 
 def test_save_preserves_lines_written_by_another_tool(tmp_path):
-    # Another tool appends a key between our load and our save: the
-    # truncate-then-write used to erase the line this instance never saw.
+    # Another tool appends a key between our load and our save: a
+    # truncate-then-write must not erase a line this instance never saw.
     path = tmp_path / "known_hosts"
     path.write_text("")
     key = paramiko.RSAKey.generate(2048)
@@ -569,24 +574,24 @@ def test_save_respects_an_externally_removed_line(tmp_path):
 
 
 def test_load_stops_caching_a_deleted_file(tmp_path):
-    # stat_key None used to count as "unchanged", so a known_hosts deleted
-    # mid-session kept vouching for its keys forever.
+    # stat_key None must not count as "unchanged": a known_hosts deleted
+    # mid-session stops vouching for its keys on the next lookup.
     import radssh.known_hosts as kh
 
     path = tmp_path / "known_hosts"
     key = paramiko.RSAKey.generate(2048)
     path.write_text(_line(key, "bye.example") + "\n")
-    assert kh.find_first_key("bye.example", [str(path)]) is not None
+    assert _first_key("bye.example", path) is not None
     path.unlink()
     assert len(kh.load(str(path))._lines) == 0
-    assert kh.find_first_key("bye.example", [str(path)]) is None
+    assert _first_key("bye.example", path) is None
 
 
 def test_checkhostip_ignores_a_non_ip_peer(tmp_path):
     # A ProxyCommand peer reports ("unknown", 0) and a tunneled radssh_peer
-    # may hold a DNS name; as CheckHostIP "IPs" they demanded a known_hosts
-    # entry for the literal "unknown" under strict=yes - or wrote
-    # "host,unknown" into the file (round-2 review, Major 8.1).
+    # may hold a DNS name; neither is an IP, so CheckHostIP must skip its
+    # IP pass instead of demanding an entry for the literal "unknown"
+    # (or writing "host,unknown" into the file).
     import radssh.known_hosts as kh
 
     key = paramiko.RSAKey.generate(2048)
@@ -599,10 +604,10 @@ def test_checkhostip_ignores_a_non_ip_peer(tmp_path):
 
 
 def test_strict_off_and_accept_new_add_without_prompting(tmp_path):
-    # Both fell through to the "ask" path: under a headless stdin that is a
-    # HostKeyError, not the silent add the setting promises (round-2
-    # review, Major 8.2). "off" is deliberately stricter than OpenSSH -
-    # conflicts are still refused, only the PROMPT disappears.
+    # "off"/"accept-new" must add silently: under a headless stdin the
+    # "ask" path is a HostKeyError, not the add the setting promises.
+    # "off" is deliberately stricter than OpenSSH - conflicts are still
+    # refused, only the PROMPT disappears.
     import radssh.known_hosts as kh
 
     for mode in ("off", "accept-new"):
@@ -616,8 +621,8 @@ def test_strict_off_and_accept_new_add_without_prompting(tmp_path):
 
 def test_a_line_matching_by_name_and_wildcard_yields_once(tmp_path):
     # "web1,* ..." is indexed under the exact name AND the wildcard scan;
-    # matching_keys yielded the same lineno twice, so check_record and
-    # find_first_key saw duplicate entries (round-2 review, Major 8.4).
+    # matching_keys yielded the same lineno twice, so check_record saw
+    # duplicate entries for one line.
     key = paramiko.RSAKey.generate(2048)
     path = _write_kh(tmp_path / "known_hosts", [f"web1,* {key.get_name()} {key.get_base64()}"])
     hosts = KnownHosts(str(path))

@@ -67,8 +67,8 @@ def test_prompt_read_timeout_reports_failure_instead_of_nameerror():
 
 
 def test_prompt_read_blank_response_returns_none():
-    # recv() returning only blank lines used to raise TypeError here too
-    # (str delimiter on bytes), which nothing caught
+    # recv() yielding only blank lines means no prompt: split on the
+    # bytes delimiter and return None instead of raising
     channel = _StubChannel(recv_results=[b"\r\n\r\n"])
     out = _StubStdout()
     assert prime_persistent_session(channel, out) is None
@@ -206,8 +206,8 @@ def test_log_result_writes_aggregate_and_per_host_files(tmp_path):
 
 def test_run_command_abandons_batch_when_result_polling_keeps_failing():
     # A results path that raises on every poll can never drain self.pending:
-    # run_command must give up loudly instead of spinning forever. The old
-    # catch-all logged and looped, which turned any persistent bug in the
+    # run_command must give up loudly instead of spinning forever - a
+    # catch-all that logs and loops turns any persistent bug in the
     # results path into an infinite hot loop over the console queue.
     from radssh.console import RadSSHConsole, monochrome
 
@@ -524,7 +524,7 @@ def test_every_radssh_loglevel_value_maps_to_a_paramiko_level():
         assert isinstance(ssh.sshconfig_loglevels[level], int)
 
 
-# --- sftp results and the CommandResult contract (F1/F16) ---
+# --- sftp results and the CommandResult contract ---
 
 
 class _FakeSFTPClient:
@@ -554,9 +554,9 @@ def _sftp_result():
 
 
 def test_sftp_thread_reports_bytes():
-    # F1: sftp_thread was the one producer returning str in a bytes field.
-    # The str crashed log_result (_tagged_lines splits on b"\n") and every
-    # output-scanning *command after a routine *sftp.
+    # sftp_thread returns str in a bytes field: the str crashes
+    # log_result (_tagged_lines splits on b"\n") and every output-scanning
+    # *command after a routine *sftp.
     result = _sftp_result()
     assert isinstance(result.stdout, bytes)
     assert isinstance(result.stderr, bytes)
@@ -597,7 +597,7 @@ def test_star_grep_scans_an_sftp_shaped_result(capsys):
     assert "Transferred 4096 bytes" in capsys.readouterr().out
 
 
-# --- F3: tunneled connections and the address consumers report ---
+# --- tunneled connections and the address consumers report ---
 
 
 class _JumpChan:
@@ -623,8 +623,8 @@ class _JumpChan:
 
 
 def test_tunneled_connection_stamps_the_configured_target(monkeypatch, tmp_path):
-    # F3: connection_worker stamps the configured target on a transport
-    # built over a tunnel channel, whose socket address is the jump host's
+    # connection_worker stamps the configured target on a transport built
+    # over a tunnel channel, whose socket address is the jump host's
 
     class _RecordingTransport:
         def __init__(self, sock):
@@ -690,13 +690,13 @@ def test_percent_ip_and_enable_report_the_target_not_the_jump_host():
         t.close()
 
 
-# --- F6: a dropped transport mid-command ---
+# --- a dropped transport mid-command ---
 
 
 def test_dropped_transport_mid_command_keeps_partial_output():
-    # F6: an exception escaping the read loop used to skip s.close(),
-    # stdout.close(), stderr.close() and turn the job into the exception -
-    # the captured output never reached *result or log_result
+    # An exception escaping the read loop must still close the channel and
+    # both streams and come back as a failed result: the captured output
+    # has to reach *result and log_result
     ssh.user_abort.clear()
     channel = _FakeChannel(recv_script=[b"partial line\n", paramiko.SSHException("stream died")])
     result = ssh.exec_command("node1", _FakeTransport(channel), "long-cmd", ssh.Quota(), None)
@@ -707,9 +707,9 @@ def test_dropped_transport_mid_command_keeps_partial_output():
 
 
 def test_chunker_ctrl_c_reaches_the_caller(monkeypatch):
-    # R8: the chunk-delay handler printed and kept yielding - one Ctrl-C
-    # printed a line per remaining chunk and the batch kept running, so
-    # the two-press abort never saw the interrupt
+    # The chunk-delay handler must re-raise Ctrl-C: printing and keeping
+    # on would print a line per remaining chunk, keep the batch running,
+    # and the two-press abort would never see the interrupt
     def boom(seconds):
         raise KeyboardInterrupt
 
@@ -719,12 +719,12 @@ def test_chunker_ctrl_c_reaches_the_caller(monkeypatch):
     it = iter(chunker)
     assert next(it) == ["h1"]
     with pytest.raises(KeyboardInterrupt):
-        next(it)  # pre-fix: yields ["h2"] instead of propagating
+        next(it)  # must propagate, not yield the next chunk
 
 
 def test_exec_command_restores_the_keepalive_event_slot():
-    # R13: KeepAlive overwrote transport.completion_event and never put it
-    # back - the transport kept a foreign Event for its remaining life
+    # KeepAlive must restore transport.completion_event: the transport
+    # cannot keep a foreign Event for its remaining life
     ssh.user_abort.clear()
     channel = _FakeChannel(recv_script=[b"hello\n"], exit_code=0)
     transport = _FakeTransport(channel)
@@ -785,10 +785,9 @@ def test_exec_command_channel_setup_failure_returns_a_failed_result():
 
 def test_exec_command_eof_before_exit_status_still_enforces_the_time_quota():
     # Both streams at EOF while exit_status_ready() stays False: recv()
-    # returns b"" immediately and never times out, the old code reset
-    # quiet_time on that b"" too, and the loop spun at 100Hz forever -
-    # quota.time and keepalive never fired. The EOF wait must advance the
-    # idle clock.
+    # returns b"" immediately and never times out, so only the pacing wait
+    # advances the idle clock - otherwise the loop spins at 100Hz forever
+    # and quota.time and keepalive never fire.
     ssh.user_abort.clear()
     abort = threading.Event()
 
@@ -921,9 +920,9 @@ def test_log_result_sanitizes_host_labels_in_filenames(tmp_path):
 
 
 def test_line_quota_fires_without_a_console_queue():
-    # The round-2 review's Critical 3: ordered/off modes submit
-    # exec_command with streamQ=None, line_count never moved, and
-    # quota.lines was silently dead outside stream mode.
+    # ordered/off modes submit exec_command with streamQ=None; line_count
+    # must still advance there, or quota.lines is dead outside stream
+    # mode.
     channel = _FakeChannel(recv_script=[b"l1\nl2\nl3\n"], exit_code=0)
     quota = ssh.Quota({"quota.lines": 2})
     result = ssh.exec_command("node1", _FakeTransport(channel), "seq 3", quota, None)
@@ -931,10 +930,10 @@ def test_line_quota_fires_without_a_console_queue():
 
 
 def test_chunked_run_stops_launching_chunks_after_the_two_press_abort():
-    # The two-press Ctrl-C sets user_abort with `# break` commented out;
-    # the chunk loop then slept chunk_delay and SUBMITTED the next chunk's
-    # remote commands - the hosts ran a command the operator had aborted
-    # - only to abort reading their output (round-2 review, Major 4).
+    # Once the two-press Ctrl-C sets user_abort, the chunk loop must stop
+    # before sleeping chunk_delay and SUBMITTING the next chunk's remote
+    # commands - hosts would run a command the operator had aborted, only
+    # to have its output discarded.
     cluster = ssh.Cluster([], defaults={"ssh_config": ""})
     try:
         cluster.user_abort.set()  # the second Ctrl-C already happened
@@ -969,7 +968,7 @@ def test_time_quota_fires_while_only_stderr_is_silent():
 def test_active_stderr_stops_the_idle_clock_and_drains_full_speed():
     # stderr output is output: it must reset quiet_time (or quota.time
     # fires mid-transfer) and mark progress (or each pass pays a 0.4s
-    # pacing wait - 4096B per wait, ~10KB/s - round-2 review Major 5).
+    # pacing wait - 4096B per wait, ~10KB/s).
     class _ChattyStderr(_FakeChannel):
         reads = 0
 
@@ -999,9 +998,9 @@ def test_active_stderr_stops_the_idle_clock_and_drains_full_speed():
 
 def test_reauth_blank_prompt_keeps_identity_files_but_password_clears(monkeypatch, capsys):
     # The blank-prompt branch reuses self.auth ("retry auth options with
-    # the new user"), yet identityfile was cleared unconditionally - the
-    # keys that ARE the existing options vanished from the retry (round-2
-    # review, Major 9.1). A typed password is the password path: cleared.
+    # the new user"), so its identityfile must stay: the configured keys
+    # ARE the existing options for that retry. A typed password is the
+    # password path: cleared.
     seen = []
 
     def worker(host, conn, auth, sshconfig=None):
@@ -1035,8 +1034,8 @@ def test_reauth_blank_prompt_keeps_identity_files_but_password_clears(monkeypatc
 
 def test_reauth_skips_tunneled_specs_instead_of_dialing_the_label(monkeypatch, capsys):
     # jump:/tunnel_connections store the Channel/socket in host_specs;
-    # reauth resolved a hostname from the LABEL ("bastion--target") and
-    # dialed it directly - always a failure (round-2 review, Major 9.2).
+    # there is no address to redial, and the LABEL ("bastion--target")
+    # is not a hostname - skip with a message instead of dialing it.
     seen = []
 
     def worker(host, conn, auth, sshconfig=None):
@@ -1099,3 +1098,69 @@ def test_duplicate_host_labels_connect_once(monkeypatch):
         assert cluster.host_specs == {"h1": "first.example"}
     finally:
         cluster.close_connections()
+
+
+def test_rsa_known_hosts_entry_widens_to_sha2_hostkey_algorithms(tmp_path):
+    # Contract: an ssh-rsa known_hosts line must not narrow the advertised
+    # host-key algorithms to ["ssh-rsa"] alone - modern sshd no longer
+    # offers SHA-1 host signatures (OpenSSH 8.8+) and paramiko's default
+    # list omits it, so negotiation would die with an empty intersection
+    # before verification ran.
+    from radssh import known_hosts
+
+    kh = tmp_path / "known_hosts"
+    rsa = paramiko.RSAKey.generate(2048)
+    kh.write_text(f"rsa-box.example.com {rsa.get_name()} {rsa.get_base64()}\n")
+    entries = list(known_hosts.KnownHosts(str(kh)).matching_keys("rsa-box.example.com"))
+    algos = ssh.hostkey_algorithms_from(entries)
+    assert algos == ["rsa-sha2-512", "rsa-sha2-256", "ssh-rsa"]
+    assert set(paramiko.Transport._preferred_keys) & set(algos)
+
+
+def test_split_host_port_parses_tunnel_targets():
+    # tunnel targets carry their port: host:2200 must not be dialed on
+    # port 22
+    assert ssh.split_host_port("web1") == ("web1", 22)
+    assert ssh.split_host_port("web1:2200") == ("web1", 2200)
+    assert ssh.split_host_port("2001:db8::1") == ("2001:db8::1", 22)  # bare IPv6
+    assert ssh.split_host_port(":22") == (":22", 22)  # empty host: no split
+
+
+def test_tunnel_connections_dials_the_target_port(monkeypatch):
+    # the direct-tcpip destination tuple must carry the parsed port, not
+    # (host, 22) twice. The jump is a real Transport with a recording
+    # open_channel; the derived cluster's connection jobs fail fast on
+    # the fake channel objects (verified: Transport+start_client raises
+    # immediately), so nothing here can hang.
+    import socket as socket_mod
+
+    opened = []
+    jump = paramiko.Transport(socket_mod.socket())
+    monkeypatch.setattr(
+        jump,
+        "open_channel",
+        lambda kind, dest, origin: opened.append((kind, dest, origin)) or object(),
+    )
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    cluster.connections["bast"] = jump
+    derived = None
+    try:
+        derived = cluster.tunnel_connections(["web1:2200", "web2"], jumpbox="bast")
+        assert derived is not None
+        assert [dest for _kind, dest, _origin in opened] == [("web1", 2200), ("web2", 22)]
+        # labels keep the original spec so both stay addressable
+        assert set(derived.host_specs) == {"web1:2200", "web2"}
+    finally:
+        if derived is not None:
+            derived.close_connections()
+        cluster.close_connections()
+        jump.close()
+
+
+def test_filter_tty_attrs_strips_csi_and_osc_sequences():
+    # not just SGR colors: cursor moves, erasure, and window-title
+    # escapes must not survive into the tagged log lines
+    raw = b"\x1b[2J\x1b[H\x1b]0;my title\x07plain\x1b[0;1;31mred\x1b[0m"
+    assert ssh.filter_tty_attrs(raw) == b"plainred"
+    # ST-terminated OSC form too
+    assert ssh.filter_tty_attrs(b"\x1b]0;t\x1b\\x") == b"x"

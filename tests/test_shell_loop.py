@@ -148,8 +148,8 @@ def test_keyboard_interrupt_in_listener_is_survived(defaults, monkeypatch, capsy
 
 
 def test_listener_returning_empty_string_swallows_the_line(defaults, monkeypatch):
-    # `if feed_result:` treated "" as "no change" and ran the original
-    # line; is-not-None means "" = swallow (round-2 P3)
+    # A listener returning "" swallows the line: the check is is-not-None,
+    # not truthiness - "" must not fall through as "no change"
     cluster = _RecordingCluster()
     shell_mod.command_listeners.append(lambda cmd: "")
     try:

@@ -1,8 +1,8 @@
 """Safeguard ordering: forbidden/restricted match the line as typed.
 
-The checks used to run after the command_listeners loop, so *cd's rewrite
-(`reboot` -> `cd /var && reboot`) made initial_command "cd" and both lists
-slid past. These tests drive the real shell() loop with a scripted stdin
+The listener rewrite (`reboot` -> `cd /var && reboot`) must not make
+initial_command "cd" and let both lists slide past. These tests drive the
+real shell() loop with a scripted stdin
 and *cd's listener active, and pin that the bypass is closed, that the
 rewrite still reaches dispatch, and that *cd's prefix does not hide sudo
 from prepare_sudo (-S + stdin password).
@@ -89,8 +89,8 @@ def test_playback_lines_are_still_enforced(monkeypatch, capsys):
 
 
 def test_sudo_options_do_not_hide_the_command(monkeypatch, capsys):
-    # R3: the guard read only args[1], so `sudo -u root reboot` checked
-    # "-u" and never reached the restricted-command prompt
+    # The guard resolves the sudo VERB, not args[1]: "sudo -u root
+    # reboot" must reach the restricted-command prompt for reboot
     run_calls = _run_shell(monkeypatch, ["sudo -u root reboot", ""], restricted="reboot")
     out = capsys.readouterr().out
     assert 'STOP! "reboot"' in out
@@ -107,9 +107,9 @@ def test_sudo_bare_flags_do_not_eat_the_command(monkeypatch, capsys):
 
 def test_sudo_with_a_safe_command_still_runs(monkeypatch, capsys):
     # the scan resolves ls; nothing matches, so the line dispatches - and
-    # the *cd prefix must not hide sudo from prepare_sudo: args[0] used to
-    # be "cd", so -S was never inserted and the password never reached
-    # stdin (sudo hangs at its prompt with no remote tty)
+    # the *cd prefix must not hide sudo from prepare_sudo: args[0] would
+    # be "cd", -S would never be inserted, and the password would never
+    # reach stdin (sudo hangs at its prompt with no remote tty)
     monkeypatch.setattr(radssh.shell, "user_password", lambda prompt: "hunter2")
     run_calls = _run_shell(monkeypatch, ["sudo -u root ls"], restricted="reboot")
     capsys.readouterr()
@@ -117,8 +117,8 @@ def test_sudo_with_a_safe_command_still_runs(monkeypatch, capsys):
 
 
 def test_shell_entry_resets_accept_all_keys(monkeypatch):
-    # R14: one 'a' at a prompt set a process-global that never cleared -
-    # every later host key in the process was accepted without asking
+    # accept-all-keys is process-global: one 'a' at a prompt must not
+    # leave every later host key in the process accepted without asking
     import radssh.known_hosts as kh
 
     monkeypatch.setattr(kh, "unconditional_add", True)
@@ -127,8 +127,7 @@ def test_shell_entry_resets_accept_all_keys(monkeypatch):
 
 
 def test_forbidden_list_tolerates_spaces_after_commas(monkeypatch, capsys):
-    # "vi, reboot" split to ["vi", " reboot"] and never matched reboot:
-    # the safeguard slid past a configured entry (round-2 P3)
+    # entries are stripped: "vi, reboot" must still match reboot
     run_calls = _run_shell(monkeypatch, ["reboot", ""], forbidden="vi, reboot")
     out = capsys.readouterr().out
     assert "You really don't want to run reboot" in out
@@ -137,7 +136,7 @@ def test_forbidden_list_tolerates_spaces_after_commas(monkeypatch, capsys):
 
 def test_playback_lines_drop_their_trailing_newline(monkeypatch, capsys):
     # recorded lines carry "\n"; CommandResult.command and session.commands
-    # must not (round-2 P3)
+    # must not
     run_calls = _run_shell(monkeypatch, [""], playback=iter(["uptime\n"]))
     capsys.readouterr()
     assert run_calls == [("uptime", None)]
