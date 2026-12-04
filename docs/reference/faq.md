@@ -58,7 +58,7 @@ All settings can be set in `~/.radssh_config` or on the command line (`--keyword
 
 Yes. The default resolves `$SSH_USER` first, then `$USER` or `$USERNAME`, then the OS-reported login (`getpass`). Override it with `username=<name>` in `~/.radssh_config` or `--username=<name>` on the command line. RadSSH also honors `User` from `~/.ssh/config` for each connection.
 
-### I keep getting "Unable to verify host key"
+### I keep getting "Host key verification failed"
 
 By default RadSSH prompts before trusting a host whose key isn't in `~/.ssh/known_hosts` (it refuses only when `StrictHostKeyChecking yes` is set). Run `ssh <host>` once to record the key, or relax `StrictHostKeyChecking` in `~/.ssh/config`—that trades some security for convenience. For the full picture, see [Explanation → Host key verification](../explanation/host-key-verification.md) and [How-to → Secure credentials](../how-to/secure-credentials.md).
 
