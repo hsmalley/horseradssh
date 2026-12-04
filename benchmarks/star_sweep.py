@@ -108,6 +108,26 @@ def prepare(work, count):
     return home
 
 
+def session_env(logdir, env_extra=None):
+    """Environment for one sweep session, with a hermetic $HOME.
+
+    The runner's real home leaks in two ways: the alias plugin sources
+    ~/.bashrc (so `ls = 'lsd'` rewrote the *propagate check's `ls` into a
+    command the fleet container does not have - rc 127 on all 10 hosts,
+    zero evidence lines, FAIL), and load_settings() reads ~/.radssh_config,
+    whose plugins=, shell.console=, max_threads=, and keepalive= shaped
+    every run. HOME points at the prepared work home that already holds the
+    authfile and ssh_config every session is passed explicitly, so the
+    sweep measures the fleet instead of the developer's dotfiles.
+    """
+    env = dict(os.environ)
+    home = logdir.parent / "home"
+    home.mkdir(parents=True, exist_ok=True)
+    env["HOME"] = str(home)
+    env.update(env_extra or {})
+    return env
+
+
 def run_session(hosts, lines, logdir, env_extra=None, timeout=300):
     """Feed command lines to a non-interactive shell; return ANSI-stripped output."""
     logdir.mkdir(parents=True, exist_ok=True)
@@ -122,8 +142,7 @@ def run_session(hosts, lines, logdir, env_extra=None, timeout=300):
         "--loglevel=CRITICAL",
         *hosts,
     ]
-    env = dict(os.environ)
-    env.update(env_extra or {})
+    env = session_env(logdir, env_extra)
     proc = subprocess.run(  # nosec B603
         args,
         input="\n".join(lines) + "\n",
@@ -166,7 +185,7 @@ def run_tty_session(hosts, logdir, timeout=120):
         *hosts,
     ]
     proc = subprocess.Popen(  # nosec B603
-        args, stdin=slave, stdout=slave, stderr=slave, cwd=REPO, env=dict(os.environ)
+        args, stdin=slave, stdout=slave, stderr=slave, cwd=REPO, env=session_env(logdir)
     )
     os.close(slave)
     buffer = bytearray()
