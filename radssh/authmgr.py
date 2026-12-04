@@ -238,7 +238,12 @@ class AuthManager:
             # systemd units, containers, and CI runners
             self.default_user = default_username()
 
-        self.agent_connection = paramiko.Agent()
+        # Lazy: the eager paramiko.Agent() in __init__ opened the agent
+        # socket once per AuthManager and never closed it - a leaked fd even
+        # when the agent was never consulted. First access opens it;
+        # close() releases it, and the property reopens on demand so a
+        # shared AuthManager survives one cluster closing.
+        self._agent_connection: paramiko.Agent | None = None
 
         if auth_file:
             self.read_auth_file(auth_file)
@@ -401,6 +406,10 @@ class AuthManager:
             server_authtypes_supported = e.allowed_types
 
         # Go by ordering specified in ssh_config, only trying the ones accepted by the remote host
+        # Set by the first interactive prompt: paramiko folds
+        # keyboard-interactive into the same password prompt, so a second
+        # round must not ask again for a secret that just failed
+        password_prompted = False
         for auth_type in preferred_auth_types:
             if auth_success:
                 # An earlier method already authenticated the transport. The
@@ -468,24 +477,35 @@ class AuthManager:
                 retries = int(sshconfig.get("numberofpasswordprompts", 3))
                 if sshconfig.get("batchmode", "no") == "yes":
                     retries = 0
+                # The lock guards the shared password TABLE only. Holding it
+                # across try_auth - which talks to the remote server - stalled
+                # every other thread needing _importKey or its own prompt
+                # until this host answered or timed out. Prompts stay
+                # serialized by console_mutex (user_password).
+                already_prompted = password_prompted  # asked by an EARLIER round
                 with self.import_lock:
                     password = self.default_passwords.get(auth_user)
-                    while not auth_success and retries > 0 and T.is_active():
-                        if not password:
-                            password = PlainText(
-                                user_password(
-                                    f"Please enter a password for ({auth_user}@{T.name}) :"
-                                )
-                            )
-                            retries -= 1
-                        auth_success = self.try_auth(T, [(None, password)], True, auth_user)
-                        if auth_success:
-                            # If the password worked, save it
+                while not auth_success and retries > 0 and T.is_active():
+                    if not password:
+                        if already_prompted:
+                            # Already asked in the password round; asking
+                            # again here handed the operator 3 MORE prompts
+                            # for a secret that just failed (round-2 M10.2)
+                            break
+                        password = PlainText(
+                            user_password(f"Please enter a password for ({auth_user}@{T.name}) :")
+                        )
+                        password_prompted = True
+                        retries -= 1
+                    auth_success = self.try_auth(T, [(None, password)], True, auth_user)
+                    if auth_success:
+                        # If the password worked, save it (shared table)
+                        with self.import_lock:
                             self.default_passwords[auth_user] = password
-                        else:
-                            # Wipe password and prompt again, if able
-                            print("Password incorrect")
-                            password = None
+                    else:
+                        # Wipe password and prompt again, if able
+                        print("Password incorrect")
+                        password = None
 
         # Part 2 of save_banner workaround - shove it into the current auth_handler
         if T.save_banner:
@@ -501,14 +521,31 @@ class AuthManager:
         return f"<{self.__class__.__name__} for {self.default_user} : [{len(self.keys):d} Keys, Agent {'Enabled' if self.agent_available else 'Disabled'}, {len(self.passwords):d} Passwords]>"
 
     @property
+    def agent_connection(self) -> paramiko.Agent:
+        """The ssh-agent connection, opened on first use."""
+        if self._agent_connection is None:
+            self._agent_connection = paramiko.Agent()
+        return self._agent_connection
+
+    def close(self) -> None:
+        """Release the lazily-opened agent socket (reopen-on-demand)."""
+        if self._agent_connection is not None:
+            # Early Paramiko raised AttributeError closing an agent with no
+            # running ssh-agent (no .conn) - suppress and drop the reference
+            with contextlib.suppress(AttributeError):
+                self._agent_connection.close()
+            self._agent_connection = None
+
+    @property
     def agent_available(self) -> bool:
         """An SSH agent we can actually talk to.
 
         bool(paramiko.Agent()) is True even with SSH_AUTH_SOCK unset
         (verified on Paramiko 5.1), so truthiness alone reported "Agent
-        Enabled" on machines with no agent at all.
+        Enabled" on machines with no agent at all. Env first: no reason
+        to open the socket just to answer "Disabled".
         """
-        return bool(self.agent_connection) and bool(os.environ.get("SSH_AUTH_SOCK"))
+        return bool(os.environ.get("SSH_AUTH_SOCK")) and bool(self.agent_connection)
 
     def try_auth(
         self,
@@ -566,10 +603,18 @@ class AuthManager:
                         "Trying password (%s) for %s", "*" * len(key), peer_address(T)[0]
                     )
                     # Quirky Force10 servers seem to request further password attempt
-                    # for a second stage - retry password as long as it is listed as an option
-                    while True:
+                    # for a second stage - retry password as long as it is listed as an
+                    # option, but BOUNDED: a server (or middlebox) that keeps answering
+                    # "password" held this thread in an unbounded loop (round-2 M10.4)
+                    for _stage in range(4):
                         if "password" not in T.auth_password(auth_user, str(key)):
                             break
+                    else:
+                        self.logger.warning(
+                            "Server still offered a password stage after 4 rounds for %s; "
+                            "giving up on this password",
+                            auth_user,
+                        )
                 else:
                     # Actual keys may not be loaded yet. Only loaded when actively used, so
                     # we don't prompt for passphrases unless we absolutely have to.

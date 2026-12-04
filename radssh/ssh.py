@@ -1658,3 +1658,6 @@ class Cluster:
         # work after this, matching the documented "call when you are
         # done" contract of close_connections().
         self.dispatcher.terminate()
+        # Release the lazily-opened agent socket; the property reopens on
+        # demand, so this is safe even when the AuthManager is shared
+        self.auth.close()

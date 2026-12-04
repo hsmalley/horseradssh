@@ -1061,3 +1061,13 @@ def test_reauth_skips_tunneled_specs_instead_of_dialing_the_label(monkeypatch, c
     finally:
         cluster.close_connections()
         capsys.readouterr()
+
+
+def test_close_connections_releases_the_auth_agent(monkeypatch):
+    # The lazily-opened agent socket is released on cluster teardown; the
+    # property reopens on demand, so sharing stays safe.
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    closed = []
+    monkeypatch.setattr(cluster.auth, "close", lambda: closed.append(True))
+    cluster.close_connections()
+    assert closed == [True]

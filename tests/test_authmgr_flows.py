@@ -286,8 +286,112 @@ def test_dump_hides_secrets_by_default(tmp_path, capsys):
 def test_dump_reports_an_empty_agent(capsys, monkeypatch):
     auth = AuthManager("tester", auth_file=None, try_auth_none=False)
     monkeypatch.setattr(type(auth), "agent_available", property(lambda self: True))
-    auth.agent_connection = SimpleNamespace(get_keys=lambda: [])
+    auth._agent_connection = SimpleNamespace(get_keys=lambda: [])  # property backing
     dump_auth(auth, show_secrets=False)
     out = capsys.readouterr().out
     assert "SSH Agent available (contains 0 keys)" in out
     assert "No explicit passwords loaded" in out
+
+
+def test_agent_opens_lazily_and_close_releases_it(monkeypatch):
+    # __init__ opened paramiko.Agent() eagerly and never closed it: one
+    # leaked agent fd per AuthManager (round-2 review, Major 10.1).
+    opened = []
+
+    class _FakeAgent:
+        def __init__(self):
+            opened.append(self)
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+        def __bool__(self):
+            return True
+
+        def get_keys(self):
+            return []
+
+    monkeypatch.setattr(authmgr_mod.paramiko, "Agent", _FakeAgent)
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    assert opened == []  # init opened nothing
+    assert auth.agent_connection is opened[0]  # first access opens
+    assert len(opened) == 1
+    auth.close()
+    assert opened[0].closed
+    # reopen on demand: a shared AuthManager survives one close()
+    assert auth.agent_connection is not opened[0]
+    assert len(opened) == 2
+
+
+def test_keyboard_interactive_after_password_does_not_re_prompt(monkeypatch):
+    # preferredauthentications with both methods: 3 failed prompts in the
+    # password round fell through to keyboard-interactive and asked 3 MORE
+    # times for the same secret (round-2 review, Major 10.2).
+    prompts = []
+
+    def scripted(_prompt):
+        prompts.append(_prompt)
+        return "wrong"
+
+    monkeypatch.setattr(authmgr_mod, "user_password", scripted)
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    transport = _AuthTransport(allowed=("password", "keyboard-interactive"))
+    result = auth.authenticate(
+        transport,
+        {
+            "preferredauthentications": ["password", "keyboard-interactive"],
+            "user": "tester",
+        },
+    )
+    assert not result
+    assert len(prompts) == 3  # one round of prompts, not two
+
+
+def test_password_stage_loop_is_bounded():
+    # A server that keeps answering "password" (Force10's multi-stage
+    # quirk, weaponized) looped try_auth forever (round-2 M10.4).
+    class _Relentless(_AuthTransport):
+        def auth_password(self, user, password):
+            self.password_calls.append(password)
+            if len(self.password_calls) > 50:
+                raise AssertionError("unbounded password stage loop")
+            return ["password"]  # always offers another stage
+
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    transport = _Relentless(allowed=("password",))
+    auth.try_auth(transport, [(None, PlainText("pw"))], as_password=True, auth_user="tester")
+    assert 1 <= len(transport.password_calls) <= 4
+
+
+def test_import_lock_free_during_network_auth(monkeypatch):
+    # import_lock wrapped T.auth_password: one slow host stalled every
+    # other thread's _importKey and prompt until THIS server answered or
+    # timed out (round-2 review, Major 10.3). Probe the lock from a second
+    # thread while the network call runs.
+    import threading
+
+    monkeypatch.setattr(authmgr_mod, "user_password", lambda _p: "pw")
+    auth = AuthManager("tester", auth_file=None, try_auth_none=False)
+    observed = []
+
+    class _Probing(_AuthTransport):
+        def auth_password(self, user, password):
+            outcome = {}
+
+            def probe():
+                got = auth.import_lock.acquire(timeout=1.0)
+                outcome["free"] = got
+                if got:
+                    auth.import_lock.release()
+
+            th = threading.Thread(target=probe)
+            th.start()
+            th.join(3.0)
+            observed.append(outcome.get("free", False))
+            return super().auth_password(user, password)
+
+    transport = _Probing(allowed=("password",), accept={"pw"})
+    auth.authenticate(transport, {"preferredauthentications": ["password"], "user": "tester"})
+    assert transport.authenticated
+    assert observed and all(observed), "import_lock was held during network auth"
