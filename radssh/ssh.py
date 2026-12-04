@@ -1598,6 +1598,7 @@ class Cluster:
         total = len(self.pending)
 
         result = {}
+        last_interrupt: float = 0
         while self.pending:
             try:
                 for pid, summary in self.dispatcher.async_results():
@@ -1611,8 +1612,31 @@ class Cluster:
             except UnfinishedJobs:
                 pass
             except KeyboardInterrupt:
-                self.console.message("<Ctrl-C> SFTP Transfer ignored.")
-                continue
+                # Two-press, like run_command: a transfer already running
+                # cannot be interrupted mid-put (sftp_thread has no abort
+                # point), and the old "Transfer ignored" message was true
+                # only in the sense that the Ctrl-C changed nothing - the
+                # loop kept waiting anyway, transfers included.
+                if time.time() - last_interrupt < 2.0:
+                    abandoned = len(self.pending)
+                    self.pending.clear()
+                    # Fresh queues and pool: an abandoned job's late result
+                    # must never surface in a later batch (the same swap
+                    # update_connections and the poll-failure path use)
+                    self.dispatcher.terminate()
+                    self.dispatcher = Dispatcher(
+                        outQ=queue.Queue(), threadpool_size=self.dispatcher.threadpool_size
+                    )
+                    self.console.message(
+                        f"<Ctrl-C> Stopped waiting for {abandoned:d} transfer(s) still running."
+                    )
+                    break
+                last_interrupt = time.time()
+                in_flight = sorted(str(k) for k in self.pending.values())
+                self.console.message(
+                    f"<Ctrl-C> {len(in_flight):d} transfer(s) still running: "
+                    f"{', '.join(in_flight)} - press <Ctrl-C> again to stop waiting"
+                )
         self.last_result = result
         self.console.status("Ready")
         return result

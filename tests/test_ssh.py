@@ -293,6 +293,50 @@ def test_run_command_abandons_batch_when_result_polling_keeps_failing():
         cluster.close_connections()
 
 
+def test_sftp_ctrl_c_reports_then_stops_waiting_on_the_second_press():
+    # The old handler swallowed the interrupt: "SFTP Transfer ignored."
+    # printed and the loop went straight back to waiting - a Ctrl-C that
+    # changed nothing while claiming the transfer had been called off.
+    # First press now reports what is still running; the second (within
+    # 2s, same as run_command) stops the wait and swaps the dispatcher so
+    # the abandoned jobs' late results cannot surface in a later batch.
+    from radssh.console import RadSSHConsole, monochrome
+
+    console = RadSSHConsole(formatter=monochrome)
+    cluster = ssh.Cluster([], console=console, defaults={"ssh_config": ""})
+    try:
+        messages = []
+        cluster.console.q.put = lambda item: messages.append(item)
+        cluster.pending = {1: "alpha", 2: "beta"}  # transfers "in flight"
+
+        presses = {"n": 0}
+
+        def interrupting():
+            presses["n"] += 1
+            if presses["n"] > 2:
+                # Old code swallowed both presses and looped forever;
+                # surface instead of spinning the test suite
+                raise RuntimeError("still waiting after two interrupts")
+            raise KeyboardInterrupt
+
+        original_dispatcher = cluster.dispatcher
+        cluster.dispatcher.async_results = interrupting
+
+        result = cluster.sftp("somefile")
+
+        assert result == {}
+        assert presses["n"] == 2  # both presses ran: first one kept waiting
+        assert cluster.pending == {}  # second press abandoned the wait
+        assert cluster.dispatcher is not original_dispatcher
+        assert original_dispatcher.terminated.is_set()
+        texts = [text for _tag, text in messages]
+        assert any("alpha, beta" in text and "again" in text for text in texts)  # press 1
+        assert any("Stopped waiting for 2" in text for text in texts)  # press 2
+        assert not any("ignored" in text for text in texts)
+    finally:
+        cluster.close_connections()
+
+
 def test_prep_command_substitutes_mux_bytes_instead_of_skipping_the_host():
     from radssh.console import RadSSHConsole, monochrome
 
