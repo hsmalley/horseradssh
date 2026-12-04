@@ -30,6 +30,8 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 - **Shutdown can't be held open by a stuck close:** `close_connections` waited on the unbounded input queue, so one dispatch job parked on an interactive password prompt or a timeout-less socket (API callers who never set `socket.setdefaulttimeout`) blocked teardown indefinitely. The drain is bounded at 30 seconds; stragglers are abandoned with a warning naming the count, then the pool is shut down.
 
+- **`StreamBuffer.close()` can't stall on a full console queue:** `push()` handles backpressure with `put_nowait` and a discard count, but the final flush in `close()` used a bare blocking `put`. A full queue while the console thread waits on `console_mutex` (held during a write to a full stdout pipe) stalled the worker mid-close. The tail now takes the same path as every other chunk: counted as a discard when dropped, and the line still counts toward `quota.lines` because the remote produced it.
+
 ## [2.1.1] - 2026-12-03
 
 Cut the same day as 2.1.0: hardening fixes across the shell, auth, `known_hosts`, and plugins, each pinned by a regression test.

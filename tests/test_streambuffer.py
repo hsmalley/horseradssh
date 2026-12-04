@@ -67,3 +67,24 @@ def test_line_count_advances_without_a_queue():
     assert sb.line_count == 3
     sb.close()
     assert sb.line_count == 3  # close's partial-line +1 must not double-count
+
+
+def test_close_returns_when_the_console_queue_is_full():
+    # push() handles backpressure with put_nowait plus a discard count,
+    # but close()'s final flush used a bare blocking put: a full queue
+    # while the console thread waits on console_mutex (held by progress()
+    # during a write to a full stdout pipe) stalled the worker mid-close.
+    import threading
+
+    q: queue.Queue = queue.Queue(maxsize=1)
+    q.put(("other", "filler"))  # queue is already full
+    sb = StreamBuffer(q, ("h", False), blocksize=4096)
+    sb.push(b"tail without newline")  # no delimiter: stays buffered
+
+    closer = threading.Thread(target=sb.close, daemon=True)
+    closer.start()
+    closer.join(timeout=2)
+    assert not closer.is_alive()  # close must not block on backpressure
+    assert sb.discards == 1  # the dropped tail is counted, not silent
+    assert sb.line_count == 1  # produced by the remote: still counted
+    assert not sb.active

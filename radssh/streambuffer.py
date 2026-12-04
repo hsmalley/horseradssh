@@ -119,7 +119,16 @@ class StreamBuffer:
                 if pending.endswith(self.delimiter):
                     pending = pending[: -len(self.delimiter)]
                 if pending:
-                    self.queue.put((self.tag, pending.decode(self.encoding, "replace")))
+                    try:
+                        self.queue.put_nowait((self.tag, pending.decode(self.encoding, "replace")))
+                    except queue.Full:
+                        # push() never blocks on backpressure, and neither
+                        # may the final flush: a full queue with the console
+                        # thread waiting on console_mutex (held while the
+                        # main thread writes to a full stdout pipe) stalled
+                        # the worker here. The line still counts - it was
+                        # produced by the remote; the queue only presents.
+                        self.discards += 1
                     self.line_count += 1
         self.marker = len(self.buffer)
         self.active = False
