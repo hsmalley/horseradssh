@@ -23,6 +23,7 @@ import os
 import shlex
 from typing import Any
 
+from radssh.plugins import StarCommand
 from radssh.results import normal_completion, safe_host_component
 
 tar_options = {"*tar": "-cv", "*tgz": "-cvz", "*tbz": "-cvj"}
@@ -73,4 +74,10 @@ def tar_command(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
         cluster.console.quiet(save_quiet)
 
 
-star_commands = {"*tar": tar_command, "*tgz": tar_command, "*tbz": tar_command}
+star_commands = {
+    # min_args=1: bare *tar used to broadcast "tar -cv " (no path) to
+    # every host; StarCommand prints the synopsis instead (round-2 M11)
+    "*tar": StarCommand(tar_command, min_args=1),
+    "*tgz": StarCommand(tar_command, min_args=1),
+    "*tbz": StarCommand(tar_command, min_args=1),
+}

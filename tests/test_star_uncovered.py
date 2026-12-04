@@ -363,6 +363,8 @@ def test_playback_replays_a_saved_tape(tmp_path, capsys, monkeypatch):
 
 
 def test_propagate_splits_a_port_bearing_label(capsys):
+    import threading
+
     located = []
     pushed = {}
 
@@ -377,9 +379,22 @@ def test_propagate_splits_a_port_bearing_label(capsys):
             pass
 
     label = "root@10.0.0.5:2200"
+
+    class _Transport(paramiko.Transport):
+        # isinstance-guard contract: propagate_file requires a real
+        # (socketless) paramiko Transport, not a duck-typed namespace
+        def __init__(self):
+            threading.Thread.__init__(self)
+
+        def is_authenticated(self):
+            return True
+
+        def open_sftp_client(self):
+            return _Client()
+
     fake = SimpleNamespace(
         locate=lambda name: located.append(name) or (name if name == label else None),
-        connections={label: SimpleNamespace(open_sftp_client=lambda: _Client())},
+        connections={label: _Transport()},
         sftp=lambda src, dst, attrs=None: pushed.update(src=src, dst=dst, attrs=attrs),
     )
 
@@ -427,7 +442,8 @@ def test_pushkey_greps_before_appending(tmp_path, cluster, monkeypatch):
     assert len(runs) == 1
     command = runs[0]
     # Presence check first, append only on a miss - *pushkey must not duplicate
-    assert 'grep -q "^ssh-ed25519' in command
+    assert 'grep -q -e "^ssh-ed25519' in command  # -e so an options-prefixed entry also matches
+    assert '-e " ssh-ed25519' in command
     assert "|| echo" in command and ">> .ssh/authorized_keys" in command
     assert key.get_base64() in command
 
@@ -709,3 +725,77 @@ def test_replay_recent_snapshots_before_iterating(monkeypatch):
         console.replay_recent("h")  # pre-fix: RuntimeError on the second line
     finally:
         monkeypatch.setattr(builtins, "print", real_print)
+
+
+def test_bare_tar_prints_usage_instead_of_broadcasting(cluster, monkeypatch, capsys, tmp_path):
+    # raw function registration: bare *tar broadcast "tar -cv " (no path)
+    # to every host; StarCommand(min_args=1) prints the synopsis (M11)
+    from radssh.plugins import tar as tar_plugin
+
+    sent = []
+    monkeypatch.setattr(cluster, "run_command", lambda *a, **k: sent.append(a) or {})
+    tar_plugin.star_commands["*tar"](cluster, None, "*tar")
+    assert sent == []
+    assert "takes at least 1 argument" in capsys.readouterr().out
+    tar_plugin.star_commands["*tar"](cluster, str(tmp_path), "*tar", "/etc/hosts")
+    assert sent  # with the path, it fans out as before
+
+
+def test_propagate_refuses_a_source_without_a_usable_connection(cluster, capsys):
+    # a failed connect parks an Exception in connections; open_sftp_client()
+    # on it raised AttributeError instead of naming the problem (M11)
+    cluster.connections["src"] = OSError("failed connect")
+    sftp_plugin.propagate_file(cluster, None, "*propagate", "src:/etc/hosts")
+    assert "no authenticated connection" in capsys.readouterr().out
+
+
+def test_pushkey_ensures_the_directory_and_matches_optioned_entries(cluster, monkeypatch):
+    # ~/.ssh missing made both the grep and the append fail silently, and
+    # the ^type-b64 grep missed an options-prefixed entry (duplicate push)
+    monkeypatch.setattr(
+        ssh_key,
+        "_importKey",
+        lambda f: SimpleNamespace(get_name=lambda: "ssh-ed25519", get_base64=lambda: "AAAAdata"),
+    )
+    commands = []
+    monkeypatch.setattr(
+        cluster, "run_command", lambda cmd, initial_input=None: commands.append(cmd) or {}
+    )
+    ssh_key.push_key(cluster, None, "*pushkey", "mykey")
+    (cmd,) = commands
+    assert cmd.startswith("mkdir -p .ssh && chmod 700 .ssh && ")
+    assert '-e "^ssh-ed25519 AAAAdata"' in cmd  # plain entry
+    assert '-e " ssh-ed25519 AAAAdata"' in cmd  # options-prefixed entry
+    assert "|| echo" in cmd and ">> .ssh/authorized_keys" in cmd
+
+
+def test_star_result_redirect_guards(cluster, monkeypatch, tmp_path, capsys):
+    # split(">", 1) not split(">"): a second ">" exploded the 2-way unpack
+    # with ValueError; an empty target died in open() with FileNotFoundError
+    from radssh.star_commands import star_result
+
+    monkeypatch.chdir(tmp_path)
+    cluster.last_result = {"h1": _job(rc=0)}
+    star_result(cluster, None, "*result > ")
+    assert "Usage:" in capsys.readouterr().out
+    star_result(cluster, None, "*result > out > file")
+    capsys.readouterr()
+    assert (tmp_path / "out > file").exists()  # odd name, but no crash
+
+
+def test_star_chunk_validates_before_applying(cluster, capsys):
+    # negatives fed Chunker an empty leading chunk and time.sleep a
+    # ValueError; a bad delay left chunk_size already changed (M11)
+    from radssh.star_commands import star_chunk
+
+    star_chunk(cluster, None, "*chunk", "-1")
+    assert "negative" in capsys.readouterr().out
+    assert cluster.chunk_size is None
+    star_chunk(cluster, None, "*chunk", "abc")
+    assert "Usage:" in capsys.readouterr().out
+    assert cluster.chunk_size is None
+    star_chunk(cluster, None, "*chunk", "5", "-1")  # bad delay must not half-apply
+    capsys.readouterr()
+    assert cluster.chunk_size is None
+    star_chunk(cluster, None, "*chunk", "2", "1")
+    assert (cluster.chunk_size, cluster.chunk_delay) == (2, 1.0)

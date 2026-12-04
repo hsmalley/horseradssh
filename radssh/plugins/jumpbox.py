@@ -58,8 +58,21 @@ def do_jumpbox_connections(via: str, dest: Iterable[str]) -> Iterator[tuple[str,
 
 
 def add_jumpbox(host: str) -> None:
-    if jb.cluster.locate(host):
-        return
+    existing = jb.cluster.locate(host)
+    if existing:
+        current = jb.cluster.connections.get(existing)
+        if (
+            isinstance(current, paramiko.Transport)
+            and current.is_active()
+            and current.is_authenticated()
+        ):
+            return
+        # A dropped/dead entry blocked every retry: the old locate()-truthy
+        # return trusted a dead transport forever (round-2 M11). Release
+        # what remains and redial below.
+        if isinstance(current, paramiko.Transport):
+            current.close()
+        jb.cluster.connections.pop(existing, None)
     print("Connecting to jumpbox:", host)
     # t stays None when connection_worker raises; the finally block must not
     # reference an unbound name (that masked the real error with an

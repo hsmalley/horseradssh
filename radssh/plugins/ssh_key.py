@@ -47,10 +47,17 @@ def push_key(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
         print(f"Cannot use key {keyfile}: {k}")
         return
 
-    # Use grep to determine if the key is already in place
-    # Only echo (with append) to file if it is not present
+    # Ensure the directory first: ~/.ssh may not exist on a fresh host and
+    # BOTH the grep and the append fail without it (mkdir -p + chmod 700 is
+    # also what OpenSSH StrictModes expects). The grep matches an
+    # options-prefixed entry ("from=... ssh-rsa AAAA...") as well, so a key
+    # installed with options is not appended twice (round-2 M11).
+    key_id = f"{k.get_name()} {k.get_base64()}"
+    comment = f"{getpass.getuser()}@{socket.gethostname()}"
     cluster.run_command(
-        f'grep -q "^{k.get_name()} {k.get_base64()}" .ssh/authorized_keys || echo "{k.get_name()} {k.get_base64()} {getpass.getuser()}@{socket.gethostname()}" >> .ssh/authorized_keys'
+        f"mkdir -p .ssh && chmod 700 .ssh && "
+        f'(grep -q -e "^{key_id}" -e " {key_id}" .ssh/authorized_keys '
+        f' || echo "{key_id} {comment}" >> .ssh/authorized_keys)'
     )
 
 

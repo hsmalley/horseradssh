@@ -213,3 +213,23 @@ def test_pattern_comes_from_the_typed_name_not_a_fixed_offset():
     assert _pattern_from("*grep foo  bar") == ("*grep", "foo  bar")
     assert _pattern_from("*nomatch x y") == ("*nomatch", "x y")
     assert _pattern_from("*match") == ("*match", "")
+
+
+def test_add_jumpbox_redials_a_dropped_jumpbox(monkeypatch, capsys):
+    # locate() truthiness returned early forever: a dropped/dead jumpbox
+    # entry could never be redialed (round-2 review M11)
+    jumpbox.init(defaults={"ssh_config": ""}, auth=AuthManager(auth_file=None, try_auth_none=False))
+    dialed = []
+
+    def worker(host, conn, auth, sshconfig=None):
+        dialed.append(host)
+        return SimpleNamespace(is_authenticated=lambda: True, is_active=lambda: True)
+
+    monkeypatch.setattr(jumpbox.ssh, "connection_worker", worker)
+    try:
+        jumpbox.jb.cluster.connections["bastion"] = OSError("dropped")  # not a live transport
+        jumpbox.add_jumpbox("bastion")
+        assert dialed == ["bastion"]
+        capsys.readouterr()
+    finally:
+        jumpbox.jb.cluster.close_connections()

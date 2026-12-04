@@ -48,6 +48,8 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
+import paramiko
+
 from radssh.plugins import StarCommand
 from radssh.results import HostResult
 
@@ -220,6 +222,12 @@ def propagate_file(cluster: Any, logdir: str | None, cmd: str, *args: str) -> No
         print(f"Fetching master copy of {path} from [{source_host}]")
         # Here, we don't care if the source node is enabled or not, grab the file content regardless
         t = cluster.connections[source_host]
+        if not (isinstance(t, paramiko.Transport) and t.is_authenticated()):
+            # A failed connect parks an Exception here: open_sftp_client()
+            # on it raised AttributeError into star.call's printer
+            # instead of naming the problem (round-2 M11)
+            print(f"Host [{source_host}] has no authenticated connection - nothing to propagate")
+            return
         s = t.open_sftp_client()
         try:
             s.get(path, tempname)

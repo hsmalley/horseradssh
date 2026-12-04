@@ -132,17 +132,30 @@ def star_result(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     if not cluster.last_result:
         print("No results: no command has been run yet")
         return
-    # Check for redirect (> or >>)
+    # Check for redirect (> or >>). split(..., 1): a second ">" used to
+    # explode the 2-way unpack with ValueError, and an empty target died
+    # in open() with FileNotFoundError (round-2 M11)
+    mode = None
+    hosts = cmdline
+    outfile = ""
     if ">>" in cmdline:
-        hosts, outfile = cmdline.split(">>")
-        result_file = open(outfile.strip(), "ab")  # noqa: SIM115 -- closed in the finally block
-        args = hosts.split()[1:]
+        hosts, outfile = cmdline.split(">>", 1)
+        mode = "ab"
     elif ">" in cmdline:
-        hosts, outfile = cmdline.split(">")
-        result_file = open(outfile.strip(), "wb")  # noqa: SIM115 -- closed in the finally block
+        hosts, outfile = cmdline.split(">", 1)
+        mode = "wb"
+    result_file = None
+    if mode is not None:
+        target = outfile.strip()
+        if not target:
+            print("Usage: *result [host ...] > [file]   (>> appends)")
+            return
+        try:
+            result_file = open(target, mode)  # noqa: SIM115 -- closed in the finally block
+        except OSError as e:
+            print(f'Cannot write "{target}": {e.strerror or e}')
+            return
         args = hosts.split()[1:]
-    else:
-        result_file = None
     if not args:
         args = cluster
     try:
@@ -381,9 +394,21 @@ def star_vars(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
 def star_chunk(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     """View or set chunkiness of the cluster"""
     if args:
-        cluster.chunk_size = int(args[0])
-        if len(args) > 1:
-            cluster.chunk_delay = float(args[1])
+        # Validate BOTH values before writing either: a bad delay used to
+        # leave chunk_size already changed, and negatives fed Chunker an
+        # empty leading chunk / time.sleep a ValueError (round-2 M11)
+        try:
+            size = int(args[0])
+            delay = float(args[1]) if len(args) > 1 else None
+        except ValueError:
+            print("Usage: *chunk [size [delay_seconds]] (numbers, both >= 0)")
+            return
+        if size < 0 or (delay is not None and delay < 0):
+            print("Chunk size and delay must not be negative")
+            return
+        cluster.chunk_size = size
+        if delay is not None:
+            cluster.chunk_delay = delay
     print(
         f"Cluster chunk-factor is {cluster.chunk_size} with a temporal warp of {cluster.chunk_delay}"
     )
