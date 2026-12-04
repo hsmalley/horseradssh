@@ -4,6 +4,10 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-03
+
+Cut the same day as 2.1.1: the full-repo code review round plus the work queued behind it. Host keys are the theme (match before conflict, `accept-new` refuses a pinned host's new key type, auth files read as UTF-8, RSA entries that negotiate again), the session survives bad commands and broken configs, and `close_connections` can no longer hang on one stuck worker. The host-key docs describe the code again. Each item is pinned by a regression test.
+
 - **Known-host keys match before they conflict:** verification judged known_hosts lines in file order and raised `conflicting entry` on the first same-type mismatch, so a key rotation (or an `ssh-keyscan` append) that leaves the old and new line for one host refused the current key whenever the stale line came first. Every same-type entry is now read before a conflict is declared, matching OpenSSH: an offered key verifies if any recorded line matches it, whatever the order, and `conflicting entry` means no line matched at all.
 - **Auth files load as UTF-8, or not at all:** `read_auth_file` read through the process locale codec and caught only `OSError`, so one non-UTF-8 byte anywhere in the file raised `UnicodeDecodeError` past the loader—on a C-locale host that ended shell startup. The file is read as bytes and decoded before the first line parses: invalid content skips the whole file with a warning, never a prefix of its credentials, and never depends on the locale. Every other text-mode read and write in the package (settings files, `ssh_config`, `known_hosts`, VCR tapes, the session command log) is pinned to UTF-8 for the same reason.
 - **A malformed `ssh_config` no longer kills the session:** `Cluster.__init__` caught only `OSError` around `SSHConfig.parse`, but paramiko raises `ConfigParseError` (an `SSHException`) on any unparsable line—one stray line in `~/.ssh/config` or `/etc/ssh/ssh_config` escaped as a raw traceback before a single host was contacted. Both `parse()` calls now catch `(OSError, SSHException)`, log the offending file and line, and degrade to a partial or empty config instead of ending the session.
@@ -43,6 +47,10 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 - **A save-time parse failure can't take the connection down:** `_save_locked` re-parses its own appended lines when an external writer changed `known_hosts`, and `from_line` raises `UnreadableKey` on a line it can't parse. The lines are self-written so it shouldn't happen - but when it did, the exception escaped `save()` -> `add()` -> `verify_transport_key` and failed the connection with an unrelated-looking error. Same handling as `load()` now: log the reason, skip the index entry, still write the line.
 
 - **The alias plugin keeps the shell startup file's stderr out of the session:** `subprocess.run` captured stdout only, so whatever `~/.bashrc` printed to stderr (a broken prompt, a missing command) landed unprefixed in the middle of the shell's output, unattributed to its source. Stderr goes to `DEVNULL`; the stdout alias pipeline is unchanged.
+
+- **Suite:** 505 passed, `mypy --strict`, ruff, and the full pre-commit suite clean: 38 new tests this round, one per fixed defect wherever a test could pin it.
+
+Highlights: [RELEASE_NOTES.md → 2.1.2](RELEASE_NOTES.md#horseradssh-212).
 
 ## [2.1.1] - 2026-12-03
 

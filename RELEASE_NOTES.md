@@ -4,6 +4,39 @@ Highlights of each release: the breaking changes, security fixes, and major
 features—the skim layer. The itemized work done between releases lives in
 [CHANGELOG.md](CHANGELOG.md); finer-grained detail stays in git history.
 
+## HorseradSSH 2.1.2
+
+Released 2026-12-03. The code-review round: host-key verification,
+session survival, and concurrency fixes, each with a regression test
+behind it (505 passing, `mypy --strict` and the full pre-commit suite
+clean).
+
+- **Host keys verify the way the setting says:** `accept-new` refuses a
+  new key type for an already-pinned host (the algorithm-confusion
+  case), known-host keys are matched before they are declared in
+  conflict (rotations survive), authfiles read as UTF-8 or not at all,
+  and RSA `known_hosts` entries widen to SHA-2 algorithms so
+  negotiation happens at all.
+- **A broken config or command can't end the session:** a malformed
+  `~/.ssh/config` line degrades to no config instead of a raw
+  traceback, the interactive shell survives a bad command, the console
+  thread survives a formatter failure, and `close_connections` bounds
+  its drain so one stuck worker can't hold shutdown open.
+- **One ssh-agent connection per AuthManager**, gated on
+  `SSH_AUTH_SOCK`: the old path opened two sockets per host at
+  `max_threads` and a pointless pair on machines with no agent.
+- **An empty plugin lookup dials the name literally** (a comment-only
+  hosts file used to drop the host silently, with `Connecting to 0
+hosts` and no explanation) and says so on the log.
+- **`*sftp` Ctrl-C reports first, then stops waiting** on the second
+  press, matching `run_command`'s two-press abort, instead of printing
+  "Transfer ignored" while the transfer ran on.
+- **Small correctness batch:** host colors are stable across sessions
+  (`crc32`, not randomized `hash()`), `%var%` names agree between
+  `*vars` and the expander, tunnels and jump routes honor `host:port`,
+  `StreamBuffer.close()` never blocks on a full console queue, and the
+  host-key documentation tables describe the code.
+
 ## HorseradSSH 2.1.1
 
 Released 2026-12-03. A hardening release: every bullet is a defect fix with a
