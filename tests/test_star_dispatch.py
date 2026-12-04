@@ -590,7 +590,6 @@ def test_get_without_a_logdir_prints_a_message_and_runs_nothing(cluster, capsys,
     assert runs == []
 
 
-
 def test_forwarding_closes_the_channel_when_the_connect_fails(monkeypatch):
     # Nothing will ever relay on the channel if the destination connect
     # fails: close it instead of parking it on the transport until
