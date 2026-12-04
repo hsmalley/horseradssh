@@ -1,4 +1,5 @@
 CAs
+CPython
 Dependabot
 Diataxis
 Internetwork
@@ -28,6 +29,7 @@ footgun
 force_tty
 force_tty's
 hostspecs
+(?i)horseradssh
 jittered
 jumpbox
 keyfile
@@ -41,6 +43,7 @@ nosec
 podman
 (?i)pty
 (?i)radssh
+rc
 reauthenticate
 reauth
 reimplementation

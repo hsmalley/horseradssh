@@ -17,7 +17,7 @@ RadSSH reads settings from four sources, in increasing order of precedence (see 
 python -m radssh.setup
 ```
 
-Opens a full-screen editor over every setting. Each row shows the value in force and where it comes from — your file, `/etc/radssh_config`, or the built-in default — plus what the key means. Settings with fixed choices (`on`/`off`, `loglevel`, the 256-color console formatters) offer their values to pick from; free-text values are validated as you enter them. `s` to save, `r` to drop an override back to its default, `q` to quit.
+Opens a full-screen editor over every setting. Each row shows the value in force and where it comes from—your file, `/etc/radssh_config`, or the built-in default—plus what the key means. Settings with fixed choices (`on`/`off`, `loglevel`, the 256-color console formatters) offer their values to pick from; free-text values are validated as you enter them. `s` to save, `r` to drop an override back to its default, `q` to quit.
 
 Saving copies the previous file to `~/.radssh_config.bak`, writes only your overrides (anything you leave unset keeps its default), and sets the file to `0600`.
 

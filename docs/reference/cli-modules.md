@@ -24,20 +24,20 @@ python -m radssh.config > ~/.radssh_config
 
 Create and edit the user settings file (`~/.radssh_config`, or whatever `user.settings` names).
 
-With no options on a terminal it opens a full-screen editor: every setting, the value in force — yours, the system file's, or the built-in default, each marked — and what the key means. Settings with fixed choices (`on`/`off`, `loglevel`, `output_mode`, and `shell.console` with its 256-color formatters such as `formatters.ansi256`) open a picker listing the valid values on `Enter`; free-text settings open a validated prompt. `r` drops an override back to its default, `s` saves, `q` quits. Saving copies the previous file to `<file>.bak` first, writes only your overrides (anything unset keeps its default), and sets the file to `0600`.
+With no options on a terminal it opens a full-screen editor: every setting, the value in force—yours, the system file's, or the built-in default, each marked—and what the key means. Settings with fixed choices (`on`/`off`, `loglevel`, `output_mode`, and `shell.console` with its 256-color formatters such as `formatters.ansi256`) open a picker listing the valid values on `Enter`; free-text settings open a validated prompt. `r` drops an override back to its default, `s` saves, `q` quits. Saving copies the previous file to `<file>.bak` first, writes only your overrides (anything unset keeps its default), and sets the file to `0600`.
 
-Scripted use — one mode per invocation, except `--set` and `--unset`, which combine:
+Scripted use—one mode per invocation, except `--set` and `--unset`, which combine:
 
-| Option            | Effect                                                                                                                                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--list`          | Print every setting, the value in force, and its source (user file, system file, default)                                                                                              |
-| `--get KEY`       | Print one setting's value in force; an unknown key exits 1 with the closest real name                                                                                                  |
-| `--set KEY=VALUE` | Set an override (repeatable). An invalid value writes nothing and exits 2                                                                                                              |
-| `--unset KEY`     | Remove one override (repeatable)                                                                                                                                                      |
-| `--check`         | Validate the file. Invalid values and obsolete keys exit 1; a key RadSSH doesn't know is noted but kept                                                                               |
-| `--dump`          | Print the file as the tool would write it                                                                                                                                             |
+| Option            | Effect                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------- |
+| `--list`          | Print every setting, the value in force, and its source (user file, system file, default)               |
+| `--get KEY`       | Print one setting's value in force; an unknown key exits 1 with the closest real name                   |
+| `--set KEY=VALUE` | Set an override (repeatable). An invalid value writes nothing and exits 2                               |
+| `--unset KEY`     | Remove one override (repeatable)                                                                        |
+| `--check`         | Validate the file. Invalid values and obsolete keys exit 1; a key RadSSH doesn't know is noted but kept |
+| `--dump`          | Print the file as the tool would write it                                                               |
 
-Without a terminal the editor is not attempted: a bare invocation prints the scripted alternatives and exits 2. The embedded defaults and the annotated template stay available through `python -m radssh.config`, which this module does not replace.
+Without a terminal the editor isn't attempted: a bare invocation prints the scripted alternatives and exits 2. The embedded defaults and the annotated template stay available through `python -m radssh.config`, which this module doesn't replace.
 
 ## `python -m radssh.pkcs [--encrypt|--decrypt] [--key=<path>] [--sha1|--sha256] <plaintext>`
 
