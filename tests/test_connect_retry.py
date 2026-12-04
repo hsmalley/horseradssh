@@ -329,6 +329,55 @@ def test_mux_sessions_own_their_connections_and_mux_data(monkeypatch):
         cluster.close_connections()
 
 
+def test_ctrl_c_during_connect_fails_pending_hosts_and_swaps_the_dispatcher(monkeypatch):
+    # Ctrl-C mid-connect must leave a usable session, not a half-open one:
+    # every host still pending is recorded as a failed connection (so
+    # *status and *retry see it instead of waiting forever), and the
+    # Dispatcher is discarded — a worker that unblocks later and posts to
+    # the old outQ would corrupt the recordkeeping of the new one.
+    messages = []
+    monkeypatch.setattr(ssh, "connection_worker", lambda *args, **kwargs: _LiveTransport())
+    cluster = ssh.Cluster([("h1", "h1.example")], defaults=_defaults())
+    abandoned = cluster.dispatcher
+    monkeypatch.setattr(
+        cluster.console, "message", lambda text, label="CONSOLE": messages.append((label, text))
+    )
+    try:
+        # Two connects still in flight when the interrupt lands
+        cluster.pending = {"pid-a": "alpha", "pid-b": "beta"}
+
+        def interrupted(timeout=0):
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(cluster.dispatcher, "async_results", interrupted)
+        cluster.update_connections()
+
+        # Nothing stays pending: a leftover pid would stall the next poll
+        assert cluster.pending == {}
+        # Each abandoned host is a recorded failure carrying the Ctrl-C
+        # reason; the already-connected h1 is untouched by the abort
+        assert sorted(cluster.connections) == ["alpha", "beta", "h1"]
+        assert isinstance(cluster.connections["h1"], paramiko.Transport)
+        assert all(
+            isinstance(cluster.connections[name], Exception)
+            and str(cluster.connections[name]) == "Failed to connect/Ctrl-C"
+            for name in ("alpha", "beta")
+        )
+        # The console named the abort and every host it dropped
+        assert ("Ctrl-C", "Aborting 2 pending connections") in messages
+        assert [(label, text) for label, text in messages if label == "FAILED CONNECTION"] == [
+            ("FAILED CONNECTION", "alpha"),
+            ("FAILED CONNECTION", "beta"),
+        ]
+        # The blocked pool was abandoned, replaced by one that accepts work
+        assert abandoned.terminated.is_set()
+        assert cluster.dispatcher is not abandoned
+        assert not cluster.dispatcher.terminated.is_set()
+        assert cluster.dispatcher.submit(lambda: 42) >= 0
+    finally:
+        cluster.close_connections()
+
+
 def test_connection_worker_stringifies_an_api_supplied_label(monkeypatch):
     # connection_worker(host=ipaddress object, conn=None) left conn as the
     # object: the sock-like branch handed it to paramiko.Transport, which
