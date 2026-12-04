@@ -1421,3 +1421,331 @@ def test_prep_command_substitutes_digit_bearing_user_vars():
         assert cluster.prep_command("echo %host1%", "node1") == "echo alpha"
     finally:
         cluster.close_connections()
+
+
+# --- mutation-audit survivors: connection_worker --------------------------
+# 184 survivors: 183 killed by the tests below, 1 equivalent -
+# check_host_key = None for False, consumed by truthiness only (and one
+# predicted equivalent, split(None) for split(","), turned out killable:
+# the default constant has no whitespace, but the config-present claim
+# still caught it).
+
+
+class _WorkerTransport:
+    """Plain recording transport for connection_worker's tunnel/direct paths."""
+
+    def __init__(self, sock=None):
+        self.sock = sock
+        self.name = None
+        self._log = "unset"
+        self.closed = False
+        self.started = False
+
+    def set_log_channel(self, name):
+        self._log = name
+
+    def get_log_channel(self):
+        return self._log
+
+    def is_active(self):
+        return True  # no handshake: start_client stays untested here
+
+    def close(self):
+        self.closed = True
+
+    def getpeername(self):
+        return ("203.0.113.9", 22)
+
+
+class _KH:
+    """known_hosts stand-in: records lookups, returns canned entries."""
+
+    def __init__(self, entries=(), boom=None):
+        self.entries = list(entries)
+        self.boom = boom
+        self.lookups = []
+
+    def matching_keys(self, name, port):
+        if self.boom is not None:
+            raise self.boom
+        self.lookups.append((name, port))
+        return list(self.entries)
+
+
+def _worker_env(monkeypatch, config=None, verify=None, kh=None):
+    """Patch every boundary connection_worker touches; return its recorders.
+
+    verify: list recording verify_transport_key args (None => succeed).
+    kh: the object both known_hosts loads return (default: empty _KH).
+    """
+    records = {
+        "transport": [],
+        "verify": [],
+        "authenticate": [],
+        "loads": [],
+        "create": [],
+        "run_local": [],
+        "limit": [],
+    }
+    kh = kh if kh is not None else _KH()
+
+    class T(_WorkerTransport):
+        def __init__(self, sock):
+            super().__init__(sock)
+            records["transport"].append(self)
+
+    def fake_verify(*args):
+        records["verify"].append(args)
+        if verify:
+            raise verify
+
+    def fake_load(name):
+        records["loads"].append(name)
+        return kh
+
+    def fake_create(addr, timeout=None):
+        records["create"].append((addr, timeout))
+        return object()
+
+    monkeypatch.setattr(ssh.paramiko, "Transport", T)
+    monkeypatch.setattr(ssh.known_hosts, "verify_transport_key", fake_verify)
+    monkeypatch.setattr(ssh.known_hosts, "load", fake_load)
+    monkeypatch.setattr(ssh.socket, "create_connection", fake_create)
+    monkeypatch.setattr(ssh, "run_local_command", lambda *a: records["run_local"].append(a))
+    monkeypatch.setattr(ssh, "limit_transport_algorithms", lambda *a: records["limit"].append(a))
+    auth = SimpleNamespace(
+        default_user="tester",
+        authenticate=lambda t, cfg: records["authenticate"].append((t, cfg)),
+    )
+    return records, auth, kh
+
+
+def test_connection_worker_tunnel_defaults_pin_peer_channel_and_wiring(monkeypatch):
+    # Tunnel branch with nothing configured: the label IS the peer, the
+    # default known_hosts files are the ones read, verification and
+    # authenticate receive the exact tuple, and the empty known_hosts
+    # falls back to the documented default host-key algorithms
+    records, auth, kh = _worker_env(monkeypatch)
+    config: dict = {}
+    t = ssh.connection_worker("cw-tunnel", _JumpChan(), auth, sshconfig=config)
+    assert t.name == "cw-tunnel"
+    assert ssh.peer_address(t) == ("cw-tunnel", 22)
+    assert t._log == "radssh.paramiko.transport.cw-tunnel"
+    assert records["loads"] == ["/etc/ssh/ssh_known_hosts", "~/.ssh/known_hosts"]
+    assert kh.lookups == [("cw-tunnel", 22), ("cw-tunnel", 22)]
+    assert len(records["verify"]) == 1
+    transport, verify_host, port, passed = records["verify"][0]
+    assert transport is t and verify_host == "cw-tunnel" and port == 22
+    assert passed is config
+    assert t._preferred_keys == ssh.DEFAULT_HOSTKEY_ALGORITHMS.split(",")
+    assert records["authenticate"] == [(t, config)]
+
+
+def test_connection_worker_tunnel_configured_names_reach_verification(monkeypatch):
+    # Every configured name flows through: hostname for the peer, the
+    # known_hosts files as given, hostkeyalias as the verified name, and
+    # the configured port on every lookup
+    records, auth, kh = _worker_env(monkeypatch)
+    config = {
+        "hostname": "alias.example.org",
+        "hostkeyalias": "pin.example.org",
+        "port": "2222",
+        "globalknownhostsfile": "/tmp/glob-kh",
+        "userknownhostsfile": "/tmp/user-kh",
+    }
+    t = ssh.connection_worker("cw-tun2", _JumpChan(), auth, sshconfig=config)
+    assert ssh.peer_address(t) == ("alias.example.org", 2222)
+    assert records["loads"] == ["/tmp/glob-kh", "/tmp/user-kh"]
+    assert kh.lookups == [("pin.example.org", 2222), ("pin.example.org", 2222)]
+    assert records["verify"][0][1:3] == ("pin.example.org", 2222)
+    assert records["authenticate"] == [(t, config)]
+
+
+def test_connection_worker_transport_reuse_skips_host_key_verification(monkeypatch):
+    # An established Transport is reused as-is: no verification pass may
+    # run (a flip of check_host_key re-verifies an already-trusted session
+    # against files this caller never configured)
+    monkeypatch.setattr(
+        ssh.known_hosts,
+        "verify_transport_key",
+        lambda *a: (_ for _ in ()).throw(AssertionError("reused transport re-verified")),
+    )
+    records = {"authenticate": []}
+    auth = SimpleNamespace(
+        default_user="tester",
+        authenticate=lambda t, cfg: records["authenticate"].append((t, cfg)),
+    )
+    existing = _FakeTransport()
+    # the fake never ran Transport.__init__: stub the log-channel surface
+    existing.set_log_channel = lambda name: None
+    existing.get_log_channel = lambda: "cw-reuse-chan"
+    config: dict = {}
+    t = ssh.connection_worker("cw-reuse", existing, auth, sshconfig=config)
+    assert t is existing
+    assert records["authenticate"] == [(existing, config)]
+
+
+def test_connection_worker_hostkeyalgorithms_orders_the_empty_known_hosts_fallback(monkeypatch):
+    # With no known_hosts entries the advertised order comes from
+    # HostKeyAlgorithms, comma-split exactly as configured
+    records, auth, _kh = _worker_env(monkeypatch)
+    config = {"hostkeyalgorithms": "ssh-ed25519,ecdsa-sha2-nistp256,ssh-rsa"}
+    t = ssh.connection_worker("cw-hka", _JumpChan(), auth, sshconfig=config)
+    assert t._preferred_keys == ["ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa"]
+
+
+def test_connection_worker_known_entries_drive_the_advertised_key_algorithms(monkeypatch):
+    # When known_hosts HAS entries, their key types - not the config
+    # fallback - decide what the transport advertises, fed through
+    # hostkey_algorithms_from as the entries themselves
+    records, auth, kh = _worker_env(monkeypatch)
+    entry = SimpleNamespace(key=SimpleNamespace(get_name=lambda: "ssh-rsa"))
+    kh.entries = [entry]
+    pinned = ["rsa-sha2-512"]
+    seen = []
+    monkeypatch.setattr(ssh, "hostkey_algorithms_from", lambda keys: seen.append(keys) or pinned)
+    t = ssh.connection_worker("cw-pinned", _JumpChan(), auth, sshconfig={})
+    # both known_hosts files return the entry: sys and user contribute alike
+    assert seen == [[entry, entry]]
+    assert t._preferred_keys == pinned
+
+
+def test_connection_worker_direct_dial_wires_timeout_localcommand_and_algorithms(
+    monkeypatch, caplog
+):
+    # The str-host dial, phase one: hostname key drives the socket address,
+    # ConnectTimeout "5" arrives as a float (and logs nothing), the local
+    # command helper gets the full context, and all three algorithm families
+    # are wired to their transport attributes with their exact literals
+    records, auth, _kh = _worker_env(monkeypatch)
+    config = {"hostname": "alias.example.org", "connecttimeout": "5"}
+    t = ssh.connection_worker("cw-dial", "192.0.2.5", auth, sshconfig=config)
+    assert records["create"] == [(("alias.example.org", 22), 5.0)]
+    assert records["run_local"] == [("192.0.2.5", "alias.example.org", "22", "tester", config)]
+    assert records["limit"] == [
+        (config, t, "ciphers", "_preferred_ciphers", "Ciphers", "cipher"),
+        (config, t, "kexalgorithms", "_preferred_kex", "KexAlgorithms", "KexAlgorithm"),
+        (config, t, "macs", "_preferred_macs", "MACs", "MAC"),
+    ]
+    assert t.name == "cw-dial"
+    assert not any("Invalid ConnectTimeout" in r.getMessage() for r in caplog.records)
+
+    # phase two: garbage ConnectTimeout warns with the value and dials with no timeout
+    caplog.clear()
+    records2, auth2, _kh2 = _worker_env(monkeypatch)
+    ssh.connection_worker("cw-dial2", "192.0.2.5", auth2, sshconfig={"connecttimeout": "bogus"})
+    assert records2["create"] == [(("192.0.2.5", 22), None)]
+    assert any(
+        r.name == "radssh"
+        and r.getMessage().startswith(
+            'Invalid ConnectTimeout value "bogus" ignored: could not convert string to float'
+        )
+        for r in caplog.records
+    )
+
+
+def test_connection_worker_empty_conn_falls_back_to_the_stringified_label(monkeypatch):
+    # An ipaddress-shaped label with no conn (the shape ip.lookup hands
+    # over, upstream issue #53) must dial as its string form, not fall
+    # into the sock-like branch
+    records, auth, _kh = _worker_env(monkeypatch)
+    import ipaddress
+
+    label = ipaddress.ip_address("192.0.2.7")
+    t = ssh.connection_worker(label, None, auth, sshconfig={})
+    assert records["create"] == [(("192.0.2.7", 22), None)]
+    assert t.name == "192.0.2.7"
+
+
+def test_connection_worker_proxycommand_dials_the_proxy_not_the_host(monkeypatch, caplog):
+    # ProxyCommand config: the proxy command is built from the value, the
+    # direct dial never happens, and the info line names both halves on
+    # the radssh logger
+    records, auth, _kh = _worker_env(monkeypatch)
+    caplog.set_level(logging.INFO, logger="radssh")  # the info line is below caplog's default
+    proxies = []
+    monkeypatch.setattr(ssh.paramiko, "ProxyCommand", lambda p: proxies.append(p) or "PROXY-SOCK")
+
+    def boom(*a, **k):
+        raise AssertionError("direct dial happened with ProxyCommand configured")
+
+    monkeypatch.setattr(ssh.socket, "create_connection", boom)
+    config = {"proxycommand": "ssh -W %h:%p jump.example.org"}
+    ssh.connection_worker("cw-proxy", "192.0.2.5", auth, sshconfig=config)
+    assert proxies == ["ssh -W %h:%p jump.example.org"]
+    assert records["transport"][0].sock == "PROXY-SOCK"
+    assert any(
+        r.name == "radssh"
+        and r.getMessage()
+        == 'Connecting to 192.0.2.5 via ProxyCommand "ssh -W %h:%p jump.example.org"'
+        for r in caplog.records
+    )
+
+
+def test_connection_worker_loglevel_defaults_warns_on_garbage_and_honors_digits(
+    monkeypatch, caplog
+):
+    # Three phases on three fresh labels (the channel logger is process-global):
+    # absent loglevel resolves the INFO default onto THE CHANNEL's logger
+    # (asserted via the setLevel call target - result-state reads leak
+    # across mutmut's baseline/mutant runs in one interpreter), garbage
+    # warns by name with the value, and a digit string lands as that level
+    caplog.set_level(logging.WARNING, logger="radssh")  # normalize earlier tests' levels
+    set_levels = []
+    real_set_level = logging.Logger.setLevel
+    monkeypatch.setattr(
+        logging.Logger,
+        "setLevel",
+        lambda self, level: set_levels.append((self.name, level)) or real_set_level(self, level),
+    )
+    _records, auth, _kh = _worker_env(monkeypatch)
+    ssh.connection_worker("cw-log-a", _JumpChan(), auth, sshconfig={})
+    assert not any("Unknown LogLevel" in r.getMessage() for r in caplog.records)
+    assert (
+        "radssh.paramiko.transport.cw-log-a",
+        logging.INFO,
+    ) in set_levels
+
+    caplog.clear()
+    _records2, auth2, _kh2 = _worker_env(monkeypatch)
+    ssh.connection_worker("cw-log-b", _JumpChan(), auth2, sshconfig={"loglevel": "banana"})
+    assert any(
+        r.name == "radssh" and r.getMessage() == "Unknown LogLevel (banana) for cw-log-b"
+        for r in caplog.records
+    )
+
+    caplog.clear()
+    _records3, auth3, _kh3 = _worker_env(monkeypatch)
+    ssh.connection_worker("cw-log-c", _JumpChan(), auth3, sshconfig={"loglevel": "10"})
+    assert not any("Unknown LogLevel" in r.getMessage() for r in caplog.records)
+    assert logging.getLogger("radssh.paramiko.transport.cw-log-c").level == 10
+
+
+def test_connection_worker_failure_paths_close_log_and_reraise(monkeypatch, caplog):
+    # Both arms of the handler: a host-key refusal logs on
+    # radssh.connection naming host and reason, anything else logs as a
+    # handshake failure with the repr - and both close the transport and
+    # re-raise so the dispatcher records the cause
+    from radssh.known_hosts import HostKeyError
+
+    records, auth, _kh = _worker_env(monkeypatch, verify=HostKeyError("denied"))
+    with pytest.raises(HostKeyError):
+        ssh.connection_worker("cw-fail", _JumpChan(), auth, sshconfig={})
+    assert records["transport"][0].closed
+    assert any(
+        r.name == "radssh.connection"
+        and r.getMessage() == "Host key verification failed for cw-fail: denied"
+        for r in caplog.records
+    )
+
+    caplog.clear()
+    boom_kh = _KH(boom=RuntimeError("kaboom"))
+    records2, auth2, _kh2 = _worker_env(monkeypatch, kh=boom_kh)
+    with pytest.raises(RuntimeError):
+        ssh.connection_worker("cw-boom", _JumpChan(), auth2, sshconfig={})
+    assert records2["transport"][0].closed
+    assert any(
+        r.name == "radssh.connection"
+        and r.getMessage().startswith("SSH handshake with cw-boom failed: RuntimeError")
+        for r in caplog.records
+    )
