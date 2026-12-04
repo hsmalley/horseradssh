@@ -4,8 +4,12 @@
 
 PRE_COMMIT ?= uvx pre-commit
 PYTHON ?= .venv/bin/python
+# diff-cover has no `python -m` entry point; console script only
+DIFF_COVER ?= .venv/bin/diff-cover
+# The branch diffcov measures against; CI passes the merge base instead
+DIFF_BASE ?= origin/main
 
-.PHONY: help python setup lint format fix update-hooks sweep coverage docs mutmut release-audit
+.PHONY: help python setup lint format fix update-hooks sweep coverage diffcov docs mutmut release-audit
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -21,6 +25,10 @@ lint: ## Run every check against the whole tree
 
 coverage: ## Run the test suite with a branch-aware coverage report
 	$(PYTHON) -m pytest --cov --cov-report=term-missing
+
+diffcov: ## Fail if any line changed vs DIFF_BASE (default origin/main) is uncovered
+	$(PYTHON) -m pytest --cov --cov-report=xml
+	$(DIFF_COVER) coverage.xml --compare-branch=$(DIFF_BASE) --fail-under=100
 
 mutmut: ## Mutation audit: run mutmut, then list the mutants the suite did not kill (slow)
 	# ulimit -c 0: hung mutants die by SIGXCPU (mutmut's hang detection) and

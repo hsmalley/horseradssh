@@ -4,6 +4,8 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+- **CI gates changed lines, not only the total:** a `diff-coverage` job runs `diff-cover` against the merge base (the PR's base, or the previous push head) and fails unless 100% of the changed `radssh/` lines are covered; `make diffcov` runs the same check locally against `DIFF_BASE` (default `origin/main`). The 80% total floor stops the number drifting down; this stops new code landing uncovered under old strength, without touching legacy lines or file layout. `diff-cover` joins the dev group.
+
 ## [2.1.3] - 2026-12-04
 
 Cut the day after 2.1.2: a hardening pass over the assumptions that round didn't reach. Numeric settings and `LogLevel` names parse defensively instead of raising mid-session, `known_hosts` writes are atomic against a concurrent reader, a zero-match `*match` warns instead of disabling the fleet, `*auth` stops leaking a manager per call, the `pkcs` CLI keeps decrypted secrets out of scrollback, and `Cluster` closes on context-manager exit. Each item is pinned by a regression test.

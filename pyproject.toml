@@ -56,6 +56,7 @@ dev = [
     # Pre-release mutation audit only (make mutmut / make release-audit);
     # manual and local by design - far too slow for CI.
     "mutmut>=3.10",
+    "diff-cover>=9",
 ]
 
 [tool.pytest.ini_options]

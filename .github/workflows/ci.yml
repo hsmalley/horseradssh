@@ -69,6 +69,37 @@ jobs:
       # arms, and the gate keeps the total from drifting down between rounds.
       - run: uv run --no-sync python -m pytest --cov --cov-report=term-missing --cov-fail-under=80
 
+  # Diff coverage: lines this change touches must be covered. The total floor
+  # in the test job stops the number drifting down, but old strength can hold
+  # it up while new code lands uncovered - this closes that gap. Out of scope
+  # by design: untouched legacy lines (the floor and the mutmut audit own
+  # those) and file layout, so nothing here rewards moving uncovered code
+  # around. One run, not the matrix: one verdict, no per-leg rounding noise.
+  diff-coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # diff-cover diffs against the merge base - it needs the history
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --python 3.14
+      - run: uv run --no-sync python -m pytest --cov --cov-report=xml
+      - name: Changed lines must be covered
+        env:
+          # PR: the branch it targets. Push: the previous head.
+          # workflow_dispatch carries neither, so fall back below.
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          # A zero SHA is GitHub's "no previous head" (first push of a ref)
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            BASE=origin/main
+          fi
+          # Changed radssh/ lines only: coverage.xml holds no other files, so
+          # tests/docs edits report "no lines with coverage information" (pass)
+          uv run --no-sync diff-cover coverage.xml --compare-branch="$BASE" --fail-under=100
+
   # Would have caught audit finding 14 (plugin tree not shipping).
   package:
     runs-on: ubuntu-latest
