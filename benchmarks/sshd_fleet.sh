@@ -84,8 +84,14 @@ CONTAINER
 podman build -q -t "$IMAGE" -f "$KEY_DIR/Containerfile" "$KEY_DIR"
 
 podman rm -f "$NAME" >/dev/null 2>&1 || true
+# pids must scale with count: the N listener processes are live before any
+# client connects, and each session costs 2 more (verified 2026-12-04: a fixed
+# 16384 with N=10000 left 6375 free and capped every run at exactly 3188
+# sessions, 10009 idle + 2*3188 = 16385 — forks failing at the limit, which
+# also starved the readiness loop below). 3*count + headroom covers listeners
+# plus two pids per concurrent session.
 podman run -d --name "$NAME" \
-    --pids-limit 16384 \
+    --pids-limit="$((count * 3 + 1024))" \
     --security-opt label=disable \
     -v "$KEY_DIR:/keys:ro" \
     -e BASE_PORT="$base_port" \
@@ -100,7 +106,10 @@ echo "waiting for ssh handshakes on $base_port-$last_port ..."
 # look like product bugs. Require a full handshake + pubkey auth everywhere.
 pending="$KEY_DIR/pending-$count.txt"
 seq "$base_port" "$last_port" > "$pending"
-deadline=$((SECONDS + 120))
+# Deadline scales with count: 10000 handshakes took ~75s at -P 64 on the
+# 2026-12-04 host against a fixed 120s, which is too little margin to call
+# reproducible. count/100 adds 100s at N=10000 and 1.2s at N=10.
+deadline=$((SECONDS + 120 + count / 100))
 while [ -s "$pending" ]; do
     if [ "$SECONDS" -ge "$deadline" ]; then
         echo "timed out with $(wc -l < "$pending") ports unauthenticated; last container logs:" >&2
@@ -108,10 +117,17 @@ while [ -s "$pending" ]; do
         exit 1
     fi
     # shellcheck disable=SC2016  # $1 is expanded by the inner sh, not this shell
+    # ControlMaster/ControlPath=none: ~/.ssh/config may multiplex, and
+    # ControlPersist yes turns every one of these N checks into a permanent
+    # [mux] master holding its connection open — the fleet's sshd-session
+    # processes then never exit, pids pile up to the limit, and every later
+    # connect burst dies (verified 2026-12-04: 10000 masters, 30002 container
+    # pids, a hard cap of 511 sessions at N=10000).
     xargs -a "$pending" -P 64 -I PORT sh -c \
         'ssh -p PORT -i "$1/id_ed25519" \
             -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
             -o UserKnownHostsFile=/dev/null -o BatchMode=yes \
+            -o ControlMaster=no -o ControlPath=none \
             -o ConnectTimeout=3 -o LogLevel=ERROR \
             root@127.0.0.1 true >/dev/null 2>&1 || echo PORT' \
         _ "$KEY_DIR" > "$pending.next"

@@ -34,7 +34,7 @@ Measured with `benchmarks/scale_baseline.py` against `benchmarks/sshd_fleet.sh` 
 ## Not covered (open)
 
 - **External validity: no real-network run.** Loopback removes network RTT on purpose (measures RadSSH overhead), but the plan calls for one real-cluster run to confirm the shape under WAN latency. Harness accepts any host list via `--base-port`/inventory adaptation—run it against your infrastructure and append the table.
-- N > 1000 not tried (fleet supports it via `up <count>`; the plan's ladder stops at 1000).
+- N=5000 was tried once and completed clean (see the 2026-12-04 re-run below); N=10000 never completed a clean row—blocked by the control-node thread ceiling, not the harness.
 - Paramiko 4.x on the same ladder: CI tests functional compatibility at 4.x, but these timings are 5.1.0 only.
 
 ## Reproduce
@@ -44,6 +44,26 @@ Measured with `benchmarks/scale_baseline.py` against `benchmarks/sshd_fleet.sh` 
 uv run python benchmarks/scale_baseline.py --counts 10 100 500 1000
 ./benchmarks/sshd_fleet.sh down
 ```
+
+## Re-run and the N=10,000 attempt (2026-12-04)
+
+The ladder re-ran against a 1000-listener fleet on the same host and locked stack as above (`quota.bytes` now defaults to 4 MiB; irrelevant at `hostname` output sizes). Every N completed with zero failures, within noise of the 2026-12-02 table:
+
+| N    | Connect wall (seconds) | Per-conn p50 (seconds) | Per-conn p95 (seconds) | `hostname` fan-out (seconds) | Connected | Peak threads | Peak fds | Peak RSS (MB) |
+| ---- | ---------------------- | ---------------------- | ---------------------- | ---------------------------- | --------- | ------------ | -------- | ------------- |
+| 10   | 0.158                  | 0.155                  | 0.155                  | 0.006                        | 10/10     | 23           | 14       | 49            |
+| 100  | 0.310                  | 0.246                  | 0.296                  | 0.057                        | 100/100   | 203          | 105      | 60            |
+| 500  | 1.437                  | 0.316                  | 0.413                  | 0.273                        | 500/500   | 623          | 505      | 100           |
+| 1000 | 2.765                  | 0.315                  | 0.376                  | 0.651                        | 1000/1000 | 1123         | 1005     | 149           |
+
+**Verified:** one further run reached **N=5000 clean**—5000/5000 connected and executed, 20.1 s connect, 6.6 s fan-out, 5123 threads, 5004 fds, 557 MB RSS. The documented testing envelope stops at N=1000 (operator hardware): the control node pays **one thread per connection**—1123 threads at 1000, 5123 at 5000—so ~10,000 threads at the target size is impractical on this machine. RSS is probably not the wall (**Inference:** 557 MB at 5000 extrapolates to roughly 1.1 GB at 10000 from the 1000→5000 slope; never measured).
+
+**N=10000 was attempted and never produced a clean row.** Two harness defects capped it, both fixed in `benchmarks/sshd_fleet.sh`, then the thread ceiling above:
+
+1. The fleet ran `--pids-limit 16384` against N listener processes: 10000 listeners left 6375 free PIDs and every session costs two (`sshd-session` priv pair), so connects died at exactly 3188—10009 idle + 2×3188 = 16385, fork failures at the limit. The limit now scales as `3×count+1024`.
+2. The readiness loop inherited `~/.ssh/config` (`ControlMaster auto`, `ControlPersist yes`): each of the N checks forked a permanent `[mux]` master holding its connection open, the fleet's `sshd-session` processes never saw EOF, idle PIDs climbed to 30002, and the next burst capped at `free_pids/2` = 511. The loop now passes `ControlMaster=no`/`ControlPath=none`; its deadline scales with count (10000 handshakes took ≈75 s at `-P 64` against a fixed 120 s).
+
+After the fixes the fleet authenticates 10000/10000 in ≈75 s and drains back to ~10010 PIDs once clients exit (verified), and the ladder above plus `star_sweep` (45 passed, 0 failed, 1 skipped) ran against the fixed harness. What stays unmeasured is one clean N=10000 row.
 
 ## Known-host lookup micro-bench (round 4, R5)
 
