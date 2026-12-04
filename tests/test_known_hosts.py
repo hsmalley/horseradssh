@@ -783,3 +783,329 @@ def test_save_does_not_empty_the_file_a_concurrent_reader_holds(tmp_path):
         os.close(reader)
     # and no temp file from the save was left beside it
     assert [p.name for p in tmp_path.iterdir()] == ["known_hosts"]
+
+
+# --- mutation-audit survivors: verify_transport_key -----------------------
+# Each test below was written for mutants that survived the whole suite;
+# the comment says which claim none of the 522 existing tests pinned.
+
+
+def test_configured_known_hosts_files_are_the_ones_read(tmp_path, monkeypatch):
+    # Both loads are claims: the configured paths must be the files read,
+    # and omitted options fall back to OpenSSH's defaults - the survivors
+    # that renamed a config key or a default path all land here
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    glob = tmp_path / "global_known_hosts"
+    glob.write_text(_line(key, "g.example.org") + "\n")
+    user = tmp_path / "known_hosts"
+    user.write_text("")
+    loaded: list[str] = []
+    real_load = kh.load
+
+    def spy(name: str):
+        loaded.append(name)
+        return real_load(name)
+
+    monkeypatch.setattr(kh, "load", spy)
+    # configured paths: the global file's entry is enough to verify
+    kh.verify_transport_key(
+        _fake_transport(key),
+        "g.example.org",
+        22,
+        {
+            "globalknownhostsfile": str(glob),
+            "userknownhostsfile": str(user),
+            "stricthostkeychecking": "yes",
+            "checkhostip": "no",
+        },
+    )
+    assert loaded == [str(glob), str(user)]
+    # omitted paths: OpenSSH's defaults, in the order the code reads them
+    loaded.clear()
+    with pytest.raises(kh.HostKeyError):  # the probe host is in neither file
+        kh.verify_transport_key(
+            _fake_transport(key),
+            "absent.example.org",
+            22,
+            {"stricthostkeychecking": "yes", "checkhostip": "no"},
+        )
+    assert loaded == ["/etc/ssh/ssh_known_hosts", "~/.ssh/known_hosts"]
+
+
+def test_add_at_the_default_port_writes_host_and_address_on_one_line(tmp_path):
+    # strict=no adds without prompting: host and address share one line at
+    # port 22. The entry-format flips (==22 -> !=22, ==23), the dropped
+    # join separator, the inverted decline check, and the mangled add_key
+    # arguments all die on this exact-content assert. hashknownhosts is
+    # deliberately absent so the default path runs too.
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    user = tmp_path / "known_hosts"
+    user.write_text("")
+    kh.verify_transport_key(
+        _fake_transport(key),
+        "new.example.org",
+        22,
+        {
+            "userknownhostsfile": str(user),
+            "stricthostkeychecking": "no",
+            "checkhostip": "yes",
+        },
+    )
+    assert user.read_text().splitlines() == [_line(key, "new.example.org,198.51.100.4")]
+
+
+def test_an_omitted_checkhostip_never_adds_an_address_line(tmp_path):
+    # default for checkhostip is no: one line, host only - and this is the
+    # only test whose config omits the key, so a deleted default (a bare
+    # get() that raises KeyError) cannot hide behind _sshconfig
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    user = tmp_path / "known_hosts"
+    user.write_text("")
+    kh.verify_transport_key(
+        _fake_transport(key),
+        "plain.example.org",
+        22,
+        {"userknownhostsfile": str(user), "stricthostkeychecking": "no"},
+    )
+    assert user.read_text().splitlines() == [_line(key, "plain.example.org")]
+
+
+def test_hashknownhosts_records_host_and_address_separately(tmp_path):
+    # hashknownhosts=yes adds each entry as its own hashed line: two lines,
+    # both in OpenSSH's |1|salt|hmac format. Config-key renames and the
+    # == "XXyesXX"/"YES" comparison flips fall back to one plain line.
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    user = tmp_path / "known_hosts"
+    user.write_text("")
+    kh.verify_transport_key(
+        _fake_transport(key),
+        "hashed.example.org",
+        22,
+        {
+            "userknownhostsfile": str(user),
+            "stricthostkeychecking": "no",
+            "checkhostip": "yes",
+            "hashknownhosts": "yes",
+        },
+    )
+    lines = user.read_text().splitlines()
+    assert len(lines) == 2
+    assert all(line.startswith("|1|") for line in lines)
+
+
+def test_strict_missing_address_logs_the_ip_before_refusing(tmp_path, caplog):
+    # The strict=yes refusal already had its exception asserted; the
+    # warning that names the address pass did not - found = hostname
+    # (and its or/and flips) and the logger name at this site survived
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    user = tmp_path / "known_hosts"
+    user.write_text(_line(key, "h.test") + "\n")  # host pinned, address not
+    config = _sshconfig(str(user), str(tmp_path / "no_sys_file"), strict="yes", checkhostip="yes")
+    with pytest.raises(kh.HostKeyError, match="Missing known_hosts entry for IP: 198.51.100.4"):
+        kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
+    assert any(
+        r.name == "radssh.keys"
+        and "No host key found for IP 198.51.100.4 (h.test)" in r.getMessage()
+        for r in caplog.records
+    )
+    # host direction of the same claim: the warning names the host, not
+    # an IP context flipped in by `or True`
+    caplog.clear()
+    user.write_text("")  # drop the pin: now the host pass misses too
+    with pytest.raises(kh.HostKeyError, match="Missing known_hosts entry for: h.test"):
+        kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
+    assert any(
+        r.name == "radssh.keys"
+        and "No host key found for h.test and StrictHostKeyChecking=yes" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_accept_new_refuses_a_changed_key_type_on_a_pinned_host(tmp_path, caplog):
+    # accept-new must not accept a changed key for a pinned host, and the
+    # refusal says what was pinned and what was offered. The contiguous
+    # match pins the message's shape (a context flipped into the host
+    # direction breaks it) and the log record's logger name.
+    import radssh.known_hosts as kh
+
+    pinned = paramiko.ECDSAKey.generate()
+    offered = paramiko.RSAKey.generate(2048)
+    user = tmp_path / "known_hosts"
+    user.write_text(_line(pinned, "h.test") + "\n")
+    config = _sshconfig(str(user), str(tmp_path / "no_sys_file"), strict="accept-new")
+    with pytest.raises(
+        kh.HostKeyError,
+        match=r"Host h\.test is pinned to a ecdsa-sha2-nistp256 key, but the server offered",
+    ):
+        kh.verify_transport_key(_fake_transport(offered), "h.test", 22, config)
+    assert any(
+        r.name == "radssh.keys" and "is pinned to a" in r.getMessage() for r in caplog.records
+    )
+
+
+def test_a_revocation_below_a_different_key_type_line_still_refuses(tmp_path, caplog):
+    # Pass 1 must scan every line: a plain entry of another type above the
+    # @revoked line cannot end the loop (continue -> break survived), or
+    # the revocation is never seen and strict=yes reports a missing entry
+    # instead of the refusal
+    import radssh.known_hosts as kh
+
+    offered = paramiko.RSAKey.generate(2048)
+    other = paramiko.ECDSAKey.generate()
+    user = tmp_path / "known_hosts"
+    user.write_text(
+        _line(other, "h.test")
+        + "\n"
+        + f"@revoked h.test {offered.get_name()} {offered.get_base64()}\n"
+    )
+    config = _sshconfig(str(user), str(tmp_path / "no_sys_file"), strict="yes")
+    with pytest.raises(kh.HostKeyError, match="marked @revoked"):
+        kh.verify_transport_key(_fake_transport(offered), "h.test", 22, config)
+    assert any(r.name == "radssh.keys" and "@revoked" in r.getMessage() for r in caplog.records)
+
+
+def test_a_key_conflict_on_the_address_pass_names_the_address(tmp_path, caplog):
+    # The conflict message carries (IP ...) context only from the address
+    # pass: None in place of the context, the and-False flip, and the
+    # logger name at this site all survived without a contiguous match
+    import radssh.known_hosts as kh
+
+    offered = paramiko.RSAKey.generate(2048)
+    wrong = paramiko.RSAKey.generate(2048)
+    user = tmp_path / "known_hosts"
+    user.write_text(_line(offered, "h.test") + "\n" + _line(wrong, "198.51.100.4") + "\n")
+    config = _sshconfig(str(user), str(tmp_path / "no_sys_file"), strict="yes", checkhostip="yes")
+    with pytest.raises(
+        kh.HostKeyError,
+        match=r"Host h\.test \(IP 198\.51\.100\.4\) failed SSH key validation",
+    ):
+        kh.verify_transport_key(_fake_transport(offered), "h.test", 22, config)
+    assert any(
+        r.name == "radssh.keys" and "conflicting entry" in r.getMessage() for r in caplog.records
+    )
+
+
+def test_a_nonstandard_port_is_looked_up_in_bracket_notation(tmp_path):
+    # Lookup half of the port claim: [host]:2222 entries match only when
+    # the port rides along - matching_keys defaults to port 22, so a
+    # dropped port argument misses every bracketed line. One file at a
+    # time: with entries in both, the intact lookup of the other file
+    # rescues the mutant.
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    bracketed = _line(key, "[web.example.org]:2222") + "\n"
+    config = _sshconfig(str(tmp_path / "no_user_file"), str(tmp_path / "no_sys_file"), strict="yes")
+    glob = tmp_path / "global_known_hosts"
+    glob.write_text(bracketed)
+    kh.verify_transport_key(
+        _fake_transport(key), "web.example.org", 2222, {**config, "globalknownhostsfile": str(glob)}
+    )
+    user = tmp_path / "known_hosts"
+    user.write_text(bracketed)
+    kh.verify_transport_key(
+        _fake_transport(key), "web.example.org", 2222, {**config, "userknownhostsfile": str(user)}
+    )
+
+
+def test_add_at_a_nonstandard_port_writes_bracketed_entries(tmp_path):
+    # Write half of the port claim: at port 2222 both the host and the
+    # address lines carry [name]:2222 - the two bracketed appends mutated
+    # to None and joined into a TypeError, which no port-22 test reaches
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    user = tmp_path / "known_hosts"
+    user.write_text("")
+    kh.verify_transport_key(
+        _fake_transport(key),
+        "new.example.org",
+        2222,
+        {
+            "userknownhostsfile": str(user),
+            "stricthostkeychecking": "no",
+            "checkhostip": "yes",
+        },
+    )
+    assert user.read_text().splitlines() == [
+        _line(key, "[new.example.org]:2222,[198.51.100.4]:2222")
+    ]
+
+
+def test_cert_authority_refusal_is_logged_on_the_keys_logger(tmp_path, caplog):
+    # The @cert-authority refusal must land on the radssh.keys logger with
+    # its reason - the exception was pinned, the .error() call's message
+    # and logger name were not (None, getLogger(None), XX/UPPERCASE names)
+    import radssh.known_hosts as kh
+
+    offered = paramiko.RSAKey.generate(2048)
+    user = tmp_path / "known_hosts"
+    user.write_text(f"@cert-authority h.test {offered.get_name()} {offered.get_base64()}\n")
+    config = _sshconfig(str(user), str(tmp_path / "no_sys_file"), strict="yes")
+    with pytest.raises(kh.HostKeyError):
+        kh.verify_transport_key(_fake_transport(offered), "h.test", 22, config)
+    assert any(
+        r.name == "radssh.keys" and "@cert-authority validation is unsupported" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_declining_the_add_prompt_aborts_naming_the_entries(tmp_path, monkeypatch):
+    # Answering no at the add prompt aborts with the exact entries it
+    # refused, in both add modes: anchored from the start (the XX-wrapped
+    # message survives a search) and naming both entries (the XX,XX join
+    # only bites when two are joined)
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    monkeypatch.setattr(
+        kh.KnownHosts, "conditional_add", lambda self, hostname, key, hash_hostname=False: False
+    )
+    user = tmp_path / "known_hosts"
+    user.write_text("")
+    config = _sshconfig(str(user), str(tmp_path / "no_sys_file"), strict="ask", checkhostip="yes")
+    with pytest.raises(
+        kh.HostKeyError,
+        match=r"^Declined host key for new\.example\.org,198\.51\.100\.4 - aborting connection",
+    ):
+        kh.verify_transport_key(_fake_transport(key), "new.example.org", 22, config)
+    user.write_text("")
+    config = _sshconfig(
+        str(user),
+        str(tmp_path / "no_sys_file"),
+        strict="ask",
+        checkhostip="yes",
+        hashknownhosts="yes",
+    )
+    with pytest.raises(
+        kh.HostKeyError,
+        match=r"^Declined host key for new\.example\.org - aborting connection",
+    ):
+        kh.verify_transport_key(_fake_transport(key), "new.example.org", 22, config)
+
+
+def test_omitted_ssh_options_behave_like_openssh_defaults(tmp_path):
+    # Only userknownhostsfile is configured: strict defaults to ask (the
+    # headless conditional refusal here), checkhostip to no, hashknownhosts
+    # to no. Each default deleted from its get() raises KeyError instead,
+    # and this is the only test that reaches those lines with the key
+    # absent - _sshconfig always sets them.
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    user = tmp_path / "known_hosts"
+    user.write_text("")
+    with pytest.raises(kh.HostKeyError, match="new.example.org"):
+        kh.verify_transport_key(
+            _fake_transport(key), "new.example.org", 22, {"userknownhostsfile": str(user)}
+        )
