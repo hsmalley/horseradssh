@@ -1342,6 +1342,21 @@ def test_rsa_known_hosts_entry_widens_to_sha2_hostkey_algorithms(tmp_path):
     assert set(paramiko.Transport._preferred_keys) & set(algos)
 
 
+def test_a_non_rsa_hostkey_entry_advertises_its_own_name(tmp_path):
+    # The widening contract's other half: only ssh-rsa expands to
+    # RSA_HOSTKEY_ALGORITHMS. An rsa-only test cannot see a condition
+    # forced always-true - for rsa input both paths print the RSA list -
+    # so a non-rsa entry is what pins the branch. (Caught by mutmut:
+    # `if name == "ssh-rsa" or True` survived the whole suite.)
+    from radssh import known_hosts
+
+    kh = tmp_path / "known_hosts"
+    ecdsa = paramiko.ECDSAKey.generate()
+    kh.write_text(f"ec-box.example.com {ecdsa.get_name()} {ecdsa.get_base64()}\n")
+    entries = list(known_hosts.KnownHosts(str(kh)).matching_keys("ec-box.example.com"))
+    assert ssh.hostkey_algorithms_from(entries) == ["ecdsa-sha2-nistp256"]
+
+
 def test_split_host_port_parses_tunnel_targets():
     # tunnel targets carry their port: host:2200 must not be dialed on
     # port 22
