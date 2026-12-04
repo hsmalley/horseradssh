@@ -32,6 +32,7 @@ from radssh.plugins import vcr as vcr_plugin
 from radssh.plugins.add_drop import star_add, star_drop
 from radssh.plugins.grep import star_error, star_noerror
 from radssh.star_commands import commands as builtin_commands
+from radssh.star_commands import star_result
 
 
 def _call(registry, name, cluster, logdir, *args):
@@ -41,14 +42,14 @@ def _call(registry, name, cluster, logdir, *args):
     return handler(cluster, logdir, name, *args)
 
 
-def _job(rc=0, stdout=b"", completed=True):
+def _job(rc=0, stdout=b"", completed=True, stderr=b""):
     """A JobSummary-shaped result for cluster.last_result."""
     result = ssh.CommandResult(
         command="hostname",
         return_code=rc,
         status="*** Complete ***",
         stdout=stdout,
-        stderr=b"",
+        stderr=stderr,
     )
     return SimpleNamespace(completed=completed, result=result, start_time=0.0, end_time=0.5)
 
@@ -784,6 +785,96 @@ def test_star_result_redirect_guards(cluster, monkeypatch, tmp_path, capsys):
     star_result(cluster, None, "*result > out > file")
     capsys.readouterr()
     assert (tmp_path / "out > file").exists()  # odd name, but no crash
+
+
+def _capture_console(cluster, monkeypatch):
+    """Record what *result puts on the console queue instead of draining it."""
+    captured = []
+    monkeypatch.setattr(cluster.console.q, "put", captured.append)
+    monkeypatch.setattr(cluster.console, "join", lambda: None)
+    return captured
+
+
+def test_star_result_replays_each_stream_under_its_own_tag(cluster, monkeypatch):
+    # The replay loop was never entered by any test (the fixture cluster
+    # has no hosts): stdout must carry the (host, False) tag and stderr the
+    # (host, True) tag, or the console renders both as normal output
+    _add_hosts(cluster, "h1", "ghost")
+    cluster.last_result = {
+        "h1": _job(rc=0, stdout=b"up 4 days\n", stderr=b"disk 91%\n"),
+        # "ghost" is connected but has no result for the run, "gone.example"
+        # has a result but is not in the session: neither reaches the console
+        "gone.example": _job(rc=0, stdout=b"never shown\n"),
+    }
+    captured = _capture_console(cluster, monkeypatch)
+    expected = [
+        (("h1", False), "up 4 days\n"),
+        (("h1", True), "disk 91%\n"),
+    ]
+    star_result(cluster, None, "*result")
+    assert captured == expected
+    # the shell's host arguments (*result h1) filter the same replay
+    captured.clear()
+    star_result(cluster, None, "*result", "h1")
+    assert captured == expected
+
+
+def test_star_result_redirect_writes_headers_and_streams_to_the_file(
+    cluster, monkeypatch, tmp_path
+):
+    _add_hosts(cluster, "h1", "h2")
+    cluster.last_result = {
+        "h1": _job(rc=0, stdout=b"up 4 days\n", stderr=b"disk 91%\n"),
+        "h2": _job(rc=7),
+    }
+    captured = _capture_console(cluster, monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    star_result(cluster, None, "*result > run.txt")
+
+    data = (tmp_path / "run.txt").read_bytes()
+    # Each host gets a header naming host, command, status, rc, wall time
+    assert b'<<< h1: "hostname" *** Complete *** - Return Code [0] took 0.5 seconds >>>' in data
+    assert b'<<< h2: "hostname" *** Complete *** - Return Code [7] took 0.5 seconds >>>' in data
+    # The captured streams land byte-exact after their header
+    assert b"up 4 days\n" in data and b"disk 91%\n" in data
+    assert data.endswith(b"\n\n")
+    # ...while the console still receives them, and hears where the file went
+    assert (("h1", False), "up 4 days\n") in captured
+    assert (("*result", False), 'Output saved to file "run.txt"') in captured
+
+
+def test_star_result_append_mode_keeps_earlier_runs(cluster, monkeypatch, tmp_path):
+    _add_hosts(cluster, "h1")
+    captured = _capture_console(cluster, monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    cluster.last_result = {"h1": _job(rc=0, stdout=b"first\n")}
+    star_result(cluster, None, "*result >> run.txt")
+    cluster.last_result = {"h1": _job(rc=1, stdout=b"second\n")}
+    star_result(cluster, None, "*result >> run.txt")
+
+    data = (tmp_path / "run.txt").read_bytes()
+    # Two runs, two headers, both bodies - "wb" mode here would erase the first
+    assert data.count(b"<<< h1:") == 2
+    assert b"first\n" in data and b"second\n" in data
+    assert captured.count((("*result", False), 'Output saved to file "run.txt"')) == 2
+
+
+def test_star_result_file_records_a_crashed_job_by_repr(cluster, monkeypatch, tmp_path):
+    # A job whose result is an exception never became a CommandResult:
+    # it goes to the file as Failed[repr] and to the console as highlighted
+    # repr text, not through the stream path
+    _add_hosts(cluster, "h1")
+    cluster.last_result = {
+        "h1": SimpleNamespace(
+            completed=False, result=ValueError("kaboom"), start_time=0.0, end_time=0.5
+        )
+    }
+    captured = _capture_console(cluster, monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    star_result(cluster, None, "*result > run.txt")
+
+    assert b"<<< h1: Failed [ValueError('kaboom')] >>>" in (tmp_path / "run.txt").read_bytes()
+    assert (("h1", True), "ValueError('kaboom')") in captured
 
 
 def test_star_chunk_validates_before_applying(cluster, capsys):

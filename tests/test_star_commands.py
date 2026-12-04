@@ -315,3 +315,33 @@ def test_vcr_save_terminates_lines_and_empties_the_buffer(tmp_path, capsys):
     rec2.save()
     assert tape.read_text() == "uptime\ndf -h\nwhoami\n"  # no glue
     capsys.readouterr()
+
+
+def test_call_reports_a_command_that_raises_instead_of_propagating(monkeypatch, capsys, caplog):
+    # call() is the shell's *command dispatcher: one plugin command blowing
+    # up must print the failure and return, not unwind into the shell loop
+    import logging
+
+    from radssh.star_commands import call, commands
+
+    def boom(cluster, logdir, cmd, *args):
+        raise RuntimeError("plugin bug")
+
+    monkeypatch.setitem(commands, "*boom", boom)
+    with caplog.at_level(logging.DEBUG, logger="radssh"):
+        assert call(None, None, "*boom arg") is None
+
+    out = capsys.readouterr().out
+    assert "Invoking *command failed: RuntimeError('plugin bug')" in out
+    # the traceback is logged at debug for the operator, error for the console
+    assert "Traceback (most recent call last)" in caplog.text
+
+
+def test_call_routes_an_unknown_command_to_help(capsys):
+    # No match means the full *help listing, not an error
+    from radssh.star_commands import call
+
+    assert call(None, None, "*nonsense here") is None
+    out = capsys.readouterr().out
+    assert "*retry -" in out
+    assert "Invoking *command failed" not in out
