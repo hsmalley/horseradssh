@@ -272,13 +272,13 @@ def test_dump_shows_secrets_when_asked(tmp_path, capsys, monkeypatch):
     assert "Authfile includes a default password" in out
 
 
-def test_dump_hides_secrets_by_default(tmp_path, capsys):
+def test_dump_main_reports_a_filtered_authfile(tmp_path, capsys):
+    # main() loads and dumps in one call; this pins what an authfile with
+    # only filter-matched entries contributes to the dump. The mask/reveal
+    # contract itself is owned by test_authmgr_keys.py, at dump_auth level.
     authfile = _authfile(tmp_path / "authfile", "password|198.51.100.*|hunter2\n")
     main([str(authfile)])
     out = capsys.readouterr().out
-    assert "hunter2" not in out
-    assert "<hidden>" in out
-    assert "pass --show-secrets to reveal" in out
     assert "No explicit keys loaded" in out
     assert "for hosts matching: 198.51.100.*" in out
 
