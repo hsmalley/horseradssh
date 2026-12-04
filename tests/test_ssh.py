@@ -6,6 +6,7 @@ no settings — paths the interactive shell never takes.
 """
 
 import logging
+import socket
 import threading
 from types import SimpleNamespace
 
@@ -725,6 +726,27 @@ def test_cluster_as_a_context_manager_closes_on_exit():
     with ssh.Cluster([], defaults={"ssh_config": ""}) as cluster:
         pass
     assert cluster.dispatcher.terminated.is_set()
+
+
+def test_paramiko_private_attributes_radssh_uses_still_exist():
+    # radssh reads these internals directly (inventory: docs/TODO.md); an
+    # upgrade that renames one must fail HERE as a clear test error, not as
+    # an AttributeError mid-connection against a real fleet
+    for name in (
+        "_preferred_keys",
+        "_preferred_ciphers",
+        "_preferred_kex",
+        "_preferred_macs",
+        "_send_user_message",
+    ):
+        assert hasattr(paramiko.Transport, name), name
+    transport = paramiko.Transport(socket.socket())
+    try:
+        assert hasattr(transport, "_channels"), "_channels"
+        assert hasattr(transport, "completion_event"), "completion_event"
+        assert hasattr(paramiko.Channel(0), "status_event"), "status_event"
+    finally:
+        transport.close()
 
 
 # --- sftp results and the CommandResult contract ---

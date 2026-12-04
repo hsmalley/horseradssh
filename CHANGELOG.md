@@ -11,6 +11,7 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 - **`reauth()` no longer leaks a replacement AuthManager:** each call built a fresh manager—possibly opening its own ssh-agent connection—that nothing ever closed; repeated `*auth` calls accumulated one abandoned manager each. Replacements are tracked and closed by `close_connections()`; the cluster's own manager is deliberately left in place, since later `*retry` rounds authenticate with its credentials.
 - **`Cluster` works as a context manager:** `with Cluster(...) as cluster:` closes on the way out. The API how-to now also states the consequence of skipping `close_connections()`: daemon output threads writing to stdout during interpreter finalization can crash Python at exit.
 - **`pkcs` decrypt output is masked by default:** the diagnostic CLI printed every stored password in plaintext—into scrollback, shell logs, and captured terminals. It now prints the value's length unless `--show` is passed.
+- **Paramiko private-attribute usage is pinned by a test:** a rename of `_channels`, `_preferred_*`, `_send_user_message`, `completion_event`, or `Channel.status_event` in a Paramiko upgrade now fails a test that names the attribute, instead of surfacing as an AttributeError mid-connection.
 
 ## [2.1.2] - 2026-12-03
 
