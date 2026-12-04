@@ -38,6 +38,7 @@ logdir
 loglevel
 (?i)mcp
 mux
+mutmut
 mypy
 nosec
 podman

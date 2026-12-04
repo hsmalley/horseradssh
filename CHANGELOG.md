@@ -4,11 +4,19 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-04
+
+The settings-file round: a curses editor with a scripted mode over every value in force, shell aliases opt-in instead of sourcing themselves at startup, CI gating changed lines rather than only the total, and `make offline` for air-gapped installs.
+
 - **`python -m radssh.setup` edits the settings file:** a curses editor over every setting—your override, the system file's value, or the built-in default, each marked with its source—where fixed-choice settings (`on`/`off`, `loglevel`, `output_mode`, `shell.console`) open a picker listing their valid values (the 256-color console formatters among them) instead of a blank prompt, with validation on every free-text edit, `r` to drop an override back to its default, and a scripted mode (`--list`/`--get`/`--set`/`--unset`/`--check`/`--dump`) for pipes and CI. Every save copies the previous file to `<file>.bak`, writes only the overrides (unset keys keep their defaults, so a saved file diffs cleanly against a future release's), and sets the file to `0600`. The schema driving it (`config.settings_schema` + `validate_setting`) is pinned to the embedded defaults and the config reference by test, so a new setting can't skip the editor. `python -m radssh.config` still prints the annotated template unchanged.
 - **Local shell aliases are no longer imported by default:** the alias plugin sourced your shell rc file in an interactive subprocess at every startup, then rewrote the first word of typed commands through alias substitution—a shell spawned behind the operator's back, and a surprising mutation of what gets sent to the fleet. Loading is now opt-in via `plugin.alias.source=on`; `*alias` names the setting when nothing is loaded. History expansion (`!!`, `!n`, `!nnn`) is unaffected.
 
 - **CI gates changed lines, not only the total:** a `diff-coverage` job runs `diff-cover` against the merge base (the PR's base, or the previous push head) and fails unless 100% of the changed `radssh/` lines are covered; `make diffcov` runs the same check locally against `DIFF_BASE` (default `origin/main`). The 80% total floor stops the number drifting down; this stops new code landing uncovered under old strength, without touching legacy lines or file layout. `diff-cover` joins the dev group.
 - **`make offline` builds an air-gapped install bundle:** `dist/horseradssh-offline-<version>-<platform>.tar.gz` holds every runtime wheel pinned by `uv.lock` (published wheels downloaded, anything without one built from its sdist where a compiler exists), the horseradssh wheel, a pip wheel for bootstrapping, and an `INSTALL.txt` with the `pip install --no-index --find-links wheels horseradssh` steps for a target machine with no network, including the run-pip-from-the-wheel fallback for hosts where Debian split out `ensurepip`. `PYVER=` (default CPython 3.14, the project floor) and `PLAT=` (default: this machine) set the bundle's target; a foreign platform tag is necessarily download-only, since pip can't compile for a platform it isn't running on. Verified by installing the bundle `--no-index` into a fresh 3.14 venv both with pip and from the bundled wheel under `--without-pip`, and by an aarch64 cross build.
+
+- **Suite:** 636 passed (+116 since 2.1.3), 85% branch coverage, `mypy --strict`, ruff, and the full pre-commit suite clean. mutmut: 10,037 mutants run, 6,154 killed, 3,135 surviving, 56 timed out (`vcr` playback dominates the survivors; a human reads `mutmut results` before release). `star_sweep` against a live podman fleet: 45 passed, 0 failed, 1 skipped, 3 warnings.
+
+Highlights: [RELEASE_NOTES.md → 2.2.0](RELEASE_NOTES.md#horseradssh-220).
 
 ## [2.1.3] - 2026-12-04
 

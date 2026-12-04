@@ -4,6 +4,34 @@ Highlights of each release: the breaking changes, security fixes, and major
 features—the skim layer. The itemized work done between releases lives in
 [CHANGELOG.md](CHANGELOG.md); finer-grained detail stays in git history.
 
+## HorseradSSH 2.2.0
+
+Released 2026-12-04. The settings-file round (636 passing, +116
+since 2.1.3, 85% branch coverage, `mypy --strict` and the full
+pre-commit suite clean; star_sweep against a live podman fleet: 45
+passed, 0 failed).
+
+- **A settings editor instead of a text file:** `python -m
+radssh.setup` opens a curses editor over every setting—your
+  value, the system file's, or the built-in default, each marked
+  with its source—with a picker for fixed choices, validation for
+  free text, and a scripted mode (`--list`/`--get`/`--set`/
+  `--unset`/`--check`/`--dump`) for pipes and CI. Every save backs
+  up the previous file, writes only overrides, and sets 0600; the
+  settings schema is pinned by test.
+- **Shell aliases are opt-in:** the alias plugin no longer sources
+  your shell rc file in a subprocess at every startup or rewrites
+  the first word of typed commands, unless `plugin.alias.source=on`
+  enables it. History expansion is unaffected.
+- **Air-gapped installs:** `make offline` bundles every runtime
+  wheel pinned by `uv.lock`, the horseradssh wheel, and a pip
+  bootstrap wheel alongside INSTALL.txt, so
+  `pip install --no-index --find-links wheels horseradssh` works
+  with no network at all. `PYVER=`/`PLAT=` retarget the bundle.
+- **CI gates changed lines:** a diff-cover job fails any change
+  with an uncovered new or changed `radssh/` line; `make diffcov`
+  runs the same check locally.
+
 ## HorseradSSH 2.1.3
 
 Released 2026-12-04. A hardening pass: malformed input and concurrent
