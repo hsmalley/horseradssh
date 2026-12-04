@@ -57,6 +57,68 @@ def sweep_labels() -> set[str]:
     return labels
 
 
+EXPECTED_COMMANDS = frozenset(
+    {
+        "*?",
+        "*add",
+        "*alias",
+        "*auth",
+        "*banner",
+        "*cd",
+        "*chef",
+        "*chunk",
+        "*drop",
+        "*enable",
+        "*err",
+        "*exit",
+        "*fwd",
+        "*genders",
+        "*get",
+        "*grep",
+        "*help",
+        "*history",
+        "*info",
+        "*jump",
+        "*lines",
+        "*match",
+        "*noerr",
+        "*nomatch",
+        "*output",
+        "*pause",
+        "*playback",
+        "*propagate",
+        "*push",
+        "*pushkey",
+        "*quota",
+        "*record",
+        "*result",
+        "*retry",
+        "*run",
+        "*sftp",
+        "*sh",
+        "*status",
+        "*tar",
+        "*tbz",
+        "*tgz",
+        "*tty",
+        "*vars",
+        "*words",
+    }
+)
+
+
+def test_registry_matches_the_pinned_manifest():
+    """The registries contain exactly the pinned command set.
+
+    The directional tests above compare registries against sweep labels,
+    but deleting a whole plugin file removes its registry entry and its
+    sweep check together: nothing goes missing, nothing goes stale. The
+    pin makes any add or removal from any star_commands registry a
+    conscious edit to this one list.
+    """
+    assert registered_commands() == EXPECTED_COMMANDS
+
+
 def test_every_registered_command_reaches_the_sweep():
     missing = registered_commands() - sweep_labels()
     assert missing == set(), (

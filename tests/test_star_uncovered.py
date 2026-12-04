@@ -549,28 +549,6 @@ def test_banner_reports_absence_only_when_nothing_was_offered(cluster):
     assert result.stderr == b"No SSH Banner Received"
 
 
-def test_every_plugin_command_is_still_registered():
-    # Guards the registries themselves: an accidental dict edit drops a
-    # command from *help and from the shell with no other test noticing.
-    for name, module in (
-        ("*add", __import__("radssh.plugins.add_drop", fromlist=["x"])),
-        ("*drop", __import__("radssh.plugins.add_drop", fromlist=["x"])),
-        ("*auth", auth_plugin),
-        ("*err", __import__("radssh.plugins.grep", fromlist=["x"])),
-        ("*noerr", __import__("radssh.plugins.grep", fromlist=["x"])),
-        ("*pause", vcr_plugin),
-        ("*playback", vcr_plugin),
-        ("*record", vcr_plugin),
-        ("*propagate", sftp_plugin),
-        ("*pushkey", ssh_key),
-        ("*jump", jumpbox),
-        ("*alias", alias_plugin),
-        ("*history", alias_plugin),
-        ("*chef", swedish_chef),
-    ):
-        assert name in module.star_commands, f"{name} dropped from {module.__name__}"
-
-
 # The *genders command and genders: resolver live in tests/test_genders_plugin.py,
 # on a stub of the optional module - the old importorskip here skipped itself
 # in every environment that ever ran CI.
