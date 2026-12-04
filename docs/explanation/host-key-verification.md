@@ -15,13 +15,14 @@ RadSSH reads that file and applies the mode; it doesn't maintain a separate trus
 
 ## Modes
 
-The mode branches on two values only; every other value falls through to the prompt path:
+Four values get their own branch - `yes`, `accept-new`, `no`, and `off` - and every other value (the default is `ask`) falls through to the prompt path:
 
-| Mode                                 | Behavior                                                                                                                                                                                                         |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `yes`                                | Refuse any host whose key isn't already recorded. Never prompts—an unknown key raises `Missing known_hosts entry for: <host>` and the connection fails.                                                          |
-| `no`                                 | Accept new keys without prompting (adds the key unconditionally). Known-key mismatches still fail validation.                                                                                                    |
-| Anything else (the default is `ask`) | Prompt you to accept an unknown key; mismatches are rejected. `accept-new` and unrecognized values land here too—RadSSH doesn't implement OpenSSH's accept-new semantics, so you are prompted on every new host. |
+| Mode                                 | Behavior                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `yes`                                | Refuse any host whose key isn't already recorded. Never prompts—an unknown key raises `Missing known_hosts entry for: <host>` and the connection fails.                                                                                                                                                                                            |
+| `accept-new`                         | Record a key for a host with **no** `known_hosts` entry, without prompting - OpenSSH's accept-new. A host already pinned under a _different_ key type is refused: the offered key is a changed key, not a new host, so an attacker who forces a different host-key algorithm can't extend a pin.                                                   |
+| `no`, `off`                          | Record new keys without prompting, including a new key type for a pinned host (changed keys proceed, matching OpenSSH's `no`). Known-key same-type mismatches still fail validation: RadSSH is deliberately stricter than OpenSSH here, where `off` skips checks entirely.                                                                         |
+| Anything else (the default is `ask`) | Prompt you to accept a key that has no record of its type—including a different type for an already-pinned host. OpenSSH treats that case as a changed key and refuses instead of prompting; RadSSH asks. A same-type line that exists but doesn't match is rejected as a conflict, not offered for acceptance. Unrecognized values land here too. |
 
 The exact mode is controlled by `StrictHostKeyChecking` in the OpenSSH config, not by a RadSSH setting. The 1.x `hostkey.verify` setting is **obsolete** and ignored.
 
@@ -55,12 +56,11 @@ Lines that remain unreadable:
 
 What happens to a host whose only pinned key is unreadable:
 
-| `StrictHostKeyChecking`                             | Behavior                                                                                                                                                                                            |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `yes`                                               | `verify_transport_key` raises `Missing known_hosts entry for: <host>`, `connection_worker` logs `Unable to verify host key for <host>`, and the connection fails.                                   |
-| `ask` (default)                                     | RadSSH prompts you to accept the key, and `KnownHosts.add()` appends a new entry. The pinned entry stays unreadable, so the prompt repeats on the next session and the file grows a duplicate line. |
-| `no`                                                | No verification, so no symptom.                                                                                                                                                                     |
-| Any other value (`accept-new`, `off`, unrecognized) | Same as `ask`: you are prompted, and the file grows a duplicate line.                                                                                                                               |
+| `StrictHostKeyChecking`   | Behavior                                                                                                                                                                                            |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `yes`                     | `verify_transport_key` raises `Missing known_hosts entry for: <host>`, `connection_worker` logs `Host key verification failed for <host>: <reason>`, and the connection fails.                      |
+| `ask` (default)           | RadSSH prompts you to accept the key, and `KnownHosts.add()` appends a new entry. The pinned entry stays unreadable, so the prompt repeats on the next session and the file grows a duplicate line. |
+| `no`, `off`, `accept-new` | The unreadable line is invisible, so the host looks new: the offered key is recorded **without** prompting, and the file grows a duplicate line - the unreadable one stays.                         |
 
 RadSSH also replaces the negotiated key-type preference list with `ssh-ed25519,ecdsa-sha2-nistp256` (or your `HostKeyAlgorithms` setting) when a host yields no readable entries. `ssh-rsa` is no longer offered, matching OpenSSH 8.8, which disabled host signatures based on the Secure Hash Algorithm (SHA), specifically SHA-1. A legacy host with only RSA keys needs an explicit `HostKeyAlgorithms`. As a result, the server offers a key type other than the one you pinned.
 

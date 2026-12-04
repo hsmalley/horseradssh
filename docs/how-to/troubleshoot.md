@@ -31,7 +31,7 @@ If the key is unknown, RadSSH prompts you to accept it by default (the `ask` mod
 - Refresh known_hosts: `ssh <host>` once from a healthy machine.
 - `StrictHostKeyChecking yes` refuses any host whose key isn't already recorded—the strict setting.
 - `StrictHostKeyChecking no` accepts every key without prompting.
-- Any other value, including `accept-new`, falls through to the interactive prompt: RadSSH doesn't implement OpenSSH's accept-new semantics, so you are asked on every new host. See [Explanation → Host key verification](../explanation/host-key-verification.md).
+- `StrictHostKeyChecking accept-new` records a key for a host with no `known_hosts` entry **without** prompting (OpenSSH's semantics) and refuses a host already pinned under a different key type. Any other unrecognized value falls through to the interactive prompt. See [Explanation → Host key verification](../explanation/host-key-verification.md).
 
 ## Plugins fail to load
 
