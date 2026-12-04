@@ -18,11 +18,13 @@ for duplicates.
 """
 
 import base64
+import contextlib
 import fnmatch
 import logging
 import os
 import stat
 import sys
+import tempfile
 import threading
 from collections import defaultdict
 from collections.abc import Iterator
@@ -405,10 +407,10 @@ class KnownHosts:
     def _save_locked(self, filename: str, logger: logging.Logger) -> None:
         """save() body, called with _lock held (RLock: add() nests here).
 
-        Before truncating, reconcile with the file on disk: if another tool
+        Before writing, reconcile with the file on disk: if another tool
         wrote since this instance last read or wrote it, disk wins and only
         this session's not-yet-saved lines are re-applied on top. Without
-        this, ftruncate below would erase keys this instance never saw.
+        this, the rewrite below would erase keys this instance never saw.
         """
         try:
             st = os.stat(filename)
@@ -456,39 +458,53 @@ class KnownHosts:
         # the node) or for another user's file. Symlinks are followed on
         # purpose - dotfiles setups routinely symlink known_hosts - and the
         # ownership check is the guard that keeps a redirected write away
-        # from files we do not own.
+        # from files we do not own. realpath() resolves a symlink once, up
+        # front, so the finished file replaces the link's TARGET beside it
+        # - never the link itself.
+        target = os.path.realpath(filename)
         fd: int | None
         try:
-            fd = os.open(filename, os.O_WRONLY | os.O_CREAT, 0o600)
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT, 0o600)
         except OSError as e:
             # Unwritable location (or O_CREAT on a directory): refuse loudly
             # rather than dropping the trust update silently
             logger.error("Unable to write known_hosts %s: %s", filename, e)
             return
+        tmp_path: str | None = None
         try:
             st = os.fstat(fd)
             if not stat.S_ISREG(st.st_mode):
-                # Session-only trust: nothing to record, and no fchmod or
-                # ftruncate against the node
+                # Session-only trust: nothing to record, and no writes
+                # against the node
                 return
-            if os.name == "posix":
-                if st.st_uid != os.geteuid():
-                    logger.error(
-                        "Refusing to write known_hosts %s: owned by uid %d, not %d",
-                        filename,
-                        st.st_uid,
-                        os.geteuid(),
-                    )
-                    return
-                # known_hosts decides which host keys are trusted, so nobody
-                # else may be able to write it: tighten whatever mode it had
-                os.fchmod(fd, 0o600)
-            os.ftruncate(fd, 0)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                fd = None  # ownership of the descriptor moved to the file
+            if os.name == "posix" and st.st_uid != os.geteuid():
+                logger.error(
+                    "Refusing to write known_hosts %s: owned by uid %d, not %d",
+                    filename,
+                    st.st_uid,
+                    os.geteuid(),
+                )
+                return
+            os.close(fd)
+            fd = None
+            # Write beside the target, then rename over it: a reader in
+            # another process (a concurrent ssh or ssh-keyscan) sees either
+            # the old file or the new one, never an empty or half-written
+            # one. The cost of that guarantee: the DIRECTORY must be
+            # writable, not just the file itself.
+            tmp_fd, tmp_path = tempfile.mkstemp(
+                prefix=".known_hosts.", dir=os.path.dirname(target) or "."
+            )
+            # mkstemp creates 0600 regardless of umask, so no other user can
+            # mint a trusted host key in the window before the rename
+            with os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
                 for line in self._lines:
                     if line is not None:
                         f.write(line + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_path, target)
+            tmp_path = None
             # Everything add() just made is on disk now. Recording the
             # post-write signature HERE is what keeps the next load() from
             # seeing this session's own write as an external edit - the old
@@ -501,9 +517,17 @@ class KnownHosts:
             except OSError:
                 self._loaded_stat = None
             _loaded_stats[filename] = self._loaded_stat
+        except OSError as e:
+            # A failed write must not take the caller (and the connection
+            # waiting on the trust update) down with it
+            logger.error("Unable to write known_hosts %s: %s", filename, e)
         finally:
             if fd is not None:
                 os.close(fd)
+            if tmp_path is not None:
+                # best effort: the rename, not the temp file, is the save
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp_path)
 
     def matching_keys(self, hostname: str, port: int = 22) -> Iterator[HostKeyEntry]:
         """

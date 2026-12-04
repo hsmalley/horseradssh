@@ -754,3 +754,26 @@ def test_save_survives_a_pending_line_that_no_longer_parses(tmp_path, caplog, mo
     written = Path(path).read_text()
     assert "h2" in written  # the pending line was still persisted
     assert any("during save" in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file descriptors")
+def test_save_does_not_empty_the_file_a_concurrent_reader_holds(tmp_path):
+    # A reader in another process (a parallel ssh or ssh-keyscan) holds the
+    # file open across our save: an in-place truncate-and-rewrite showed it
+    # an empty or half-written known_hosts, and with
+    # StrictHostKeyChecking=yes a truncated file makes legitimate hosts
+    # look unknown. The reader must keep seeing the complete old file
+    # until it reopens.
+    path = tmp_path / "known_hosts"
+    original = _ed25519_line() + "\n"
+    path.write_text(original)
+    reader = os.open(path, os.O_RDONLY)
+    try:
+        hosts = KnownHosts(str(path))
+        hosts.add("other.test", paramiko.RSAKey.generate(2048))
+        hosts.save()
+        assert os.read(reader, 65536) == original.encode()
+    finally:
+        os.close(reader)
+    # and no temp file from the save was left beside it
+    assert [p.name for p in tmp_path.iterdir()] == ["known_hosts"]
