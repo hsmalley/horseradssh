@@ -480,6 +480,12 @@ def test_checkhostip_checks_the_configured_target_not_the_jump_host(tmp_path):
     }
     # Pre-fix this raised "Missing known_hosts entry for IP: 10.9.9.9"
     kh.verify_transport_key(t, "web1.example.org", 22, sshconfig)
+    # The claim has two sides: with a configured target the jump host's
+    # address is never compared; without one, getpeername() is what gets
+    # checked, and the unpinned jump address must still be refused
+    del t.radssh_peer
+    with pytest.raises(kh.HostKeyError, match="10\\.9\\.9\\.9"):
+        kh.verify_transport_key(t, "web1.example.org", 22, sshconfig)
 
 
 def test_repeated_misses_do_not_grow_the_index(tmp_path):

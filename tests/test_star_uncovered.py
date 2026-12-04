@@ -706,7 +706,7 @@ def test_get_skips_paths_with_no_file_name(cluster, tmp_path, capsys, monkeypatc
     assert "no file name to save as" in capsys.readouterr().out
 
 
-def test_replay_recent_snapshots_before_iterating(monkeypatch):
+def test_replay_recent_snapshots_before_iterating(monkeypatch, capsys):
     # replay_recent must iterate a snapshot: console_thread appends under
     # console_mutex while it runs, and iterating the live deque raises
     # RuntimeError on a Ctrl-C while other hosts still queue output.
@@ -729,6 +729,9 @@ def test_replay_recent_snapshots_before_iterating(monkeypatch):
         console.replay_recent("h")  # must survive an append mid-iteration
     finally:
         monkeypatch.setattr(builtins, "print", real_print)
+    out = capsys.readouterr().out
+    assert "STALLED: first" in out and "STALLED: second" in out
+    assert "raced-in" not in out  # a snapshot, not the live view the mutator grew
 
 
 def test_bare_tar_prints_usage_instead_of_broadcasting(cluster, monkeypatch, capsys, tmp_path):
