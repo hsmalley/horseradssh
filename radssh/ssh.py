@@ -814,8 +814,15 @@ class Cluster:
                     os.path.expanduser(self.defaults["ssh_config"]), encoding="utf-8"
                 ) as user_config:
                     self.sshconfig.parse(user_config)
-            except OSError as e:
-                logging.getLogger("radssh").warning("Unable to process user ssh_config file: %s", e)
+            # ConfigParseError (a bad line) subclasses SSHException, not
+            # OSError: a malformed config must degrade to "no config", not
+            # raise out of Cluster.__init__ and kill the session
+            except (OSError, paramiko.SSHException) as e:
+                logging.getLogger("radssh").warning(
+                    "Unable to process user ssh_config file (%s): %s",
+                    self.defaults["ssh_config"],
+                    e,
+                )
             if os.path.isdir("/etc/ssh"):
                 system_config = "/etc/ssh/ssh_config"
             else:
@@ -824,7 +831,7 @@ class Cluster:
             try:
                 with open(system_config, encoding="utf-8") as sysconfig:
                     self.sshconfig.parse(sysconfig)
-            except OSError as e:
+            except (OSError, paramiko.SSHException) as e:
                 logging.getLogger("radssh").warning(
                     "Unable to process system ssh_config file (%s): %s", system_config, e
                 )

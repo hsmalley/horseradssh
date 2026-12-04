@@ -151,6 +151,33 @@ def test_ssh_config_is_parsed_when_defaults_are_omitted(monkeypatch, tmp_path):
         cluster.close_connections()
 
 
+def test_unparsable_ssh_config_degrades_instead_of_killing_the_session(tmp_path, caplog):
+    # ConfigParseError subclasses SSHException, NOT OSError: catching only
+    # OSError let it escape Cluster.__init__ and kill the shell with a raw
+    # paramiko traceback before a single host was contacted. A broken config
+    # must degrade to "no config", naming the file, not end the session.
+    import logging
+
+    from paramiko.ssh_exception import ConfigParseError
+
+    user_config = tmp_path / "config"
+    user_config.write_text("ThisLineIsGarbage\nHost example\n    User bob\n")
+    # The fixture really is fatal to paramiko's parser
+    with pytest.raises(ConfigParseError), user_config.open(encoding="utf-8") as fh:
+        paramiko.SSHConfig().parse(fh)
+    with caplog.at_level(logging.WARNING, logger="radssh"):
+        cluster = ssh.Cluster([], defaults={"ssh_config": str(user_config)})
+    try:
+        # Construction survived; the broken file contributed nothing. The
+        # lookup may still hold system-config/paramiko defaults, so assert
+        # on our file's marker directive, not an empty dict.
+        assert cluster.sshconfig.lookup("example").get("user") != "bob"
+        # ...and the warning names the offending file, not just the error
+        assert any(str(user_config) in rec.getMessage() for rec in caplog.records)
+    finally:
+        cluster.close_connections()
+
+
 def test_zero_max_threads_still_schedules_jobs():
     # Pre-fix: max_threads=0 (or an empty hostlist) built a pool with no
     # workers, so submitted jobs never ran
