@@ -55,6 +55,13 @@ dev = [
     "mypy>=1.11",
 ]
 
+[tool.pytest.ini_options]
+# -ra names every skip/xfail in the summary, so a test that quietly stops
+# running cannot pass unnoticed; strict markers reject typo'd marks that
+# would otherwise register nothing and change no behavior.
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers"]
+
 [tool.coverage.run]
 # Coverage map for the package only, branch-aware: the interesting gaps in
 # this codebase are untested except/return arms, not just untested lines.
