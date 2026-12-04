@@ -363,6 +363,7 @@ def main():
         "*get /etc/hostname",
         "*tgz /etc/hostname",
         "*tbz /etc/hostname",
+        "*tar /etc/hostname",
         f"*pushkey {work}/id_sweep",
         "wc -l < /root/.ssh/authorized_keys",
         f"*record {work}/session-b/tape",
@@ -392,6 +393,16 @@ def main():
     check("*status", out_a.count("Return Code [0]") >= count, f"itemized {count} results")
     check("*result", labeled(out_a, "MARK-INIT") == 2 * count, "replayed the last command")
     check("*banner", out_a.count("OpenSSH") >= 2 * count, "banner + grep both matched")
+    # *grep prints its own unwrapped "<host> [<line>]: <content>" lines; a
+    # labelled result line has "] " straight after the port and cannot match.
+    # No line anchor: in a piped session the first output line shares a line
+    # with the "RadSSH $" prompt
+    grep_lines = re.findall(r"root@127\.0\.0\.1:\d+ \[\d+(?:/stderr)?\]: .*OpenSSH", out_a)
+    check(
+        "*grep",
+        len(grep_lines) >= count,
+        f"matched a banner line on {len(grep_lines)}/{count} hosts",
+    )
     check("*match", labeled(out_a, "MARK-MATCH") == count, "enabled all matching hosts")
     check("*nomatch", labeled(out_a, "MARK-NOMATCH") == 0, "enabled nothing, as designed")
     check("*enable", labeled(out_a, "MARK-ENABLE") == count, "restored the full cluster")
@@ -482,6 +493,11 @@ def main():
         "*tbz",
         len(list((work / "session-b").glob("tarfile_*.tbz"))) == count,
         "one bzip archive per host",
+    )
+    check(
+        "*tar",
+        len(list((work / "session-b").glob("tarfile_*.tar"))) == count,
+        "one plain tar archive per host",
     )
     # Every "host" here is a port in ONE container, so all 50 sessions share a
     # single authorized_keys: the plugin's grep-then-append races with itself
