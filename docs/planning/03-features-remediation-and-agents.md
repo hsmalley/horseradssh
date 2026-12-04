@@ -1,6 +1,6 @@
 # Remediation features
 
-Status: in progress—sequencing steps 1-2 have shipped (`radssh.results.HostResult`; `*push`, delivered by enhancing the existing `sftp` plugin); steps 3-5 remain planned.
+Status: steps 1-2 shipped (`radssh.results.HostResult`; `*push`, delivered by enhancing the existing `sftp` plugin); step 3 (runbooks) and the steps behind it are **wish-listed as of 2026-12-04**—the operator demoted remediation to nice-to-have. The product is an interactive shell for people working on clusters (D1), and shell work takes the sequence ahead of this document.
 
 Phase 3 feature plan, derived from session answer 3: run and push scripts, run commands, and run runbooks—while staying a parallel shell (D1). The MCP server from that same answer is deferred to the wish list (D8); this document records its shape but doesn't plan it.
 

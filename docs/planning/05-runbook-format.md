@@ -2,7 +2,7 @@
 
 Reference for the format of a RadSSH runbook: a declarative YAML step list (decision D9). A runbook describes a multi-step remediation procedure that RadSSH executes independently on each target host, with per-step status and resume.
 
-Status: proposed schema, version `1`. Not yet implemented; the executor ships with [03-features-remediation-and-agents.md](03-features-remediation-and-agents.md).
+Status: proposed schema, version `1`, kept as written. Not yet implemented; the executor is wish-listed (step 3 demoted 2026-12-04, see [03-features-remediation-and-agents.md](03-features-remediation-and-agents.md)) and ships from there when picked up.
 
 ## File
 
