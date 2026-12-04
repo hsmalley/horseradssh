@@ -5,7 +5,7 @@
 PRE_COMMIT ?= uvx pre-commit
 PYTHON ?= .venv/bin/python
 
-.PHONY: help python setup lint format fix update-hooks sweep coverage docs
+.PHONY: help python setup lint format fix update-hooks sweep coverage docs mutmut release-audit
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -21,6 +21,18 @@ lint: ## Run every check against the whole tree
 
 coverage: ## Run the test suite with a branch-aware coverage report
 	$(PYTHON) -m pytest --cov --cov-report=term-missing
+
+mutmut: ## Mutation audit: run mutmut, then list the mutants the suite did not kill (slow)
+	# ulimit -c 0: hung mutants die by SIGXCPU (mutmut's hang detection) and
+	# would otherwise write a ~80MB core file each
+	ulimit -c 0 && $(PYTHON) -m mutmut run
+	$(PYTHON) -m mutmut results
+
+release-audit: lint ## Pre-release gate on a Linux host with podman: coverage floor, mutation audit, real-SSH sweep
+	$(PYTHON) -m pytest --cov --cov-report=term-missing --cov-fail-under=80
+	ulimit -c 0 && $(PYTHON) -m mutmut run
+	$(PYTHON) -m mutmut results
+	$(PYTHON) benchmarks/star_sweep.py
 
 docs: ## Serve the docs site locally at http://127.0.0.1:8000
 	uv run --group docs mkdocs serve

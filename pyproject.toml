@@ -53,6 +53,9 @@ dev = [
     "pytest-cov>=5",
     "ruff>=0.17",
     "mypy>=1.11",
+    # Pre-release mutation audit only (make mutmut / make release-audit);
+    # manual and local by design - far too slow for CI.
+    "mutmut>=3.10",
 ]
 
 [tool.pytest.ini_options]
@@ -76,6 +79,16 @@ exclude_also = [
     "if __name__ == .__main__.:",
     "@(abc\\.)?abstractmethod",
 ]
+
+[tool.mutmut]
+# Pre-release mutation audit (make mutmut): copies the package into mutants/
+# and reports mutants the test suite fails to kill, so the 80% coverage gate
+# is checked rather than trusted. A human reads `mutmut results` before a
+# release; nothing here runs in CI.
+source_paths = ["radssh"]
+# tests/ is copied by default; tests that read repo files beside themselves
+# (benchmark harness sources, the docs settings table) need them too
+also_copy = ["benchmarks", "docs"]
 
 [tool.setuptools]
 packages = ["radssh", "radssh.plugins", "radssh.extra_plugins"]
