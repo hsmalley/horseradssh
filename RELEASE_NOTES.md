@@ -4,6 +4,29 @@ Highlights of each release: the breaking changes, security fixes, and major
 features—the skim layer. The itemized work done between releases lives in
 [CHANGELOG.md](CHANGELOG.md); finer-grained detail stays in git history.
 
+## HorseradSSH 2.2.1
+
+Released 2026-12-06. The distribution round, cut partly to exercise
+the new release pipeline for the first time (639 passing, 85% branch
+coverage, `mypy --strict` and the full pre-commit suite clean).
+
+- **Standalone binaries with every release:** each `v*` tag attaches
+  `horseradssh-<version>-linux-x86_64` and `-macos-arm64` to the
+  GitHub Release - PyInstaller bundles carrying CPython 3.14,
+  paramiko and cryptography, so a machine with no Python (or an
+  unsupported one) downloads one file and runs it. The Linux build
+  keeps glibc 2.35 compatibility; `make binary` builds one locally.
+- **A CycloneDX SBOM with every release:**
+  `horseradssh-<version>-sbom.cdx.json` inventories the locked
+  runtime tree plus the CPython runtime, generated from the exact
+  versions the binaries embed and folded into `SHA256SUMS` beside
+  the wheels.
+- **The per-host output quota defaults to 4 MiB:** `quota.bytes` was
+  `0` (unlimited), so N chatty hosts was N times their output held
+  in memory; a host over the cap now ends with a byte-limit marker
+  while the rest of the session completes. `*get` and the tar family
+  suspend the cap around their transfers.
+
 ## HorseradSSH 2.2.0
 
 Released 2026-12-04. The settings-file round (636 passing, +116
