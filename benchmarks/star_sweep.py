@@ -523,8 +523,7 @@ def main():
         "asked every host; fleet denies (AllowTcpForwarding no) and was reported",
     )
     check("*exit", rc_b == 0, "shell exited cleanly")
-    sftp_exceptions = len(re.findall(r"\[EXCEPTION\][^\n]*", out_b))
-    if sftp_exceptions:
+    if sftp_exceptions := len(re.findall(r"\[EXCEPTION\][^\n]*", out_b)):
         warn(
             "*sftp",
             f"{sftp_exceptions} put(s) reported an error from the shared-path "

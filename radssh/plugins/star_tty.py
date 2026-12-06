@@ -30,8 +30,7 @@ settings: dict[str, Any] = {"prompt_delay": "5.0", "rc_file": None, "rc_commands
 def init(**kwargs: Any) -> None:
     # If user has set an rc_file, read in the contents
     settings["rc_commands"] = []
-    rc_file = settings.get("rc_file")
-    if rc_file:
+    if rc_file := settings.get("rc_file"):
         try:
             with open(os.path.expanduser(rc_file), encoding="utf-8") as f:
                 for line in f:

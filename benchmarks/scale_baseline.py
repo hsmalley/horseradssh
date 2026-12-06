@@ -91,8 +91,7 @@ def _percentiles(values):
 
 def _ensure_fd_headroom(count):
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
-    wanted = min(hard, 4 * count + 4096)
-    if soft < wanted:
+    if soft < (wanted := min(hard, 4 * count + 4096)):
         resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
     return soft, resource.getrlimit(resource.RLIMIT_NOFILE)[0]
 

@@ -32,8 +32,7 @@ genders_file: str | None = None
 def init(**kwargs: Any) -> None:
     """To get access to shell defaults dict"""
     global genders_file
-    db_file = kwargs.get("defaults", {}).get("genders_file", None)
-    if db_file:
+    if db_file := kwargs.get("defaults", {}).get("genders_file", None):
         genders_file = db_file
 
 

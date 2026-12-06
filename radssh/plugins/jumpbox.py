@@ -59,8 +59,7 @@ def do_jumpbox_connections(via: str, dest: Iterable[str]) -> Iterator[tuple[str,
 
 
 def add_jumpbox(host: str) -> None:
-    existing = jb.cluster.locate(host)
-    if existing:
+    if existing := jb.cluster.locate(host):
         current = jb.cluster.connections.get(existing)
         if (
             isinstance(current, paramiko.Transport)

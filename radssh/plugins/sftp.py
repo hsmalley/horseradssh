@@ -203,8 +203,7 @@ def propagate_file(cluster: Any, logdir: str | None, cmd: str, *args: str) -> No
     # never in the cluster. A relative path has no ":/" and falls back to the
     # first colon, which is right for a bare hostname.
     spec = args[0]
-    cut = spec.find(":/")
-    if cut >= 0:
+    if (cut := spec.find(":/")) >= 0:
         host, path = spec[:cut], spec[cut + 1 :]
     elif ":" in spec:
         host, path = spec.split(":", 1)
