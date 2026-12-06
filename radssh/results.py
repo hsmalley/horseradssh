@@ -68,7 +68,7 @@ def normal_completion(result: object) -> bool:
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class HostResult:
     """One operation's outcome on one host."""
 

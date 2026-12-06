@@ -157,6 +157,7 @@ def star_result(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
         args = hosts.split()[1:]
     if not args:
         args = cluster
+    encoding = cluster.defaults["character_encoding"]
     try:
         for x in args:
             job = cluster.last_result.get(cluster.locate(x), None)
@@ -174,9 +175,7 @@ def star_result(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
                         cluster.console.q.put(
                             (
                                 (x, False),
-                                res.stdout.decode(
-                                    cluster.defaults["character_encoding"], "replace"
-                                ),
+                                res.stdout.decode(encoding, "replace"),
                             )
                         )
                         if result_file:
@@ -185,9 +184,7 @@ def star_result(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
                         cluster.console.q.put(
                             (
                                 (x, True),
-                                res.stderr.decode(
-                                    cluster.defaults["character_encoding"], "replace"
-                                ),
+                                res.stderr.decode(encoding, "replace"),
                             )
                         )
                         if result_file:

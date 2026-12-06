@@ -650,7 +650,9 @@ def radssh_shell_main() -> None:
                     if hasattr(this_plugin, "settings"):
                         prefix = f"plugin.{plugin}."
                         user_settings = {
-                            k[len(prefix) :]: v for k, v in defaults.items() if k.startswith(prefix)
+                            k.removeprefix(prefix): v
+                            for k, v in defaults.items()
+                            if k.startswith(prefix)
                         }
                         logger.info(
                             "Updating settings for plugin %s with: %s", plugin, user_settings

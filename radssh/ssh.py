@@ -1459,6 +1459,7 @@ class Cluster:
             # Wait for background jobs to complete
             poll_failures = 0
             pending_at_last_failure = len(self.pending)
+            encoding = self.defaults["character_encoding"]
             while self.pending:
                 try:
                     self.console.status(f"Completed on {len(result):d}/{int(total):d} hosts")
@@ -1479,9 +1480,7 @@ class Cluster:
                                     self.console.q.put(
                                         (
                                             (host, False),
-                                            stdout.decode(
-                                                self.defaults["character_encoding"], "replace"
-                                            ),
+                                            stdout.decode(encoding, "replace"),
                                         )
                                     )
                                 elif self.ordered_placeholder == "on":
@@ -1490,9 +1489,7 @@ class Cluster:
                                     self.console.q.put(
                                         (
                                             (host, True),
-                                            stderr.decode(
-                                                self.defaults["character_encoding"], "replace"
-                                            ),
+                                            stderr.decode(encoding, "replace"),
                                         )
                                     )
                         else:
