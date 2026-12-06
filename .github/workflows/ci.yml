@@ -331,7 +331,10 @@ jobs:
             --pattern SHA256SUMS --dir sums
           mv sums/SHA256SUMS SHA256SUMS
           sha256sum "horseradssh-${ver}-linux-x86_64" "horseradssh-${ver}-macos-arm64" >> SHA256SUMS
-          sha256sum -c SHA256SUMS
+          # Verify only what this job appended: the wheel/sdist/SBOM lines
+          # were checked by the package job at creation, and those files are
+          # not in this workspace - a blanket -c would fail on them.
+          grep -E '(linux|macos)-' SHA256SUMS | sha256sum -c -
           gh release upload "$GITHUB_REF_NAME" \
             "horseradssh-${ver}-linux-x86_64" "horseradssh-${ver}-macos-arm64" SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --clobber
