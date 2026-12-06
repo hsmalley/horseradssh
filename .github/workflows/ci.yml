@@ -227,8 +227,21 @@ jobs:
     # newest glibc refuses to start there. 22.04 covers 22.04-and-newer
     # targets; widen to 20.04 if older distros matter.
     container: ubuntu:22.04
+    defaults:
+      run:
+        # Container steps default to `sh -e`, where pipefail and herestrings
+        # are syntax errors; `shell: bash` exists in the ubuntu image and its
+        # template already carries -eo pipefail.
+        shell: bash
     steps:
       - uses: actions/checkout@v7
+      # The stock ubuntu image ships no binutils, and PyInstaller aborts
+      # without objdump for its binary dependency analysis.
+      - name: Install binutils
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends binutils
       - uses: astral-sh/setup-uv@v10.4.2
       - run: uv sync --python 3.14 --group release
       # pathex=['.'] in the spec is load-bearing: uv installs the project
