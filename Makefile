@@ -9,7 +9,7 @@ DIFF_COVER ?= .venv/bin/diff-cover
 # The branch diffcov measures against; CI passes the merge base instead
 DIFF_BASE ?= origin/main
 
-.PHONY: help python setup lint format fix update-hooks sweep coverage diffcov docs mutmut release-audit offline
+.PHONY: help python setup lint format fix update-hooks sweep coverage diffcov docs mutmut release-audit offline binary
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -44,6 +44,10 @@ release-audit: lint ## Pre-release gate on a Linux host with podman: coverage fl
 
 docs: ## Serve the docs site locally at http://127.0.0.1:8000
 	uv run --group docs mkdocs serve
+
+binary: ## Build dist/horseradssh, a standalone binary that needs no Python at runtime
+	uv sync --group release
+	uv run --no-sync pyinstaller horseradssh.spec
 
 offline: ## Build an air-gapped pip-install tarball (override with PLAT=, PYVER=)
 	PLAT="$(PLAT)" PYVER="$(PYVER)" scripts/offline_bundle.sh

@@ -48,6 +48,13 @@ docs = [
     "mkdocs>=1.6",
     "mkdocs-material>=9.5",
 ]
+# Frozen single-binary builds (ci.yml binary jobs, `make binary`). Not in
+# dev: only the release pipeline and that one target pay the PyInstaller
+# install. 6.15.0 is the first release with Python 3.14 support, hence the
+# floor - a lower resolve silently builds against an unsupported interpreter.
+release = [
+    "pyinstaller>=6.15",
+]
 dev = [
     "pytest>=8",
     "pytest-cov>=5",

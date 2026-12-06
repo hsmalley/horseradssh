@@ -17,6 +17,7 @@ bashisms
 bool
 (?i)bork
 callables
+cffi
 colorama
 datetime
 dists
