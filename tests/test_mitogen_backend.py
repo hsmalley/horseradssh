@@ -328,23 +328,6 @@ class _Reply:
         return _Message(self.result)
 
 
-class _Session:
-    def __init__(self, authenticated=True):
-        self.label = "huey.test"
-        self.router = object()
-        self.context = object()
-        self.remote_version = "Mitogen"
-        self.radssh_peer = ("192.0.2.10", 22)
-        self._authenticated = authenticated
-        self.keepalive = 0
-
-    def is_authenticated(self):
-        return self._authenticated
-
-    def is_active(self):
-        return self._authenticated
-
-
 @pytest.fixture
 def call(monkeypatch):
     """Record start/terminate for one run and hand back what they saw."""
@@ -387,7 +370,7 @@ def test_exec_streams_both_streams_and_reports_the_return_code(call):
     ]
     call["reply"] = _Reply(result=4242)
 
-    result = _exec(_Session(), streamQ=streamq)
+    result = _exec(_mitogen_session(), streamQ=streamq)
 
     assert result.status == "*** Complete ***"
     assert result.return_code == 0
@@ -403,7 +386,7 @@ def test_exec_writes_initial_input_to_stdin(call):
     # History: initial_input reaches the target as bytes in the session's
     # encoding, and there is no persistent session to withhold it from.
     call["events"] = [(b"stdout", b"hunter2\n"), (b"rc", b"0")]
-    _exec(_Session(), initial_input="hunter2\n")
+    _exec(_mitogen_session(), initial_input="hunter2\n")
     assert call["starts"][0][1] == b"hunter2\n"
 
 
@@ -412,7 +395,7 @@ def test_byte_limit_cuts_the_command_and_reports_the_paramiko_status(call):
     # reports the paramiko path's own status string with no return code.
     call["events"] = [(b"stdout", b"0123456789012345678901234567890\n")]
     call["reply"] = _Reply(result=99)
-    result = _exec(_Session(), quota=ssh.Quota({"quota.bytes": 8}))
+    result = _exec(_mitogen_session(), quota=ssh.Quota({"quota.bytes": 8}))
     assert result.status == "*** Byte Limit (8) Reached ***"
     assert result.return_code is None
     # The cut is a real cut: the remote process group is signalled
@@ -422,7 +405,7 @@ def test_byte_limit_cuts_the_command_and_reports_the_paramiko_status(call):
 def test_line_limit_cuts_the_command(call):
     call["events"] = [(b"stdout", b"one\ntwo\nthree\n")]
     call["reply"] = _Reply(result=11)
-    result = _exec(_Session(), quota=ssh.Quota({"quota.lines": 2}))
+    result = _exec(_mitogen_session(), quota=ssh.Quota({"quota.lines": 2}))
     assert result.status == "*** Line Limit (2) Reached ***"
     assert result.return_code is None
     assert call["killed"] == [11]
@@ -433,7 +416,7 @@ def test_time_limit_bounds_silence_not_runtime(call):
     # over the limit cuts the command - no wall clock is involved here.
     call["events"] = ["idle", "idle"]
     call["reply"] = _Reply(result=12)
-    result = _exec(_Session(), quota=ssh.Quota({"quota.time": 0.1}))
+    result = _exec(_mitogen_session(), quota=ssh.Quota({"quota.time": 0.1}))
     assert result.status == "*** Time Limit (0.1) Reached ***"
     assert result.return_code is None
     assert call["killed"] == [12]
@@ -447,7 +430,7 @@ def test_abort_stops_the_command_and_keeps_its_output(call):
     abort.set()
     call["events"] = [(b"stdout", b"partial\n")]
     call["reply"] = _Reply(result=13)
-    result = _exec(_Session(), abort=abort)
+    result = _exec(_mitogen_session(), abort=abort)
     assert result.status == "*** <Ctrl-C> Abort ***"
     assert result.return_code is None
     assert result.stdout == b"partial\n"
@@ -461,7 +444,7 @@ def test_a_start_failure_is_the_commands_failure(call):
     # before any output could arrive, and there is no pid to signal.
     call["events"] = []
     call["reply"] = _Reply(error=mitogen.core.CallError("boom"))
-    result = _exec(_Session())
+    result = _exec(_mitogen_session())
     assert result.status.startswith("*** Failed: ")
     assert "boom" in result.status
     assert result.return_code is None
@@ -474,7 +457,7 @@ def test_a_context_that_dies_mid_command_fails_the_command(call):
     # the command rather than assuming it is gone.
     call["events"] = [(b"stdout", b"before the drop\n"), OSError("broken pipe")]
     call["reply"] = _Reply(result=15)
-    result = _exec(_Session())
+    result = _exec(_mitogen_session())
     assert result.status.startswith("*** Failed: OSError: broken pipe")
     assert result.return_code is None
     assert result.stdout == b"before the drop\n"
@@ -482,7 +465,9 @@ def test_a_context_that_dies_mid_command_fails_the_command(call):
 
 
 def test_an_unauthenticated_session_is_skipped_not_executed(call):
-    result = _exec(_Session(authenticated=False))
+    session = _mitogen_session()
+    session.close()
+    result = _exec(session)
     assert result.status == "*** Skipped ***"
     assert result.return_code is None
     assert call["starts"] == []
@@ -505,7 +490,7 @@ def test_discarded_console_lines_are_reported_on_the_mitogen_path(call):
     call["events"] = [(b"stdout", payload)]
     saturated = _Saturated()
 
-    result = _exec(_Session(), streamQ=saturated)
+    result = _exec(_mitogen_session(), streamQ=saturated)
 
     assert "discards" in result.status, result.status
     notices = [text for _tag, text in saturated.blocking if "console queue full" in text]
@@ -535,7 +520,7 @@ def test_a_paramiko_session_on_this_back_end_takes_the_paramiko_path(monkeypatch
 
 
 def test_connect_adopts_a_session_lent_in_from_another_cluster():
-    lent = _Session()
+    lent = _mitogen_session()
     backend = mb.MitogenBackend()
     assert backend.connect("huey.test", lent, AuthManager("root", None), {}) is lent
 
@@ -994,7 +979,7 @@ def test_an_error_chunk_fails_the_command_and_still_signals_the_pid(call):
     call["events"] = [(b"stdout", b"partial\n"), (b"error", b"OSError: select exploded")]
     call["reply"] = _Reply(result=77)
 
-    result = _exec(_Session())
+    result = _exec(_mitogen_session())
 
     assert result.status == "*** Failed: OSError: select exploded ***"
     assert result.return_code is None

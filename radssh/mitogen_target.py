@@ -42,7 +42,7 @@ import threading
 from typing import IO, Any, cast
 
 
-def start_command(cmd: str, sender: Any = None, stdin: bytes | None = None) -> int:
+def start_command(cmd: str, sender: Any, stdin: bytes | None = None) -> int:
     """Start cmd through this target's shell in a worker thread; return its pid.
 
     shell=True is the point: cmd is a shell command string, exactly what the
@@ -71,9 +71,8 @@ def start_command(cmd: str, sender: Any = None, stdin: bytes | None = None) -> i
         # The call is about to fail, and the master is waiting on this
         # stream: end it, so the failure arrives as the reply rather than
         # as a channel that never closes
-        if sender is not None:
-            with contextlib.suppress(Exception):
-                sender.close()
+        with contextlib.suppress(Exception):
+            sender.close()
         raise
     worker = threading.Thread(target=_stream, args=(proc, sender, stdin), daemon=True)
     worker.start()
@@ -109,20 +108,16 @@ def _stream(proc: Any, sender: Any, stdin: bytes | None) -> None:
             for stream in readable:
                 data = os.read(stream.fileno(), 65536)
                 if data:
-                    if sender is not None:
-                        sender.send((names[stream.fileno()], data))
+                    sender.send((names[stream.fileno()], data))
                 else:
                     fds.remove(stream)
-        if sender is not None:
-            sender.send((b"rc", str(proc.wait()).encode("ascii")))
+        sender.send((b"rc", str(proc.wait()).encode("ascii")))
     except Exception as error:
-        if sender is not None:
-            with contextlib.suppress(Exception):
-                sender.send((b"error", f"{type(error).__name__}: {error}".encode()))
+        with contextlib.suppress(Exception):
+            sender.send((b"error", f"{type(error).__name__}: {error}".encode()))
     finally:
-        if sender is not None:
-            with contextlib.suppress(Exception):
-                sender.close()
+        with contextlib.suppress(Exception):
+            sender.close()
 
 
 def terminate_group(pid: int) -> bool:

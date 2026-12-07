@@ -62,9 +62,9 @@ from .streambuffer import StreamBuffer
 
 LOG = logging.getLogger("radssh.mitogen")
 
-# Seconds to wait for the target's exit status after its output stream
-# closed. Normally arrives in milliseconds; the bound only keeps a wedged
-# reply from parking a dispatcher thread forever.
+# Seconds to wait for the target to acknowledge a command it was asked to
+# start. Normally arrives in milliseconds; the bound only keeps a wedged
+# target from parking a dispatcher thread forever.
 REPLY_TIMEOUT = 10.0
 
 # ssh keeps the LAST value it sees for an option, and Mitogen appends
@@ -147,13 +147,14 @@ def host_key_mode(sshconfig: dict[str, Any]) -> str:
     return "enforce"
 
 
-def _known_hosts_args(sshconfig: dict[str, Any]) -> list[str]:
-    """-o options pointing ssh at the known_hosts files RadSSH resolved."""
+def _option_args(sshconfig: dict[str, Any], pairs: Sequence[tuple[str, str]]) -> list[str]:
+    """-o options for the ssh_config keys RadSSH resolved, in the given order.
+
+    A list value (several known_hosts paths) becomes the space-separated
+    string ssh takes.
+    """
     args: list[str] = []
-    for key, option in (
-        ("userknownhostsfile", "UserKnownHostsFile"),
-        ("globalknownhostsfile", "GlobalKnownHostsFile"),
-    ):
+    for key, option in pairs:
         value = sshconfig.get(key)
         if not value:
             continue
@@ -197,19 +198,6 @@ def _proxy_args(sshconfig: dict[str, Any]) -> list[str]:
     return []
 
 
-def _cipher_args(sshconfig: dict[str, Any]) -> list[str]:
-    """The algorithm restrictions connection_worker applies to the transport."""
-    args: list[str] = []
-    for key, option in (
-        ("ciphers", "Ciphers"),
-        ("kexalgorithms", "KexAlgorithms"),
-        ("macs", "MACs"),
-    ):
-        if sshconfig.get(key):
-            args += ["-o", f"{option}={sshconfig[key]}"]
-    return args
-
-
 def identity_files(sshconfig: dict[str, Any], auth: AuthManager) -> list[str]:
     """Private key paths ssh should be offered, in RadSSH's order.
 
@@ -217,18 +205,15 @@ def identity_files(sshconfig: dict[str, Any], auth: AuthManager) -> list[str]:
     tries first), then the authfile `keyfile|path` entries whose path
     AuthManager keeps for a deferred load - but only when IdentitiesOnly
     is off, matching paramiko's own gate on loaded authfile keys. Missing
-    files are skipped, as paramiko skips them.
+    files are skipped, as paramiko skips them, and an authfile key that is
+    also an IdentityFile reaches ssh as one -i, not two.
     """
     paths = [str(entry) for entry in (sshconfig.get("identityfile") or [])]
     if str(sshconfig.get("identitiesonly", "no")).lower() != "yes":
-        paths.extend(str(entry) for entry in auth.deferred_keys)
-    seen: set[str] = set()
-    usable: list[str] = []
-    for path in paths:
+        paths += [str(entry) for entry in auth.deferred_keys]
+    usable = []
+    for path in dict.fromkeys(paths):
         expanded = os.path.expanduser(path)
-        if expanded in seen:
-            continue
-        seen.add(expanded)
         if os.path.exists(expanded):
             usable.append(expanded)
     return usable
@@ -260,13 +245,27 @@ def ssh_options(
     entries nobody resolved here.
     """
     args = ["-F", ssh_config or "/dev/null"]
-    args += _known_hosts_args(sshconfig)
-    args += ["-i", keys[0]] if keys[:1] else []
-    args += [flag for path in keys[1:] for flag in ("-i", path)]
+    args += _option_args(
+        sshconfig,
+        (
+            ("userknownhostsfile", "UserKnownHostsFile"),
+            ("globalknownhostsfile", "GlobalKnownHostsFile"),
+        ),
+    )
+    for key in keys:
+        args += ["-i", key]
     args += _proxy_args(sshconfig)
     args += _connect_timeout_args(sshconfig)
-    args += _cipher_args(sshconfig)
+    # The algorithm restrictions connection_worker applies to the transport
+    args += _option_args(
+        sshconfig,
+        (("ciphers", "Ciphers"), ("kexalgorithms", "KexAlgorithms"), ("macs", "MACs")),
+    )
     args += list(extra_ssh_args)
+    # Always on: the broker needs liveness detection even where RadSSH's
+    # keepalive setting is 0 (paramiko's transport keepalive is its own
+    # mechanism and is off at 0). 0 keeps Mitogen's own 15 second default.
+    interval = int(keepalive) or 15
     return {
         "hostname": hostname,
         "port": port,
@@ -276,11 +275,8 @@ def ssh_options(
         "identities_only": str(sshconfig.get("identitiesonly", "no")).lower() == "yes",
         "check_host_keys": host_key_mode(sshconfig),
         "python_path": python_path,
-        # Always on: the broker needs liveness detection even where RadSSH's
-        # keepalive setting is 0 (paramiko's transport keepalive is its own
-        # mechanism and is off at 0). keepalive=0 keeps Mitogen's default.
         "keepalive_enabled": True,
-        "keepalive_interval": int(keepalive) if int(keepalive) > 0 else 15,
+        "keepalive_interval": interval,
         "keepalive_count": 3,
         "ssh_args": tuple(args),
     }
@@ -314,8 +310,7 @@ def translate_connect_error(
         )
         message = f"Host key verification failed for {host}: {detail}"
         LOG.error("Host key verification failed for %s: %s", host, message)
-        mapped: BaseException = HostKeyError(message)
-        return mapped
+        return HostKeyError(message)
     if isinstance(error, mitogen.ssh.PasswordError):
         if "password was requested" in str(error).lower():
             message = (
@@ -327,7 +322,9 @@ def translate_connect_error(
             # Mitogen reports this one class for every auth failure
             message = f"SSH authentication failed for {host}: {error}"
         LOG.error("SSH handshake with %s failed: %r", host, message)
-        mapped = paramiko.AuthenticationException(message)
+        # paramiko's classes are untyped; the annotation keeps this return
+        # from counting as Any
+        mapped: BaseException = paramiko.AuthenticationException(message)
         return mapped
     if isinstance(error, mitogen.core.TimeoutError):
         # Mitogen's timeout is not the builtin, so is_retryable() would have
@@ -374,8 +371,6 @@ def run_command(
     stdin = initial_input.encode(encoding, "replace") if initial_input else None
     quiet_increment = 0.4
     quiet_time = 0.0
-    # Only a break (a quota cut or an abort) or a failure replaces it, so the
-    # status is a str on every path out of the loop below
     completion = "*** Complete ***"
     return_code: int | None = None
     code: int | None = None
@@ -410,7 +405,6 @@ def run_command(
                 else:
                     (stderr if stream == b"stderr" else stdout).push(data)
             if failure is not None:
-                completion = f"*** Failed: {failure} ***"
                 break
             if quota.time_exceeded(quiet_time):
                 completion = f"*** Time Limit ({quota.time_limit:g}) Reached ***"
@@ -426,11 +420,8 @@ def run_command(
                 break
     except Exception as error:
         # The context died mid-command, or a chunk would not unpickle: keep
-        # what was captured under a status that names what broke. The status
-        # is set here as well as below, because the cut decision reads it -
-        # a failure must stop the command like any other cut.
+        # what was captured under a status that names what broke
         failure = f"{type(error).__name__}: {error}"
-        completion = f"*** Failed: {failure} ***"
         LOG.warning("exec_command aborted for %s: %s", host, failure)
     if failure is None and completion == "*** Complete ***" and code is None:
         # The stream ended without a status: the worker died between its last
@@ -442,13 +433,9 @@ def run_command(
         terminate(session, pid)
     if failure is not None:
         completion = f"*** Failed: {failure} ***"
-        return_code = None
-    elif completion == "*** Complete ***":
-        return_code = code
-    else:
-        # Aborted or quota-cut: as on the paramiko path, no return code, so
-        # consumers that trust rc alone never read a cut run as success
-        return_code = None
+    # A cut or a failure reports no return code, so consumers that trust rc
+    # alone never read one as success - as on the paramiko path
+    return_code = code if completion == "*** Complete ***" else None
     if receiver is not None:
         receiver.close()
     stdout.close()
@@ -617,8 +604,7 @@ class MitogenBackend:
         sshconfig: dict[str, Any] | None = None,
     ) -> Any:
         """Open a Mitogen session for host (or fall back to paramiko)."""
-        if sshconfig is None:
-            sshconfig = {}
+        sshconfig = sshconfig or {}
         if ssh.is_session(conn):
             # A session lent in from another cluster: adopt it, as the
             # paramiko path reuses an established Transport
@@ -650,8 +636,8 @@ class MitogenBackend:
         try:
             context = router.ssh(**options)
         except BaseException as error:
-            raise translate_connect_error(error, str(host), sshconfig) from error
-        session = MitogenSession(str(host), context, router, username, (hostname, port))
+            raise translate_connect_error(error, host, sshconfig) from error
+        session = MitogenSession(host, context, router, username, (hostname, port))
         with self._lock:
             self._live.add(session)
         return session
