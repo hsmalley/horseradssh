@@ -1584,6 +1584,44 @@ def test_connection_worker_resolves_connecttimeout(monkeypatch, configured, expe
     assert records["create"] == [(("192.0.2.8", 22), expected_timeout)]
 
 
+def test_close_connections_leaves_borrowed_transports_open(monkeypatch):
+    # F-024/D3: multiplex() hands the parent's live Transports into a derived
+    # Cluster (connection_worker's reuse branch). Closing the derived cluster
+    # used to close the parent's sessions with it. A Transport passed INTO
+    # Cluster() is borrowed: close drops the reference, the giver closes
+    class _Owned(paramiko.Transport):
+        active = True  # paramiko's repr reads it
+
+        def __init__(self):
+            threading.Thread.__init__(self)
+            self.closed = False
+            self._channels = {}
+            self.remote_version = "SSH-2.0-OpenSSH"
+
+        def is_authenticated(self):
+            return True
+
+        def is_active(self):
+            return True
+
+        def getpeername(self):
+            return ("192.0.2.9", 22)
+
+        def set_keepalive(self, interval, callback=None):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    t = _Owned()
+    monkeypatch.setattr(ssh, "connection_worker", lambda host, conn, auth, sshconfig: conn)
+    derived = ssh.Cluster([("h1", t)])
+    derived.close_connections()
+    assert not t.closed  # the giver's session survives the borrower
+    ssh.close_connection(t, "h1")  # the owner's close still works
+    assert t.closed
+
+
 def test_connection_worker_tunnel_defaults_pin_peer_channel_and_wiring(monkeypatch):
     # Tunnel branch with nothing configured: the label IS the peer, the
     # default known_hosts files are the ones read, verification and
