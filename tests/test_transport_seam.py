@@ -56,12 +56,13 @@ class _FakeSession:
 
 
 class _FakeBackend:
-    """Records the five dispatch-job calls and serves canned results."""
+    """Records the dispatch-job calls and serves canned results."""
 
     def __init__(self, results=None, persistent=False):
         self.connects = []
         self.execs = []
         self.closes = []
+        self.forced = []
         self.shutdowns = 0
         self.sessions = []
         self.results = results or {}
@@ -105,6 +106,9 @@ class _FakeBackend:
     def close(self, session, signoff=""):
         self.closes.append((session, signoff))
 
+    def apply_force_tty(self, host, session, defaults, console):
+        self.forced.append((host, session, defaults, console))
+
     def shutdown(self):
         # The seam's back end wide release, called after every session close
         self.shutdowns += 1
@@ -129,6 +133,29 @@ def test_cluster_connects_and_adopts_sessions_through_the_backend():
     assert dict(backend.connects) == {"huey.test": "192.0.2.10", "dewey.test": "192.0.2.11"}
     assert {id(s) for s in cluster.connections.values()} == {id(s) for s in backend.sessions}
     cluster.close_connections()
+
+
+def test_update_connections_dispatches_force_tty_to_the_backend():
+    # Purpose: the sixth seam operation in place - the only paramiko-shaped
+    # introspection step leaves Cluster. History: the force_tty arm ran
+    # open_session/get_pty/invoke_shell inline against every authenticated
+    # session; a session without channels raised AttributeError and the
+    # host was filed as a failed connect while it was in fact connected.
+    backend = _FakeBackend()
+    cluster = _cluster(backend)
+    try:
+        assert [(host, session) for host, session, _, _ in backend.forced] == [
+            ("huey.test", cluster.connections["huey.test"]),
+            ("dewey.test", cluster.connections["dewey.test"]),
+        ]
+        # The call site passes what the arm reads: the cluster's own
+        # defaults and console, not copies
+        assert all(
+            defaults is cluster.defaults and console is cluster.console
+            for _, _, defaults, console in backend.forced
+        )
+    finally:
+        cluster.close_connections()
 
 
 def test_run_command_executes_through_the_backend_and_collects_results():
@@ -184,6 +211,7 @@ def test_paramiko_backend_delegates_to_the_module_functions(monkeypatch):
     monkeypatch.setattr(ssh, "exec_command", record("exec", sentinel))
     monkeypatch.setattr(ssh, "_uses_persistent_session", record("persistent", sentinel))
     monkeypatch.setattr(ssh, "close_connection", record("close", sentinel))
+    monkeypatch.setattr(ssh, "apply_force_tty", record("force_tty", sentinel))
 
     backend = ssh.ParamikoBackend()
     assert backend.connect("huey.test", "192.0.2.10", "auth") is sentinel
@@ -192,8 +220,11 @@ def test_paramiko_backend_delegates_to_the_module_functions(monkeypatch):
     backend.close("sess", "exit")
     assert [name for name, _ in calls] == ["connect", "exec", "persistent", "close"]
     assert calls[-1][1] == ("sess", "exit")
-    # shutdown() is the fifth seam operation: Paramiko has nothing back end
-    # wide to release, so it returns without touching the module functions
+    # apply_force_tty routes to its module function like the rest
+    assert backend.apply_force_tty("huey", "sess", {}, "console") is sentinel
+    assert calls[-1] == ("force_tty", ("huey", "sess", {}, "console"))
+    # shutdown() never touches the module functions: Paramiko has nothing
+    # back end wide to release
     assert backend.shutdown() is None
 
 

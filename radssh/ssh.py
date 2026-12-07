@@ -809,13 +809,47 @@ def close_connection(t: Any, signoff: str = "") -> None:
         t.close()
 
 
+def apply_force_tty(
+    host: str, session: Any, defaults: dict[str, Any], console: RadSSHConsole
+) -> None:
+    """Open the force_tty signon shell when a configured id matches.
+
+    An IOS-class switch may require invoke_shell instead of exec_command:
+    each comma id in the force_tty setting is matched against the session's
+    remote_version string, and a match opens a pty shell, sends the signon
+    (semicolons as newlines plus a trailing one), waits out the pager,
+    drains the banner to SIGNON, and issues a final newline for a prompt.
+    Paramiko's channel API throughout - which is why it hangs on
+    TransportBackend.apply_force_tty: a back end without shells never calls
+    it, and Cluster never touches open_session itself.
+    """
+    for id_string in defaults.get("force_tty", "").split(","):
+        if id_string and id_string in session.remote_version:
+            console.message(f"{host} ({session.remote_version})", "FORCE TTY")
+            tty = session.open_session()
+            tty.set_name(session.remote_version)
+            tty.get_pty(width=132, height=43)
+            tty.invoke_shell()
+            # If we have a signon string, send it to the remote host
+            # translate semi-colons as newlines (and tack on an extra \n at the end)
+            if defaults.get("force_tty.signon"):
+                tty.send("\n".join(defaults.get("force_tty.signon", "").split(";")) + "\n")
+                time.sleep(0.5)
+            while tty.recv_ready():
+                banner = tty.recv(2048)
+                console.message(str(banner), "SIGNON")
+            # Issue a final empty line to trigger a fresh prompt
+            tty.send("\n")
+
+
 def is_session(obj: Any) -> bool:
     """True for an established back end's session, not a parked failure.
 
     The two predicates every back end's session must answer for Cluster's
     introspection. The full surface those sites also read: get_username(),
-    set_keepalive(), close(), the remote_version string (force_tty matching,
-    %ssh_version%), and radssh_peer (peer_address()'s far end). Paramiko's
+    set_keepalive(), close(), the remote_version string (%ssh_version%, and
+    the force_tty match inside the back end's apply_force_tty), and
+    radssh_peer (peer_address()'s far end). Paramiko's
     Transport satisfies all of it, as does a duck-typed session such as the
     optional Mitogen back end's MitogenSession.
 
@@ -829,12 +863,16 @@ def is_session(obj: Any) -> bool:
 
 
 class TransportBackend(Protocol):
-    """The dispatch-job surface a transport back end provides.
+    """The dispatch surface a transport back end provides.
 
-    ParamikoBackend is the default and the floor. An optional back end (the
-    Mitogen item in docs/TODO.md) replaces these four operations; Cluster's
-    session introspection (update_connections, status, retry classification)
-    reads the session surface is_session() checks instead of a class.
+    ParamikoBackend is the default and the floor: connect, exec_command,
+    uses_persistent_session, close, shutdown, and apply_force_tty - the one
+    post-connect step Cluster cannot do itself, since a matched force_tty
+    id opens channels only paramiko has. What stays outside the seam reads
+    only the session surface is_session() checks (status,
+    connection_summary, keepalive) or the shared exception vocabulary
+    translate_connect_error writes into (retry classification), so those
+    need no per-back-end hook.
     """
 
     def connect(
@@ -863,6 +901,16 @@ class TransportBackend(Protocol):
 
     def close(self, session: Any, signoff: str = "") -> None:
         """Sign off and close session."""
+        ...
+
+    def apply_force_tty(
+        self, host: str, session: Any, defaults: dict[str, Any], console: RadSSHConsole
+    ) -> None:
+        """Apply the force_tty policy to an authenticated session.
+
+        Match comma ids against session.remote_version and open this back
+        end's signon shell on a hit; a back end without shells is a no-op.
+        """
         ...
 
     def shutdown(self) -> None:
@@ -908,6 +956,11 @@ class ParamikoBackend:
 
     def close(self, session: Any, signoff: str = "") -> None:
         close_connection(session, signoff)
+
+    def apply_force_tty(
+        self, host: str, session: Any, defaults: dict[str, Any], console: RadSSHConsole
+    ) -> None:
+        return apply_force_tty(host, session, defaults, console)
 
     def shutdown(self) -> None:
         """Nothing back end wide to release: each Transport closes itself."""
@@ -1142,31 +1195,11 @@ class Cluster:
                             )
                             self.console.progress(".")
                             logging.getLogger("radssh.connection").info(f"Authenticated to {host}")
-                            # IOS switch may require invoke_shell instead of exec_command
-                            for id_string in self.defaults.get("force_tty", "").split(","):
-                                if id_string and id_string in transport.remote_version:
-                                    self.console.message(
-                                        f"{host} ({transport.remote_version})", "FORCE TTY"
-                                    )
-                                    tty = transport.open_session()
-                                    tty.set_name(transport.remote_version)
-                                    tty.get_pty(width=132, height=43)
-                                    tty.invoke_shell()
-                                    # If we have a signon string, send it to the remote host
-                                    # translate semi-colons as newlines (and tack on an extra \n at the end)
-                                    if self.defaults.get("force_tty.signon"):
-                                        tty.send(
-                                            "\n".join(
-                                                self.defaults.get("force_tty.signon", "").split(";")
-                                            )
-                                            + "\n"
-                                        )
-                                        time.sleep(0.5)
-                                    while tty.recv_ready():
-                                        banner = tty.recv(2048)
-                                        self.console.message(str(banner), "SIGNON")
-                                    # Issue a final empty line to trigger a fresh prompt
-                                    tty.send("\n")
+                            # The one post-connect step Cluster cannot do:
+                            # a force_tty shell is the back end's channel work
+                            self.backend.apply_force_tty(
+                                host, transport, self.defaults, self.console
+                            )
                         elif not transport.is_active():
                             # Not an auth problem: the transport died first
                             # (banner/kex), so report it as a connect failure

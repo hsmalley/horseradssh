@@ -1009,6 +1009,28 @@ def test_a_real_mitogen_session_never_reports_a_persistent_tty_session():
     assert mb.MitogenBackend().uses_persistent_session(_mitogen_session()) is False
 
 
+def test_force_tty_is_a_no_op_so_no_sentinel_has_to_dodge_a_match():
+    # Purpose: the match lives behind the seam now. History: the force_tty
+    # arm ran inline in update_connections against every authenticated
+    # session - an id matching this session's remote_version would have
+    # called paramiko's channel API on a session that has none, and the
+    # AttributeError filed a live host as a failed connect. The id below is
+    # the one that matched the "Mitogen" sentinel under the old inline arm.
+    messages = []
+
+    class _Console:
+        def message(self, *args):
+            messages.append(args)
+
+    mb.MitogenBackend().apply_force_tty(
+        "huey.test", _mitogen_session(), {"force_tty": "Mitogen"}, _Console()
+    )
+
+    # No FORCE TTY message, and no open_session call on a session that has
+    # none (that would raise out of here, not pass silently)
+    assert messages == []
+
+
 def test_an_error_chunk_fails_the_command_and_still_signals_the_pid(call):
     # Purpose: a worker that dies after the command started reports itself
     # on the channel - the caller sees that failure instead of a silent

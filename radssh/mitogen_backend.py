@@ -537,10 +537,9 @@ class MitogenSession:
         self.context = context
         self.router = router
         self.username = username
-        # force_tty matches server-version strings against remote_version and
-        # then opens a pty shell - this back end has no shell sessions, so
-        # this string must never match a configured force_tty id. It is also
-        # what %ssh_version% reports.
+        # What %ssh_version% reports. force_tty never matches it: the
+        # seam's apply_force_tty is a no-op here, so no configured id can
+        # reach a shell this back end does not have.
         self.remote_version = "Mitogen"
         # peer_address() reads radssh_peer before falling back to getpeername,
         # which a non-paramiko session does not have
@@ -726,6 +725,12 @@ class MitogenBackend:
             exhausted = not self._live
         if exhausted:
             self._stop_broker()
+
+    def apply_force_tty(
+        self, host: str, session: Any, defaults: dict[str, Any], console: Any
+    ) -> None:
+        """No-op: force_tty shells are paramiko's (the module's scope note)."""
+        return None
 
     def shutdown(self) -> None:
         """Release the broker once no session on this back end is live."""

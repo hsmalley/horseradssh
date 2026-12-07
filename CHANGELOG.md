@@ -4,6 +4,31 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+- **The session-introspection seam opens at its one paramiko-shaped step:**
+  the sixth `TransportBackend` operation is `apply_force_tty`.
+  `update_connections` used to run the force_tty arm inline against every
+  authenticated session - the `remote_version` match, then
+  `open_session`/`get_pty`/`invoke_shell` and the signon - the raw paramiko
+  channel API on whatever session it held. A session without channels raised
+  `AttributeError` and the host was filed as a failed connect while it was in
+  fact connected; only the Mitogen sentinel `remote_version="Mitogen"` kept
+  that from happening, a contract nothing enforced. The arm moved verbatim
+  to `ssh.apply_force_tty`, late-bound by `ParamikoBackend` - tests that
+  replace the module function drive the same path - and `MitogenBackend`'s
+  method is an explicit no-op - its `remote_version` is now a truthful
+  `%ssh_version%` value instead of a sentinel dodging an inline match. What
+  stayed outside the seam, and why, is in the protocol's docstring: `status`,
+  `connection_summary` and keepalive read only the session surface
+  `is_session()` checks, and retry classification reads the shared exception
+  vocabulary `translate_connect_error` already writes into - both pinned by
+  test, neither needing a hook. The name and the scope were put to the
+  System One classifier (`clef:cloud`): `apply_force_tty` scored 0.90 over
+  three alternatives, the force_tty-only scope 0.88. Pinned by the
+  delegation list gaining `force_tty`, a dispatch test through
+  `update_connections` (defaults and console identity included), and a
+  Mitogen no-op test fed `force_tty="Mitogen"` - the id that matched under
+  the inline arm. Suite: 824 passed.
+
 - **An abrupt exit now tears the Mitogen back end down:** the open item's
   first acceptance criterion. A `MitogenBackend` arms both exit paths when
   it's constructed: `atexit` covers every interpreter exit (normal,
