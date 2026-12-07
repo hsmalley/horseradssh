@@ -1437,7 +1437,8 @@ class Cluster:
                     try:
                         if parse_address(peer_address(t)[0]) in ip_match:
                             pattern_match.add(host)
-                    except Exception:
+                    # An unparseable peer address simply doesn't match
+                    except Exception:  # nosec B110
                         pass
                 else:
                     if fnmatch.fnmatch(str(host), pattern):

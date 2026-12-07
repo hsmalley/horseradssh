@@ -738,6 +738,23 @@ def test_enable_with_no_matching_pattern_warns_before_disabling_everything():
     assert any("No hosts matched" in m for m in drained)
 
 
+def test_enable_skips_a_host_whose_peer_address_cannot_be_read():
+    # History: one unreadable peer address must not abort *enable or take
+    # its neighbors down - the host simply never matches the network
+    # pattern (the except-pass in enable's IP branch)
+    import queue as queue_mod
+
+    cluster = ssh.Cluster.__new__(ssh.Cluster)
+    cluster.connections = {
+        "good.test": SimpleNamespace(radssh_peer=("203.0.113.5", 22)),
+        "bad.test": SimpleNamespace(),
+    }
+    cluster.console = SimpleNamespace(q=queue_mod.Queue())
+    cluster.disabled = set()
+    cluster.enable("203.0.113.0/24")
+    assert cluster.disabled == {"bad.test"}
+
+
 def test_reauth_superseded_auth_managers_close_with_the_cluster(monkeypatch, capsys):
     # reauth() builds a replacement AuthManager per call but keeps the
     # cluster's own manager (later *retry rounds authenticate with its

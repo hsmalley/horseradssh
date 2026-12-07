@@ -72,10 +72,11 @@ repos:
     rev: 1.9.4
     hooks:
       - id: bandit
-        # B110 (try/except/pass): these are intentional fallback-parse chains;
-        # ruff SIM105/SIM102 own that pattern and bandit's variant is not a
-        # security signal in this codebase.
-        args: ["-q", "--skip", "B110"]
+        # B110 (try/except/pass) is suppressed inline at the two
+        # fallback-parse chains it covers (star_tty's rc_file read,
+        # Cluster.enable's peer match); a blanket skip would exempt new
+        # code silently. ruff SIM105/SIM102 own the pattern as style.
+        args: ["-q"]
         # Tests assert by design (B101); bandit audits the package, not the suite.
         exclude: ^tests/
 

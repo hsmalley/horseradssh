@@ -37,7 +37,8 @@ def init(**kwargs: Any) -> None:
                     line = line.strip()
                     if not line.startswith("#"):
                         settings["rc_commands"].append(line)
-        except Exception:
+        # An unreadable or malformed rc_file just contributes no commands
+        except Exception:  # nosec B110
             pass
 
 
