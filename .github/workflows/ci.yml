@@ -263,6 +263,15 @@ jobs:
           out=$(./dist/horseradssh </dev/null 2>&1)
           grep -q "the following loaded plugins" <<<"$out"
           grep -q "file_lookup" <<<"$out"
+          # Tool dispatch: the same verbs python -m offers must run in the
+          # bundle (radssh.cli via runpy - a failure here means the spec's
+          # hiddenimports stopped collecting a tool module).
+          cfg=$(./dist/horseradssh config)
+          grep -q "loglevel" <<<"$cfg"
+          plist=$(./dist/horseradssh plugins list)
+          grep -qi "plugin manager" <<<"$plist"
+          shell_help=$(./dist/horseradssh shell --help)
+          grep -q "HorseradSSH" <<<"$shell_help"
       - uses: actions/upload-artifact@v7
         with:
           name: binary-linux-x86_64
@@ -288,6 +297,15 @@ jobs:
           out=$(./dist/horseradssh </dev/null 2>&1)
           grep -q "the following loaded plugins" <<<"$out"
           grep -q "file_lookup" <<<"$out"
+          # Tool dispatch: the same verbs python -m offers must run in the
+          # bundle (radssh.cli via runpy - a failure here means the spec's
+          # hiddenimports stopped collecting a tool module).
+          cfg=$(./dist/horseradssh config)
+          grep -q "loglevel" <<<"$cfg"
+          plist=$(./dist/horseradssh plugins list)
+          grep -qi "plugin manager" <<<"$plist"
+          shell_help=$(./dist/horseradssh shell --help)
+          grep -q "HorseradSSH" <<<"$shell_help"
       - uses: actions/upload-artifact@v7
         with:
           name: binary-macos-arm64

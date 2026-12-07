@@ -38,7 +38,7 @@ Homepage = "https://github.com/hsmalley/horseradssh"
 Repository = "https://github.com/hsmalley/horseradssh"
 
 [project.scripts]
-horseradssh = "radssh.shell:radssh_shell_main"
+horseradssh = "radssh.cli:main"
 
 [dependency-groups]
 # Docs site build (make docs, .github/workflows/pages.yml). Deliberately

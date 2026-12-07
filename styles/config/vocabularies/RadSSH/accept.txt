@@ -48,6 +48,8 @@ podman
 rc
 reauthenticate
 reauth
+runpy
+runpy's
 reimplementation
 rekey
 revalidated

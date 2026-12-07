@@ -1,6 +1,6 @@
 # CLI modules reference
 
-RadSSH ships seven command-line modules, each invoked as `python -m radssh.<module>`. The install also provides one console script, `horseradssh`, which starts the interactive shell (it maps to `radssh.shell:radssh_shell_main` in `pyproject.toml`).
+RadSSH ships seven command-line modules, each invoked as `python -m radssh.<module>`. The install also provides one console script, `horseradssh` (it maps to `radssh.cli:main` in `pyproject.toml`): with no recognized tool word it starts the interactive shell, and `horseradssh <module> ...` runs the module the same way `python -m radssh.<module> ...` does—same `__main__` guards, arguments, and exit codes. The standalone binary from the GitHub Releases page accepts the same tool words; it ships no interpreter for `-m`. Dispatch matches the first command-line word exactly, so a host named like a tool word (`shell`, `config`, `setup`, `pkcs`, `authmgr`, `plugins`, `info`) can't come first: give another host first, or type the list at the connection prompt when no arguments are given.
 
 Run these on Python 3.14 or newer with Paramiko 4 or 5; see [How-to → Install](../how-to/install.md#supported-python-versions) for the version matrix. Digital Signature Algorithm (DSA) key paths (`ssh-dss`) are unavailable on Paramiko 4 and 5, which removed the DSA key class; RadSSH skips those paths instead of failing.
 

@@ -21,6 +21,12 @@ coverage, `mypy --strict` and the full pre-commit suite clean).
   runtime tree plus the CPython runtime, generated from the exact
   versions the binaries embed and folded into `SHA256SUMS` beside
   the wheels.
+- **Every CLI module runs as a `horseradssh <tool>` word:** `horseradssh
+setup`, `horseradssh config`, `horseradssh shell` (and `pkcs`,
+  `authmgr`, `plugins`, `info`) behave exactly like `python -m
+radssh.<module>` in the console script and in the frozen binary,
+  guards and exit codes included. A host whose name equals a tool word
+  can't come first on the command line.
 - **The per-host output quota defaults to 4 MiB:** `quota.bytes` was
   `0` (unlimited), so N chatty hosts was N times their output held
   in memory; a host over the cap now ends with a byte-limit marker

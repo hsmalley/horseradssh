@@ -6,7 +6,17 @@ a = Analysis(
     pathex=['.'],
     binaries=[],
     datas=[('radssh/plugins', 'radssh/plugins'), ('radssh/extra_plugins', 'radssh/extra_plugins')],
-    hiddenimports=[],
+    hiddenimports=[
+        # Tool modules for `horseradssh <tool>` (radssh.cli dispatch, via
+        # scripts/frozen_entry.py): they are reached only through runpy's string argument, which static
+        # analysis cannot follow - without these the verbs die at runtime.
+        "radssh.__main__",
+        "radssh.authmgr",
+        "radssh.config",
+        "radssh.pkcs",
+        "radssh.setup",
+        "radssh.plugins.__main__",
+    ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
