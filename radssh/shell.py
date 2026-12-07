@@ -286,8 +286,9 @@ def shell(
             # The second Ctrl-C of run_command's two-press abort lands here
             # too; that handler owns the in-flight report
             print("Ctrl-C: command aborted.")
-        except EOFError as e:
-            print(e)
+        except EOFError:
+            # print(e) printed an EMPTY line: EOFError's str is ""
+            print("End of input")
             break
         except SystemExit as e:
             # *exit closes connections itself; any other sys.exit() must
@@ -757,7 +758,7 @@ def radssh_shell_main() -> None:
         star.star_help()
 
     # Create a RadSSHConsole instance for screen output
-    job_buffer = int(defaults["stalled_job_buffer"])
+    job_buffer = config.parse_int(defaults["stalled_job_buffer"], "stalled_job_buffer")
     console_q = new_console_queue(len(hosts))
     console_name = defaults["shell.console"]
     console: RadSSHConsole | None = None
