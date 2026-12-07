@@ -32,7 +32,13 @@ HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this
 - ~~CI pipeline~~ Delivered: GitHub Actions runs ruff, mypy, and the pytest suite across a Python 3.14/3.15 x Paramiko 4/5 matrix. A packaging check and the full pre-commit hook suite run on every pull request.
 - ~~Mark `hostkey.py` deprecated~~ Warned since 1.1, removed in the fork.
 - ~~Rest of Phase 2~~ Delivered: `*sh` runs `subprocess.run` on an explicit argument list (`$SHELL`, falling back to `bash`), and `KnownHosts.save()` writes 0600. `AuthManager.read_auth_file` refuses a group- or world-accessible authfile on Portable Operating System Interface (POSIX) systems—warning, then the non-fatal skip a missing file gets.
-- All non-phase items are closed; `CHANGELOG.md` carries the itemized record and `RELEASE_NOTES.md` the release highlights.
+- All modernization items are closed; `CHANGELOG.md` carries the itemized record and `RELEASE_NOTES.md` the release highlights.
+
+## Deferred work and known gaps
+
+The open-work list (`docs/TODO.md`) holds work in flight. Items that are neither open nor closed live here instead, so a reader sent by a reference page finds a record rather than a dead end.
+
+- **Missing host-key types.** `sk-ecdsa-*` and `sk-ssh-ed25519@openssh.com` lines stay unreadable, and an `@cert-authority` line can't be validated: paramiko ships no key classes for the security-key variants and no CA-signature API. Support waits on paramiko, so nothing is scheduled. [Host key verification](host-key-verification.md) records what each mode does with such a line today.
 
 ## Compatibility notes
 
