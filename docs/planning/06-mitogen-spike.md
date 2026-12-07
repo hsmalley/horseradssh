@@ -128,6 +128,60 @@ covering listeners plus either back end plus in-flight handshakes (host
 `pid_max` is 4194304, so the limit is a safety net, not a budget). After
 the fix, N=1000 connected 1000/1000.
 
+## Scaling to 2000: Both back ends, one fleet
+
+Recorded 2026-12-07 on a 2000-listener fleet (127.0.0.1:22000-23999),
+both back ends run back to back against the same listeners so the
+comparison shares a session. Fleet brought up in 15.8 s; the PID ceiling
+is now `5*count+1024` = 11024.
+
+| Metric at N=2000             | Paramiko  | Mitogen                  |
+| ---------------------------- | --------- | ------------------------ |
+| Connect wall (seconds)       | 6.016     | 25.144 / 26.864 (2 runs) |
+| `hostname` fan-out (seconds) | 1.395     | 2.701 / 3.602 (2 runs)   |
+| Connected                    | 2000/2000 | 2000/2000                |
+| Control-node threads         | 2123      | 36                       |
+| Control-node fds             | 2004      | 4072                     |
+| Control-node RSS (MB)        | 248       | 87                       |
+| Target PIDs, peak            | 6005      | 10009 of 11024           |
+| Target memory, peak          | 4.35 GB   | 36.9 GB                  |
+
+**Verified facts:**
+
+- Both back ends connected 2000/2000 with zero failures.
+- The flat-thread claim holds at 2000: Mitogen stayed at 36 threads
+  (same as N=10, 100, 500, 1000) while Paramiko continued its
+  thread-per-connection climb, 1123 at N=1000 to 2123 at N=2000.
+- Target session cost holds: (10009 - 2000 listeners) / 2000 = 4.00
+  PIDs per session, matching the 4.03 measured at N=500. The
+  `5*count+1024` ceiling clears it with ~10% headroom.
+- **Target-side memory is the new cost signal:** 36.9 GB peak for
+  Mitogen against 4.35 GB for Paramiko—about 18.4 MB of resident
+  interpreter per host versus ~1.8 MB per idle session, roughly 8.5x.
+  The control node never saw pressure (54 GB stayed available).
+- Clean teardown held at 2000: the container fell back to 2002 PIDs and
+  ~0.7 GB once the run ended.
+
+**Inference, labeled:**
+
+- Mitogen's connect grew slightly faster than linearly (10.64 s at N=1000 to
+  25.14-26.86 s at N=2000, a 2.4-2.5x step for 2x the hosts; per-host
+  wall 10.6 ms to 12.6 ms) while Paramiko stayed linear (2.933 s to
+  6.016 s, 2.05x). Likely cause is the 32 connect workers bootstrapping
+  into a target that already holds thousands of interpreters, plus the
+  extra memory traffic—not measured separately.
+- The fan-out walls are drain-loop dominated, not per-host latency:
+  p50 and p95 per reply were 0.000 s at N=2000 while one straggler took
+  2.31 s. Read 2.7-3.6 s as "the last reply plus O(N) sequential
+  polling in the harness," not as a 1.8 ms per-host cost.
+
+**Opinion:** at 2000 the trade is starker, not softer. Paramiko is 4x
+faster to connect and 2x faster to fan out while costing the target an
+eighth of the memory; Mitogen's only growing advantage is on the control
+node, where it now uses 36 threads and 87 MB against Paramiko's 2123
+threads and 248 MB. On a control node that's not thread-starved, none
+of that buys anything yet—criterion 3 still has to.
+
 ## Target-side interpreter lifetime
 
 - **Verified fact:** a clean run leaves no interpreter behind—a clean N=20
@@ -178,4 +232,8 @@ worker process so broker state never leaks between rows.
    `known_hosts`, since Mitogen drives the OpenSSH binary rather than
    Paramiko's in-process transport.
 3. N=5000: the flat thread count makes Mitogen the plausible candidate for
-   the size the Paramiko thread ceiling blocked.
+   the size the Paramiko thread ceiling blocked. The 2000 row above is the
+   first step on that ladder; target memory (36.9 GB at 2000) extrapolates
+   to ~92 GB at 5000 on this host's 62 GB, so the target interpreter
+   footprint—not the control node—becomes the wall before the thread
+   count does (**Inference:** linear extrapolation, never measured).
