@@ -404,7 +404,11 @@ def connection_worker(
             try:
                 timeout = sshconfig.get("connecttimeout")
                 if timeout:
-                    timeout = float(timeout)
+                    # OpenSSH reads ConnectTimeout 0 as "no timeout"; a socket
+                    # timeout of 0.0 is non-blocking and fails every
+                    # non-loopback dial, so 0 must normalize to None
+                    # (create_connection then waits on the OS default)
+                    timeout = float(timeout) or None
             except Exception as e:
                 logging.getLogger("radssh").error(
                     'Invalid ConnectTimeout value "%s" ignored: %s', timeout, e

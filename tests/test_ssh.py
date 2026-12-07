@@ -1568,6 +1568,22 @@ def test_connection_worker_closes_the_transport_when_authentication_raises(monke
     assert t.closed
 
 
+@pytest.mark.parametrize(
+    "configured, expected_timeout",
+    [("0", None), ("0.0", None), ("5", 5.0), ("garbage", None), (None, None)],
+)
+def test_connection_worker_resolves_connecttimeout(monkeypatch, configured, expected_timeout):
+    # Pre-fix: "0" passed the truthiness test and reached
+    # create_connection(timeout=0.0) - a NON-blocking connect that fails
+    # every non-loopback dial (EINPROGRESS), while OpenSSH reads
+    # ConnectTimeout 0 as "no timeout". 0/0.0 now normalize to None (the OS
+    # default); garbage keeps the existing warn-and-None fallback
+    records, auth, _ = _worker_env(monkeypatch)
+    config = {"connecttimeout": configured} if configured is not None else {}
+    ssh.connection_worker("cw-to", "192.0.2.8", auth, sshconfig=config)
+    assert records["create"] == [(("192.0.2.8", 22), expected_timeout)]
+
+
 def test_connection_worker_tunnel_defaults_pin_peer_channel_and_wiring(monkeypatch):
     # Tunnel branch with nothing configured: the label IS the peer, the
     # default known_hosts files are the ones read, verification and
