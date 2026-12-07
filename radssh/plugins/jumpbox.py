@@ -10,7 +10,6 @@
 #
 """Jumpbox support - allow connections to be made through paramiko connections via tunneling"""
 
-import getpass
 from collections.abc import Iterable, Iterator
 from typing import Any
 
@@ -19,6 +18,7 @@ import paramiko
 import radssh.ssh as ssh
 import radssh.star_commands as star
 from radssh.authmgr import AuthManager
+from radssh.console import user_input, user_password
 
 init_data: dict[str, Any] = {}
 
@@ -88,8 +88,8 @@ def add_jumpbox(host: str) -> None:
         while not t.is_authenticated() and retries > 0:
             # Try interactive password authentication
             print(f"Failed to authenticate to Jumpbox ({host})")
-            jb_user = input(f"Enter username for [{host}]: ")
-            jb_passwd = getpass.getpass(f"Enter password for {jb_user}@{host}: ")
+            jb_user = user_input(f"Enter username for [{host}]: ")
+            jb_passwd = user_password(f"Enter password for {jb_user}@{host}: ")
             # The typed password is the credential this loop exists for;
             # ssh_config owns key policy (IdentitiesOnly/IdentityFile are
             # honored in authenticate()), so no key flags are passed here.

@@ -38,7 +38,7 @@ import paramiko
 
 from . import config, known_hosts
 from .authmgr import AuthManager
-from .console import RadSSHConsole, new_console_queue, user_password
+from .console import RadSSHConsole, new_console_queue, user_input, user_password
 from .dispatcher import Dispatcher, UnfinishedJobs
 from .ipmatch import glob_addresses, parse_address, parse_network, peer_address
 from .keepalive import KeepAlive, ServerNotResponding
@@ -1423,7 +1423,7 @@ class Cluster:
                 cmd = cmd.replace(v, auto_vars[v])
             else:
                 if v not in self.user_vars:
-                    x = input(f"Missing variable setting for {v}\nEnter value : ")
+                    x = user_input(f"Missing variable setting for {v}\nEnter value : ")
                     self.user_vars[v] = x
                 cmd = cmd.replace(v, self.user_vars[v])
 

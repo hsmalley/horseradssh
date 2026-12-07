@@ -1454,6 +1454,22 @@ def test_prep_command_substitutes_digit_bearing_user_vars():
         cluster.close_connections()
 
 
+def test_prep_command_prompts_for_a_missing_user_var(monkeypatch):
+    # The %var% prompt goes through console.user_input (holding the console
+    # mutex), so it cannot interleave with console output (F-023)
+    from radssh.console import RadSSHConsole, monochrome
+
+    monkeypatch.setattr("builtins.input", lambda _prompt: "typed")
+    cluster = ssh.Cluster(
+        [], console=RadSSHConsole(formatter=monochrome), defaults={"ssh_config": ""}
+    )
+    try:
+        cluster.connections = {"node1": object()}
+        assert cluster.prep_command("echo %host1%", "node1") == "echo typed"
+    finally:
+        cluster.close_connections()
+
+
 # --- mutation-audit survivors: connection_worker --------------------------
 # 184 survivors: 183 killed by the tests below, 1 equivalent -
 # check_host_key = None for False, consumed by truthiness only (and one

@@ -42,7 +42,14 @@ import paramiko
 
 from . import config, known_hosts, ssh, version
 from .authmgr import AuthManager
-from .console import RadSSHConsole, ansi_supported, monochrome, new_console_queue, user_password
+from .console import (
+    RadSSHConsole,
+    ansi_supported,
+    monochrome,
+    new_console_queue,
+    user_input,
+    user_password,
+)
 from .results import normal_completion
 
 # star is the star_commands module, or a NullStarCommands fallback instance
@@ -226,7 +233,7 @@ def shell(
                     print("and requires explicit confirmation before running.")
                     print("Please double check all parameters, just to be sure...")
                     print("   >>>", cmd)
-                    confirm = input("Enter '100%' if completely sure: ")
+                    confirm = user_input("Enter '100%' if completely sure: ")
                     if confirm != "100%":
                         continue
             args = cmd.split()
@@ -699,7 +706,7 @@ def radssh_shell_main() -> None:
                 except AttributeError:
                     pass
         try:
-            connect_list = input("Enter a list of connection destinations: ").split()
+            connect_list = user_input("Enter a list of connection destinations: ").split()
         except EOFError:
             connect_list = []
     else:

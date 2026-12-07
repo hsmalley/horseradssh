@@ -35,6 +35,7 @@ import threading
 import traceback
 from typing import Any
 
+from .console import user_input
 from .plugins import StarCommand
 from .results import safe_host_component
 from .ssh import USER_VAR_PATTERN, CommandResult
@@ -393,7 +394,7 @@ def star_vars(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
             print(f"{args[0]} is currently set to [{cluster.user_vars[args[0]]}]")
         else:
             print(f"{args[0]} is currently not set")
-        cluster.user_vars[args[0]] = input(f'Enter new setting for "{args[0]}" : ')
+        cluster.user_vars[args[0]] = user_input(f'Enter new setting for "{args[0]}" : ')
 
 
 def star_chunk(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
