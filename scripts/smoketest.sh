@@ -22,12 +22,21 @@ fail() {
     exit 1
 }
 
-# find, not ls: SC2012, and dist/ names here are version-templated anyway
-wheel=$(find dist -maxdepth 1 -name 'horseradssh-*.whl' -print -quit 2>/dev/null || true)
+# find, not ls: SC2012, and dist/ names here are version-templated anyway.
+# Exactly one of each: -print -quit took the first NAME match, so a stale
+# artifact from an earlier build passed its leg in place of the freshly
+# built one (seen at 2.3.0 - a leftover 2.2.2 wheel was installed and booted
+# while the new wheel went untested). Ambiguous is now a failure, not a
+# silent pick.
+wheel=$(find dist -maxdepth 1 -name 'horseradssh-*.whl' | sort)
 [ -n "$wheel" ] || fail "no wheel in dist/ - run 'uv build'"
+[ "$(printf '%s\n' "$wheel" | wc -l)" -eq 1 ] \
+    || fail "more than one wheel in dist/ (stale build?) - keep exactly the one under test"
 [ -x dist/horseradssh ] || fail "no dist/horseradssh - run 'make binary'"
-bundle=$(find dist -maxdepth 1 -name 'horseradssh-offline-*.tar.gz' -print -quit 2>/dev/null || true)
+bundle=$(find dist -maxdepth 1 -name 'horseradssh-offline-*.tar.gz' | sort)
 [ -n "$bundle" ] || fail "no offline bundle in dist/ - run 'make offline'"
+[ "$(printf '%s\n' "$bundle" | wc -l)" -eq 1 ] \
+    || fail "more than one offline bundle in dist/ (stale build?) - keep exactly the one under test"
 
 echo "==> wheel: clean-venv install of $wheel"
 uv venv --python "$PYVER" "$work/venv" >/dev/null || fail "wheel: venv creation failed"
