@@ -10,7 +10,7 @@ This guide shows you how to install HorseradSSH in a fresh environment, in a vir
 
 ## Supported Python versions
 
-The supported range is Python 3.14+ with Paramiko 4 or 5, verified on Python 3.14.10 with Paramiko 5.1.0. Installers enforce it from `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4,<6`). Older interpreters are refused at install time instead of failing at runtime.
+The supported range is Python 3.14+ with Paramiko 4 or 5, verified on Python 3.14 and 3.15 with Paramiko 5.1.0. Installers enforce it from `pyproject.toml` (`requires-python = ">=3.14"`, `paramiko>=4,<6`). Older interpreters are refused at install time instead of failing at runtime.
 
 | Component             | Status                                                                                                                                                                                                                                               |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

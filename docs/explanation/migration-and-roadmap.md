@@ -1,8 +1,10 @@
 # Migration and roadmap
 
-HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this page records what changed in 1.3.x, what's deprecated, and where HorseradSSH is headed.
+HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this page records the 1.3.0 baseline the fork was built on, what's deprecated, and where HorseradSSH is headed. The current release is 2.2.2: [CHANGELOG.md](../CHANGELOG.md) carries the itemized record and [RELEASE_NOTES.md](../RELEASE_NOTES.md) the highlights.
 
-## 1.3.0 (current)
+## 1.3.0 baseline (never released)
+
+Never tagged and never published. The fork shipped this baseline as the 2.0.0 release, so the changes below reached users there.
 
 - Dropped Python 2 support. That release declared a Python 3.5+ floor. The pre-fork code ran on Python 3.10 and 3.11, while the HorseradSSH tree requires Python 3.14+ (see [Compatibility notes](#compatibility-notes)).
 - Added ed25519 key support.
@@ -14,7 +16,7 @@ HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this
 - `*add` handles URI-style `user@host:port`.
 - `*result` supports `>` and `>>` for saving to a local file.
 
-## 1.x → 2.0 (planned)
+## 1.x → 2.0 (landed)
 
 - ~~`radssh.hostkey` module will be removed.~~ Removed in the HorseradSSH fork. Use `radssh.known_hosts` (already the default).
 - ~~`include_agent` and `include_userkeys` parameters to `AuthManager` will be removed.~~ Removed after 2.0.0. Use `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`).
@@ -23,7 +25,7 @@ HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this
 
 ## 1.1.x and earlier
 
-- Python 2 support removed in 1.3.0. For Python 2, use version 1.1.2.
+- Python 2 support was dropped in the 1.3.0 baseline, which shipped as the 2.0.0 release. For Python 2, use version 1.1.2.
 - `hostkey.verify` and `hostkey.known_hosts` are obsolete. Use OpenSSH config (`StrictHostKeyChecking`, `UserKnownHostsFile`).
 
 ## Modernization status
@@ -47,6 +49,6 @@ The open-work list (`docs/TODO.md`) holds work in flight. Items that are neither
 
 ## Compatibility notes
 
-- Verified on Python 3.14.10 with Paramiko 5.1.0; the supported range is Python 3.14+ with Paramiko 4 or 5, declared in `pyproject.toml` (`requires-python`, `paramiko>=4,<6`).
+- Verified on Python 3.14 and 3.15 with Paramiko 5.1.0; the supported range is Python 3.14+ with Paramiko 4 or 5, declared in `pyproject.toml` (`requires-python`, `paramiko>=4,<6`).
 - Pre-modernization checkouts (the audit's subject) don't run on Python 3.12+ or Paramiko 4/5: they import `imp` and read `paramiko.__version_info__`/`DSSKey`. Those fixes were the first modernization work in this fork.
 - Older 1.x versions work on Python 3.3+ and should be considered unmaintained.

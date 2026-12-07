@@ -37,7 +37,7 @@ Verify the installation. Run `python -m radssh` (not `python -m radssh.shell`). 
 
 ```text
 RadSSH Runtime Information Report
-Package RadSSH 1.3.0 from (.../radssh/__init__.py)
+Package RadSSH 2.2.2 from (.../radssh/__init__.py)
   Using Paramiko  5.1.0 from ...
   ...
 ```

@@ -18,7 +18,7 @@ uv venv && uv pip install .
 
 ### What Python versions does RadSSH support?
 
-Python 3.14 or newer, with Paramiko 4 or 5—installers refuse anything older at install time. The exact matrix, including what older interpreters do, is in [Install how-to](../how-to/install.md#supported-python-versions). Python 2 was dropped in 1.3.0; version 1.1.2 is the last release that runs on Python 2.
+Python 3.14 or newer, with Paramiko 4 or 5—installers refuse anything older at install time. The exact matrix, including what older interpreters do, is in [Install how-to](../how-to/install.md#supported-python-versions). Python 2 was dropped in the 1.3.0 baseline, which shipped as the 2.0.0 release; version 1.1.2 is the last published release that runs on Python 2.
 
 ### Does RadSSH work on Windows?
 
