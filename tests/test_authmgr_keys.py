@@ -162,6 +162,29 @@ def test_main_dumps_an_authfile_without_a_login_username(tmp_path, capsys):
     assert authmgr.default_username() in str(dumped)
 
 
+def test_pushkey_quotes_the_comment_for_the_remote_shell(tmp_path, monkeypatch):
+    # Pre-fix: the user@hostname comment was interpolated inside the remote
+    # command's double quotes - a quote, $, or backtick in either would be
+    # evaluated by the REMOTE shell on every host (F-035)
+    import shlex
+
+    import radssh.plugins.ssh_key as ssh_key
+
+    keyfile = tmp_path / "id_rsa"
+    paramiko.RSAKey.generate(1024).write_private_key_file(str(keyfile))
+    monkeypatch.setattr(ssh_key.getpass, "getuser", lambda: "me")
+    monkeypatch.setattr(ssh_key.socket, "gethostname", lambda: 'evil$(id)"host')
+    sent = []
+
+    class _Cluster:
+        def run_command(self, cmd, *args, **kwargs):
+            sent.append(cmd)
+
+    ssh_key.push_key(_Cluster(), None, "*pushkey", str(keyfile))
+    assert len(sent) == 1
+    assert shlex.quote('me@evil$(id)"host') in sent[0]
+
+
 def test_pushkey_reports_a_bad_key_without_crashing(tmp_path, capsys):
     # _importKey returns an exception object on failure: push_key must
     # report it, not call k.get_name() on it (AttributeError)

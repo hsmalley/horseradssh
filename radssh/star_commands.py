@@ -219,6 +219,7 @@ def star_get(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
     # the cap is suspended for the transfer. The settings context manager
     # restores both values even if a transfer fails
     with cluster.settings(output_mode="off", **{"quota.byte_limit": 0}):
+        used: set[str] = set()
         for filename in args:
             print(f"Getting {filename}...")
             namepart = os.path.split(filename)[1]
@@ -227,6 +228,14 @@ def star_get(cluster: Any, logdir: Any, cmdline: Any, *args: Any) -> None:
                 # directory (or its parent) raised mid-collection
                 print(f"Skipping {filename}: no file name to save as")
                 continue
+            # Two source paths with one basename collect as distinct files:
+            # a silent overwrite would eat the evidence *get exists to gather
+            candidate, n = namepart, 1
+            while candidate in used:
+                n += 1
+                candidate = f"{namepart}.{n}"
+            used.add(candidate)
+            namepart = candidate
             # Quote at composition: a path next to a shell metacharacter
             # must reach the remote cat() as one argument, never as more command
             res = cluster.run_command("cat " + shlex.quote(filename))
