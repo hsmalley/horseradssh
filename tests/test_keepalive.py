@@ -1,6 +1,9 @@
 """KeepAlive ping: ACK resets the counter, silence trips ServerNotResponding,
 and the completion_event slot is always given back."""
 
+import logging
+import threading
+
 import pytest
 
 from radssh.keepalive import KeepAlive, ServerNotResponding
@@ -58,6 +61,36 @@ def test_restore_puts_back_a_preexisting_event():
     assert t.completion_event is not sentinel  # slot taken while pinging
     ka.restore()
     assert t.completion_event is sentinel
+
+
+def test_a_live_prior_event_warns_before_the_slot_is_taken(caplog):
+    # The warning names the real conflict - an Event another waiter
+    # installed (paramiko's wait=True global_request or rekey) - with the
+    # whole message, so a later wording change cannot pass on a substring
+    prior = threading.Event()
+    t = _Transport(prior_event=prior)
+    with caplog.at_level(logging.WARNING):
+        ka = KeepAlive(t)
+    assert [record.getMessage() for record in caplog.records] == [
+        "KeepAlive: transport host1 completion_event already in use by another waiter"
+    ]
+    ka.restore()
+    assert t.completion_event is prior
+
+
+def test_a_paramiko_shaped_empty_slot_is_not_another_waiter(caplog):
+    # History: paramiko's Transport carries completion_event = None from
+    # __init__ on, so the old slot-present test read the empty slot as a
+    # second waiter and warned on every exec_command - radssh.log filled
+    # with a claim that was false. None means nobody is waiting.
+    t = _Transport()
+    t.completion_event = None
+    with caplog.at_level(logging.WARNING):
+        ka = KeepAlive(t)
+    assert caplog.records == []
+    # and the empty slot goes back exactly as it was found
+    ka.restore()
+    assert t.completion_event is None
 
 
 def test_restore_removes_the_slot_keepalive_added():

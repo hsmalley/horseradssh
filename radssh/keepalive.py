@@ -77,9 +77,13 @@ class KeepAlive:
         self.transport = transport
         self.threshold = threshold
         # Save the slot this overwrites so restore() can put it back: the
-        # transport must not keep a foreign Event after the command ends
+        # transport must not keep a foreign Event after the command ends.
+        # paramiko's slot EXISTS from Transport.__init__ on (as None), so
+        # "another waiter" is a live Event, not a present attribute - the
+        # old attribute test read the empty slot as a second waiter and
+        # warned on every exec_command.
         self._prior_event = getattr(transport, "completion_event", _ABSENT)
-        if self._prior_event is not _ABSENT:
+        if self._prior_event is not _ABSENT and self._prior_event is not None:
             logging.getLogger("radssh").warning(
                 "KeepAlive: transport %s completion_event already in use by another waiter",
                 getattr(transport, "name", "?"),
