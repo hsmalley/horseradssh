@@ -152,6 +152,11 @@ class _Chan:
         return item
 
     def send(self, data):
+        # paramiko Channel.send() may write fewer bytes than given and the
+        # caller discarded the count - model the worst case (one byte lands)
+        self.sent.append(data[:1])
+
+    def sendall(self, data):
         self.sent.append(data)
 
 
@@ -195,6 +200,9 @@ def test_posix_shell_sends_stdin_to_the_channel(monkeypatch, capsys):
     # session - TextIOWrapper.read() there can raise or desync select)
     monkeypatch.setattr(star_tty.os, "read", lambda fd, n: b"ls -l\n")
     star_tty.posix_shell(chan, "UTF-8")
+    # Pre-fix: the relay used chan.send() (paramiko: may write fewer bytes
+    # than given, count discarded) so keystrokes truncated; _Chan.send now
+    # models that worst case and sendall() must carry the full buffer
     assert chan.sent == [b"ls -l\n"]
 
 
