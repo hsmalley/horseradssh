@@ -82,9 +82,17 @@ def load(filename: str) -> KnownHosts:
                 # connect with a traceback unrelated to the host key; OpenSSH
                 # reads known_hosts byte-oriented and would see a garbage
                 # comment only
-                logging.getLogger("radssh.keys").info(
-                    f"Unable to load known_hosts from {filename}: {str(e)}"
-                )
+                logger = logging.getLogger("radssh.keys")
+                if stat_key is None:
+                    # Routine: the file simply is not there (fresh account;
+                    # /etc/ssh/ssh_known_hosts is optional). Missing is not
+                    # a trust event - keep it at info
+                    logger.info(f"Unable to load known_hosts from {filename}: {str(e)}")
+                else:
+                    # The file EXISTS but could not be loaded: the trust
+                    # store is silently empty, so accept-new would TOFU every
+                    # host in the fleet - a trust event, not a routine skip
+                    logger.error(f"Unable to load known_hosts from {filename}: {str(e)}")
                 _loaded_files[filename] = KnownHosts()
                 _loaded_files[filename]._filename = filename
             _loaded_stats[filename] = stat_key

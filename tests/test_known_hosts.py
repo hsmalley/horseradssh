@@ -5,6 +5,7 @@ matching_keys.
 """
 
 import base64
+import logging
 import os
 import shutil
 import stat
@@ -1259,3 +1260,35 @@ def test_load_survives_a_non_utf8_known_hosts(tmp_path):
     path.write_bytes(b"# caf\xe9 comment\n")
     store = kh.load(str(path))
     assert list(store.matching_keys("h.test", 22)) == []
+
+
+def test_load_missing_known_hosts_stays_quiet(tmp_path, caplog):
+    # A missing trust store is routine (fresh accounts; /etc/ssh/ssh_known_hosts
+    # is optional): it must not shout ERROR at first contact, while still
+    # yielding a usable empty store
+    import radssh.known_hosts as kh
+
+    with caplog.at_level(logging.DEBUG, logger="radssh.keys"):
+        store = kh.load(str(tmp_path / "absent"))
+    assert list(store.matching_keys("h.test", 22)) == []
+    keys_records = [r for r in caplog.records if r.name == "radssh.keys"]
+    assert not any(r.levelno >= logging.ERROR for r in keys_records)
+
+
+def test_load_unreadable_known_hosts_logs_error(tmp_path, caplog):
+    # Pre-fix: a known_hosts that exists but cannot be loaded degraded the
+    # session to an empty trust store with one info line - with
+    # StrictHostKeyChecking=accept-new every host then looks brand-new and is
+    # accepted automatically, fleet-wide TOFU on a permission-broken file.
+    # A trust-store load failure must log at error (decision D2: log-only)
+    import radssh.known_hosts as kh
+
+    with caplog.at_level(logging.DEBUG, logger="radssh.keys"):
+        # a directory: stat succeeds, reading it as a file cannot
+        store = kh.load(str(tmp_path))
+    assert list(store.matching_keys("h.test", 22)) == []
+    assert any(
+        r.levelno == logging.ERROR and "Unable to load" in r.getMessage()
+        for r in caplog.records
+        if r.name == "radssh.keys"
+    )
