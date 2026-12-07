@@ -39,6 +39,7 @@ HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this
 The open-work list (`docs/TODO.md`) holds work in flight. Items that are neither open nor closed live here instead, so a reader sent by a reference page finds a record rather than a dead end.
 
 - **Missing host-key types.** `sk-ecdsa-*` and `sk-ssh-ed25519@openssh.com` lines stay unreadable, and an `@cert-authority` line can't be validated: paramiko ships no key classes for the security-key variants and no CA-signature API. Support waits on paramiko, so nothing is scheduled. [Host key verification](host-key-verification.md) records what each mode does with such a line today.
+- **MCP server.** Wish-listed and deferred (decision D8, recorded 2026-12-02 in the planning tree, retired 2026-12-07 with its history in git): it carries no phase, and whether it ships in-tree or as a separate package stays undecided. `radssh.results.HostResult` is the result model such an agent front end would read.
 
 ## Compatibility notes
 

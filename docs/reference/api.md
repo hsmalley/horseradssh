@@ -134,7 +134,7 @@ Exception raised by `async_results()` when results stop arriving from the queue;
 
 ## `radssh.results.HostResult`
 
-Frozen per-host record: the result model for scripts and the deferred MCP server. Built from a `(host, JobSummary)` pair with `HostResult.from_job(host, job)`; the wire types are unchanged.
+Frozen per-host record: the result model for scripts and the [deferred MCP server](../explanation/migration-and-roadmap.md#deferred-work-and-known-gaps). Built from a `(host, JobSummary)` pair with `HostResult.from_job(host, job)`; the wire types are unchanged.
 
 | Field         | Meaning                                                                                                  |
 | ------------- | -------------------------------------------------------------------------------------------------------- |
