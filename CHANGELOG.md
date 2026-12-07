@@ -4,6 +4,12 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-07
+
+The optional Mitogen transport back end round: behind `transport_backend=mitogen`, exec + streaming runs over one persistent python3 per target (opt in with `pip install 'horseradssh[mitogen]'` and a python3 on each target; paramiko stays the default and the floor), file transfer dials paramiko per host, and whatever ends the process stops the broker. Under it: transport calls route through a back end seam, the release pipeline splits into Verify and Release so a tag ships only what Verify already proved green, and the 2.2.2 mutation-survivor triage closes with tests that compare whole messages. A final review pass over the round found four defects—three in the shipped code, each pinned by a regression test, and one in the pre-release smoke gate, which had installed a stale wheel in place of the one under test. Suite at release: 834 passed, 92% combined coverage, `mypy --strict`, ruff, and the full pre-commit suite clean.
+
+- **A review pass over the round found four defects:** every command logged a false `KeepAlive: ... completion_event already in use by another waiter`—paramiko's `Transport` carries `completion_event = None` from `__init__` on, so the slot-present test read an empty slot as a second waiter and radssh.log grew one false claim per `exec_command`; the warning now fires only over a live Event. `*add` built its sub-cluster without the parent's back end (`*mux` and `*tunnel` hand theirs over): with `transport_backend=mitogen` each `*add` started a second broker, armed its exit hooks again, and left the merged sessions outside the bookkeeping that releases the broker. And the same merge read `connect_timings[k]` for every merged host, where a connect abandoned by Ctrl-C parks in connections with no timing recorded—`*add` died mid-merge on a KeyError over half-added hosts; the read falls back to `status()`'s `-1`. And the pre-release smoke gate could test a stale artifact in place of the freshly built one—`find -print -quit` takes the first name match, so with a leftover `horseradssh-2.2.2-*.whl` in `dist/` the wheel leg installed and booted that one while the new wheel went unchecked (found exactly that way while smoke-testing 2.3.0); the gate now refuses an ambiguous `dist/` instead of silently picking. The three code defects are pinned by tests—the false warning absent over a paramiko-shaped slot and present (whole message) over a live Event, the shared back end at the `*add` construction, and the abandoned-connect merge—and the gate change is verified by running it both ways (refuses with two wheels present, passes with one). Suite: 834 passed.
+
 - **File transfer crosses to a `mitogen` session:** `Cluster.sftp` used to
   skip every non-paramiko session silently, so `*sftp`/`*push`/`*tar` on a
   `mitogen` cluster moved zero files and said nothing (the characterization
@@ -131,6 +137,8 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 - **The open-work list is criteria only:** the Mitogen decision record (measured crossover, N=1000 envelope, per-host footprint) moved to `docs/explanation/migration-and-roadmap.md` (section "Optional transport back end"), and `docs/TODO.md` now carries acceptance criteria and pointers where it carried narration. The closed triage numbers it repeated were already recorded in this file, and its "Feature status" paragraph duplicated them a second time.
 
 - **The developer loop gets its gaps named:** `benchmarks/sshd_fleet.sh` exits up front with a clear message when podman is missing instead of dying mid-setup, and `make quick` offers a fast inner loop (ruff plus `pytest TESTS=...`) beside the full hook suite. The project `AGENTS.md` now carries a definition of done and the rule that a gate that can't run is named in the commit body rather than silently skipped.
+
+Highlights: [RELEASE_NOTES.md → 2.3.0](RELEASE_NOTES.md#horseradssh-230)
 
 ## [2.2.2] - 2026-12-07
 

@@ -4,6 +4,43 @@ Highlights of each release: the breaking changes, security fixes, and major
 features—the skim layer. The itemized work done between releases lives in
 [CHANGELOG.md](CHANGELOG.md); finer-grained detail stays in git history.
 
+## HorseradSSH 2.3.0
+
+Released 2026-12-07. The optional Mitogen transport back end round:
+exec + streaming past the measured command crossover behind one
+persistent python3 per target, with paramiko staying the default and
+the floor (834 passing, 92% combined coverage, `mypy --strict` and the
+full pre-commit suite clean).
+
+- **The optional Mitogen back end (`transport_backend=mitogen`):** one
+  persistent python3 interpreter per target, reached through one ssh
+  client per target, so commands skip the SSH handshake at fleet
+  scale. Opt in per session with `transport_backend=mitogen` (needs
+  `pip install 'horseradssh[mitogen]'` and a python3 on each target);
+  authentication is keys and ssh-agent only - there is no password
+  path - host keys are verified by ssh against known_hosts, and
+  initial input goes to the command's stdin (no interactive stdin).
+  File transfer (`*sftp`, `*push`, `*propagate`) dials paramiko per
+  host, and `*tty` shells stay paramiko's. Whatever ends the process
+  stops the broker (normal exit, exception, Ctrl-C, SIGTERM, SIGHUP),
+  so its ssh children die through Mitogen's reaper instead of
+  lingering on the targets.
+- **Transport calls route through a back end seam:** connect, exec,
+  the force_tty step, close, and shutdown dispatch through one
+  `TransportBackend` protocol - the default paramiko path is
+  unchanged, and a second transport now plugs in at one place.
+- **Releases ship only what Verify proved green:** the CI matrix
+  (Verify) runs on pushes and pull requests; the tag-only Release
+  workflow builds the wheel, sdist, SBOM, and standalone binaries and
+  refuses to ship a commit Verify has not green-lit. A release no
+  longer runs the same matrix twice.
+- **Review-round fixes:** no more false "completion_event already in
+  use" warning on every command, `*add` shares the session's transport
+  back end instead of starting a second one, `*add` merges a host
+  whose connect was abandoned instead of dying on a KeyError, and the
+  pre-release smoke gate refuses a stale artifact in `dist/` instead of
+  testing it in place of the freshly built one.
+
 ## HorseradSSH 2.2.2
 
 Released 2026-12-07. The bug-fix round from a line-by-line code

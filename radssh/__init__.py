@@ -13,7 +13,7 @@
 HorseradSSH - SSH parallel pseudo-shell and toolkit (a spicier & faster radssh)
 """
 
-version_info = (2, 2, 2)
+version_info = (2, 3, 0)
 version = ".".join([str(x) for x in version_info])
 
 __author__ = "Hugh Smalley"
