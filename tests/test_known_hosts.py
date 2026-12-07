@@ -536,6 +536,12 @@ def test_checkhostip_checks_the_configured_target_not_the_jump_host(tmp_path):
         kh.verify_transport_key(t, "web1.example.org", 22, sshconfig)
 
 
+# The next two tests pin EFFICIENCY through private state (the _index size,
+# the from_line parse count). AGENTS.md says never assert private
+# implementation and puts efficiency claims in benchmarks/ - accepted here
+# deliberately (F-042): unbounded memory growth on lookup misses has no
+# behavioral oracle, and each test's correctness half (a new key after add()
+# is found) is plain behavior.
 def test_repeated_misses_do_not_grow_the_index(tmp_path):
     # _index is a defaultdict - READING it for a missing host creates the
     # key, so distinct misses must not grow the table for the session's life
