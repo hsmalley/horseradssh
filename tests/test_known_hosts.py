@@ -226,7 +226,7 @@ def test_verify_transport_key_messages_show_one_based_line_numbers(tmp_path):
 
 
 def test_verify_transport_key_refuses_a_revoked_key(tmp_path):
-    # Security review FIND-01: an @revoked line names a key that must never
+    # An @revoked line names a key that must never
     # be accepted again, however perfect its fingerprint match is. Before
     # this check the exact match returned "already present" and the
     # connection proceeded - revocation silently did nothing.

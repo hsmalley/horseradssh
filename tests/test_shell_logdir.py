@@ -1,4 +1,4 @@
-"""Session artifacts are private regardless of the ambient umask (FIND-04).
+"""Session artifacts are private regardless of the ambient umask.
 
 A default desktop umask (022) leaves the session logdir 0755 and every file
 in it - command log, out/err logs, tapes, *get output - 0644, world-readable
