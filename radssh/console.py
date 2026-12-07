@@ -112,16 +112,19 @@ class RadSSHConsole:
             formatter = colorizer if ansi_supported() else monochrome
         self.formatter = formatter
         self.quietmode = False
-        self.background_thread = threading.Thread(
-            target=self.console_thread, args=(), daemon=True, name="Console Output"
-        )
-        self.background_thread.start()
 
         def limit_deque() -> deque[str]:
             return deque[str]([], retain_recent)
 
+        # The state console_thread reads must exist before it runs: a queue
+        # item consumed during construction used to hit a missing attribute
+        # (swallowed by the thread's reporter) and lose its history entry
         self.retain_recent = retain_recent
         self.recent_history: defaultdict[str, deque[str]] = defaultdict(limit_deque)
+        self.background_thread = threading.Thread(
+            target=self.console_thread, args=(), daemon=True, name="Console Output"
+        )
+        self.background_thread.start()
 
     def quiet(self, enable: bool = True) -> bool:
         """Set (or clear) console quietmode. Returns prior setting."""
