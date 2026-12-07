@@ -1551,6 +1551,23 @@ def _worker_env(monkeypatch, config=None, verify=None, kh=None):
     return records, auth, kh
 
 
+def test_connection_worker_closes_the_transport_when_authentication_raises(monkeypatch):
+    # Pre-fix: only the handshake/host-key phase was guarded, so anything
+    # auth raised (socket reset mid-auth, TimeoutError, Ctrl-C) propagated
+    # with t still open - a leaked socket + transport thread per host,
+    # unreachable from cluster.connections for close_connections() to reap
+    records, auth, _ = _worker_env(monkeypatch)
+
+    def boom(t, cfg):
+        raise RuntimeError("auth exploded")
+
+    auth.authenticate = boom
+    with pytest.raises(RuntimeError):
+        ssh.connection_worker("cw-auth", "192.0.2.7", auth, sshconfig={})
+    (t,) = records["transport"]
+    assert t.closed
+
+
 def test_connection_worker_tunnel_defaults_pin_peer_channel_and_wiring(monkeypatch):
     # Tunnel branch with nothing configured: the label IS the peer, the
     # default known_hosts files are the ones read, verification and

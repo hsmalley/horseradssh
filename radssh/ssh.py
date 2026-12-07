@@ -487,7 +487,14 @@ def connection_worker(
             logger.error("SSH handshake with %s failed: %r", host, e)
         raise
     # After connection and passing host key verification, now try to authenticate
-    auth.authenticate(t, sshconfig)
+    try:
+        auth.authenticate(t, sshconfig)
+    except BaseException:
+        # Same contract as the handshake block above: nobody else holds a
+        # reference to t yet, so close here or the socket + transport thread
+        # leak past close_connections() with no owner left to reap them
+        t.close()
+        raise
     return t
 
 
