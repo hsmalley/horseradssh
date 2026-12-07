@@ -75,6 +75,10 @@ dev = [
     # manual and local by design - far too slow for CI.
     "mutmut>=3.10",
     "diff-cover>=9",
+    # Optional transport back end (tests/test_mitogen_backend.py). Never a
+    # runtime dependency of the package - see [project.optional-dependencies]
+    # - but the suite that pins it must run in CI rather than skip there.
+    "mitogen>=0.3.55,<0.4",
 ]
 
 [tool.pytest.ini_options]
@@ -180,6 +184,8 @@ module = [
     "radssh.keepalive",
     "radssh.setup",
     "radssh.__main__",
+    "radssh.mitogen_backend",
+    "radssh.mitogen_target",
     "radssh.plugins",
     "radssh.plugins.*",
     "radssh.extra_plugins",
@@ -190,5 +196,5 @@ disallow_incomplete_defs = true
 
 # Third-party libraries without usable type stubs are treated as Any.
 [[tool.mypy.overrides]]
-module = ["paramiko", "paramiko.*", "genders", "distro"]
+module = ["paramiko", "paramiko.*", "genders", "distro", "mitogen", "mitogen.*"]
 ignore_missing_imports = true

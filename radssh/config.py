@@ -104,6 +104,12 @@ authfile=~/.radssh_auth
 # Network Tweaks
 socket.timeout=30
 keepalive=180
+# Transport back end for this session: paramiko (the default and the floor
+# for everything) or mitogen (the optional, measured opt-in: exec +
+# streaming past the command crossover, needs pip install
+# 'horseradssh[mitogen]' and a python3 on each target). File transfer,
+# *tty shells, and the sudo/via/kubectl methods stay on paramiko either way.
+transport_backend=paramiko
 # Suffix search list for *auth re-dials when a hostname doesn't resolve
 domains=
 
@@ -231,6 +237,11 @@ settings_schema: dict[str, SettingSpec] = {
     "authfile": SettingSpec("str", "AuthFile path (supplemental keys and passwords)"),
     "socket.timeout": SettingSpec("float", "Socket/read timeout in seconds"),
     "keepalive": SettingSpec("int", "Seconds between keepalive probes"),
+    "transport_backend": SettingSpec(
+        "choice",
+        "Session transport back end",
+        ("paramiko", "mitogen"),
+    ),
     "domains": SettingSpec(
         "str", "Space-separated DNS suffixes *auth retries when a hostname stops resolving"
     ),

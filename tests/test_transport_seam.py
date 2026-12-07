@@ -6,7 +6,12 @@ drive a real Cluster against a recording back end; the paramiko functions
 themselves keep their own tests in test_ssh.py.
 """
 
+import sys
+
+import pytest
+
 import radssh.config as config
+import radssh.mitogen_backend as mb
 import radssh.shell as shell_mod
 import radssh.ssh as ssh
 from radssh.console import RadSSHConsole, monochrome
@@ -51,12 +56,13 @@ class _FakeSession:
 
 
 class _FakeBackend:
-    """Records the four dispatch-job calls and serves canned results."""
+    """Records the five dispatch-job calls and serves canned results."""
 
     def __init__(self, results=None, persistent=False):
         self.connects = []
         self.execs = []
         self.closes = []
+        self.shutdowns = 0
         self.sessions = []
         self.results = results or {}
         self.persistent = persistent
@@ -98,6 +104,10 @@ class _FakeBackend:
 
     def close(self, session, signoff=""):
         self.closes.append((session, signoff))
+
+    def shutdown(self):
+        # The seam's back end wide release, called after every session close
+        self.shutdowns += 1
 
 
 def _cluster(backend, hosts=HOSTS, **extra_defaults):
@@ -182,6 +192,9 @@ def test_paramiko_backend_delegates_to_the_module_functions(monkeypatch):
     backend.close("sess", "exit")
     assert [name for name, _ in calls] == ["connect", "exec", "persistent", "close"]
     assert calls[-1][1] == ("sess", "exit")
+    # shutdown() is the fifth seam operation: Paramiko has nothing back end
+    # wide to release, so it returns without touching the module functions
+    assert backend.shutdown() is None
 
 
 def test_shell_loop_command_line_reaches_the_transport_seam(monkeypatch):
@@ -199,6 +212,58 @@ def test_shell_loop_command_line_reaches_the_transport_seam(monkeypatch):
         defaults=config.load_default_settings(),
     )
     assert backend.execs == [("huey.test", "uname -n", None)]
+
+
+def test_close_connections_shuts_the_backend_down_after_its_sessions():
+    # History: close_connections() releases back end wide resources (the
+    # Mitogen broker) once every session is closed, through shutdown().
+    backend = _FakeBackend()
+    cluster = _cluster(backend)
+    cluster.close_connections()
+    assert backend.shutdowns == 1
+
+
+def test_transport_backend_setting_selects_the_sessions_back_end():
+    # Purpose: the opt-in is a setting, paramiko stays the default, and the
+    # session's keepalive reaches the back end that must apply it.
+    assert isinstance(ssh.backend_from_defaults({}), ssh.ParamikoBackend)
+    assert isinstance(
+        ssh.backend_from_defaults({"transport_backend": "paramiko"}), ssh.ParamikoBackend
+    )
+    backend = ssh.backend_from_defaults(
+        {"transport_backend": "mitogen", "keepalive": "180", "ssh_config": "/tmp/ssh_config"}
+    )
+    assert isinstance(backend, mb.MitogenBackend)
+    assert backend.keepalive == 180
+    # The file RadSSH resolved is the file the spawned ssh reads (-F), so a
+    # blank setting means no config file rather than ssh's own default
+    assert backend.ssh_config == "/tmp/ssh_config"
+    assert ssh.backend_from_defaults({"transport_backend": "mitogen"}).ssh_config == ""
+
+
+def test_transport_backend_rejects_an_unknown_back_end():
+    with pytest.raises(ValueError, match="paramiko or mitogen"):
+        ssh.backend_from_defaults({"transport_backend": "telnet"})
+
+
+def test_a_missing_optional_back_end_names_the_install_command(monkeypatch):
+    # Purpose: opting in without the extra says what to install instead of
+    # a bare ModuleNotFoundError from inside the import.
+    monkeypatch.setitem(sys.modules, "mitogen", None)
+    monkeypatch.delitem(sys.modules, "radssh.mitogen_backend", raising=False)
+    with pytest.raises(ValueError, match=r"horseradssh\[mitogen\]"):
+        ssh.backend_from_defaults({"transport_backend": "mitogen"})
+
+
+def test_an_injected_backend_beats_the_setting():
+    # History: an API caller's backend= wins over transport_backend in the
+    # defaults it also supplied.
+    backend = _FakeBackend()
+    cluster = _cluster(backend, **{"transport_backend": "mitogen"})
+    try:
+        assert cluster.backend is backend
+    finally:
+        cluster.close_connections()
 
 
 def test_is_session_tells_a_session_from_a_parked_failure():

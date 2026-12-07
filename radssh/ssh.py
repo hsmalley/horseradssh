@@ -545,6 +545,31 @@ def _uses_persistent_session(t: Any) -> bool:
     )
 
 
+def report_discards(
+    host: str, stdout: StreamBuffer, stderr: StreamBuffer, streamQ: queue.Queue[Any] | None
+) -> str:
+    """Log and announce console-queue discards; returns the status suffix.
+
+    The suffix is appended straight after a status marker (leading space).
+    The queue notice takes the blocking put: unlike the output it reports
+    on, it has to land even though the queue is full.
+    """
+    dropped = int(stdout.discards) + int(stderr.discards)
+    if not dropped:
+        return ""
+    logging.getLogger("radssh").warning(
+        "%d output lines dropped with the console queue full", dropped
+    )
+    if streamQ is not None:
+        streamQ.put(
+            (
+                (str(host), True),
+                f"*** {dropped:d} lines of output dropped (console queue full) ***",
+            )
+        )
+    return f" StreamBuffer encountered {dropped:d} discards"
+
+
 def exec_command(
     host: str,
     t: Any,
@@ -730,23 +755,9 @@ def exec_command(
             return_code = 0
         if failure is not None:
             process_completion = f"*** Failed: {failure} ***"
-        dropped = int(stdout.discards) + int(stderr.discards)
-        if dropped:
-            logging.getLogger("radssh").warning(
-                "%d output lines dropped with the console queue full", dropped
-            )
-            # leading space: the note is appended straight after the marker
-            process_completion += f" StreamBuffer encountered {dropped:d} discards"
-            if streamQ is not None:
-                # The console queue was full - which is exactly why those lines
-                # were dropped - so this notice takes the blocking put: unlike
-                # the output it reports on, it has to land.
-                streamQ.put(
-                    (
-                        (str(host), True),
-                        f"*** {dropped:d} lines of output dropped (console queue full) ***",
-                    )
-                )
+        note = report_discards(host, stdout, stderr, streamQ)
+        if note:
+            process_completion += note
         return CommandResult(
             command=cmd,
             return_code=return_code,
@@ -854,6 +865,15 @@ class TransportBackend(Protocol):
         """Sign off and close session."""
         ...
 
+    def shutdown(self) -> None:
+        """Release back end wide resources once no session is live.
+
+        close_connections() calls this after every session is closed. A back
+        end that only ever owns per-session resources (paramiko) has nothing
+        to do here; one with a shared broker ends it here.
+        """
+        ...
+
 
 class ParamikoBackend:
     """The default back end: this module's paramiko transport functions.
@@ -889,6 +909,36 @@ class ParamikoBackend:
     def close(self, session: Any, signoff: str = "") -> None:
         close_connection(session, signoff)
 
+    def shutdown(self) -> None:
+        """Nothing back end wide to release: each Transport closes itself."""
+        return None
+
+
+def backend_from_defaults(defaults: dict[str, Any]) -> TransportBackend:
+    """Build the back end the transport_backend setting names.
+
+    Paramiko is the default and the floor, so the import of the optional
+    back end happens only for a session that asked for it: mitogen is not a
+    dependency of this package.
+    """
+    name = str(defaults.get("transport_backend", "paramiko")).strip().lower()
+    if name in ("", "paramiko"):
+        return ParamikoBackend()
+    if name == "mitogen":
+        try:
+            from .mitogen_backend import MitogenBackend
+        except ImportError as error:
+            raise ValueError(
+                "transport_backend=mitogen needs the optional back end: "
+                "pip install 'horseradssh[mitogen]'"
+            ) from error
+        keepalive = config.parse_int(defaults.get("keepalive", 0), "keepalive")
+        return MitogenBackend(
+            keepalive=keepalive,
+            ssh_config=str(defaults.get("ssh_config", "") or ""),
+        )
+    raise ValueError(f"transport_backend must be paramiko or mitogen, not {name!r}")
+
 
 class Cluster:
     """SSH Cluster"""
@@ -919,7 +969,6 @@ class Cluster:
         else:
             self.console = RadSSHConsole(new_console_queue(len(hostlist)))
             self.console.quiet(True)
-        self.backend: TransportBackend = backend if backend is not None else ParamikoBackend()
         # A caller-supplied dict may be partial: fill in anything it omits
         # so later direct lookups (max_threads, output_mode, ...) cannot
         # KeyError. Fill a copy — setdefault must not write into the dict
@@ -933,6 +982,11 @@ class Cluster:
             self.defaults = base_settings
         self.log_out = self.defaults.get("log_out", "out.log").strip()
         self.log_err = self.defaults.get("log_err", "err.log").strip()
+        # Resolved after the defaults are filled: transport_backend is a
+        # setting, and a backend the API caller injected still wins over it
+        self.backend: TransportBackend = (
+            backend if backend is not None else backend_from_defaults(self.defaults)
+        )
         # max(1, ...) because a zero-sized pool (empty hostlist or
         # max_threads=0) submits jobs that no worker will ever run
         thread_count = max(
@@ -1403,7 +1457,13 @@ class Cluster:
                 tunnel_list.append((host, s))
             except Exception as e:
                 self.console.q.put((("TUNNEL", True), f"Unable to tunnel to {host}: {e}"))
-        return Cluster(tunnel_list, self.auth, console=self.console, defaults=self.defaults)
+        return Cluster(
+            tunnel_list,
+            self.auth,
+            console=self.console,
+            defaults=self.defaults,
+            backend=self.backend,
+        )
 
     def multiplex(self, mux_command: str = "echo /mnt/gluster-brick*") -> Cluster:
         """Create a multiplex cluster based on the output of a command against the current cluster"""
@@ -1420,7 +1480,12 @@ class Cluster:
             mux_data[host] = vars.split()
             mux_list.append((host, self.connections[host]))
         return Cluster(
-            mux_list, self.auth, console=self.console, mux=mux_data, defaults=self.defaults
+            mux_list,
+            self.auth,
+            console=self.console,
+            mux=mux_data,
+            defaults=self.defaults,
+            backend=self.backend,
         )
 
     def enable(self, enable_list: Sequence[str] | None = None) -> None:
@@ -1949,6 +2014,9 @@ class Cluster:
         # work after this, matching the documented "call when you are
         # done" contract of close_connections().
         self.dispatcher.terminate()
+        # Back end wide resources outlive no session: the Mitogen broker
+        # ends its ssh children, which is what ends their remote interpreters
+        self.backend.shutdown()
         # Release the lazily-opened agent socket; the property reopens on
         # demand, so this is safe even when the AuthManager is shared
         self.auth.close()

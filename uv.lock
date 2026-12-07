@@ -544,6 +544,7 @@ mitogen = [
 [package.dev-dependencies]
 dev = [
     { name = "diff-cover" },
+    { name = "mitogen" },
     { name = "mutmut" },
     { name = "mypy" },
     { name = "pytest" },
@@ -568,6 +569,7 @@ provides-extras = ["mitogen"]
 [package.metadata.requires-dev]
 dev = [
     { name = "diff-cover", specifier = ">=9" },
+    { name = "mitogen", specifier = ">=0.3.55,<0.4" },
     { name = "mutmut", specifier = ">=3.10" },
     { name = "mypy", specifier = ">=1.11" },
     { name = "pytest", specifier = ">=8" },
