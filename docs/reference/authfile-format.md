@@ -6,6 +6,8 @@ An AuthFile (default `~/.radssh_auth`) stores collections of passwords and keys 
 
 - Lines starting with `#` are comments.
 - Non-comment lines have one, two, or three fields separated by `|`; a line with no `|` is a single field.
+- `|` is the field separator: a password must not contain `|`. A three-field line reads as `type|filter|password`, so a `|` inside a password silently becomes part of the filter.
+- The parser can't detect that mix-up: `password|p@ss|word` is indistinguishable from a scoped entry.
 - Single-field line: the password itself, applied to every host (bare-password form, handled by `AuthManager.read_auth_file`).
 - Field 1 of a multi-field line: `password`, `PKCSOAEP256`, `PKCSOAEP`, or `keyfile`.
 - Field 2 of a three-field line: a filter (hostname pattern, subnet, or glob).
