@@ -4,6 +4,40 @@ Highlights of each release: the breaking changes, security fixes, and major
 features—the skim layer. The itemized work done between releases lives in
 [CHANGELOG.md](CHANGELOG.md); finer-grained detail stays in git history.
 
+## HorseradSSH 2.2.2
+
+Released 2026-12-07. The bug-fix round from a line-by-line code
+review of 2.2.1 (684 passing, 86% combined coverage, `mypy --strict`
+and the full pre-commit suite clean; `star_sweep` against a live
+podman fleet: 45 passed, 0 failed, 1 skipped).
+
+- **The output quotas count both streams:** `quota.bytes` and
+  `quota.lines` counted stdout alone while the config reference
+  promises both stdout and stderr, so a command writing only to
+  stderr grew session memory without bound - the runaway the byte
+  cap exists to prevent. Both caps now count both streams.
+- **Host keys compare as keys, not digests:** accept and `@revoked`
+  decisions matched on paramiko's MD5 fingerprint instead of the key
+  material; both sites now compare key type and blob. Refusal
+  messages print 1-based known_hosts line numbers (they printed the
+  0-based index), the accept prompt shows a SHA256 fingerprint beside
+  the legacy MD5, a non-UTF-8 byte in a comment no longer crashes
+  verification, and a known_hosts file that exists but cannot load
+  logs at error instead of quietly degrading the fleet to
+  trust-on-first-use.
+- **Connection lifecycle leaks closed:** an exception during
+  authentication leaked its socket and transport thread,
+  `ConnectTimeout 0` failed every connect instead of meaning "no
+  timeout" as OpenSSH reads it, a cluster built from transports
+  handed to it closed the giver's live sessions on exit, and the
+  playback fail-fast paths skipped `close_connections`.
+- **Star commands and prompt hygiene:** `*tty` relays stdin with
+  `sendall` so a paste cannot truncate, `*lines` and `*words` drop
+  the phantom empty final row, `*get` suffixes colliding file names
+  instead of overwriting them, `*pushkey` quotes its comment for the
+  remote shell, and every interactive prompt holds the console mutex
+  so a prompt cannot interleave with console output.
+
 ## HorseradSSH 2.2.1
 
 Released 2026-12-06. The distribution round, cut partly to exercise
