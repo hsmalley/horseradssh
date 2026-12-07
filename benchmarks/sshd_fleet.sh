@@ -1,5 +1,5 @@
 #!/bin/bash
-# Launch the sshd fleet for the RadSSH scale baseline (Phase 2.4).
+# Launch the sshd fleet for the RadSSH scale baseline.
 #
 # One container, N sshd listeners on distinct ports, published on
 # 127.0.0.1:BASE_PORT..BASE_PORT+N-1. Same loopback semantics as one

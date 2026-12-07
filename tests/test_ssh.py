@@ -835,7 +835,7 @@ def test_sftp_thread_reports_bytes():
 
 
 def test_command_result_rejects_str_output_fields():
-    # F16: the type contract has an interpreter now - a producer that
+    # The type contract has an interpreter now - a producer that
     # formats a str fails at construction, naming the field, instead of
     # surfacing as a TypeError in a consumer.
     with pytest.raises(TypeError, match="CommandResult.stdout must be bytes"):
@@ -847,7 +847,7 @@ def test_command_result_rejects_str_output_fields():
 
 
 def test_sftp_shaped_last_result_survives_log_result(tmp_path):
-    # The F1 failure mode end to end: transfer a file, then log - the API
+    # The sftp-shaped result end to end: transfer a file, then log - the API
     # path docs/how-to/script-with-the-api.md walks.
     cluster = ssh.Cluster([], defaults={"ssh_config": ""})
     cluster.last_result = {"alpha": SimpleNamespace(result=_sftp_result())}
@@ -856,7 +856,7 @@ def test_sftp_shaped_last_result_survives_log_result(tmp_path):
 
 
 def test_star_grep_scans_an_sftp_shaped_result(capsys):
-    # The other F1 consumer: *grep splits stdout on b"\n".
+    # The other consumer of an sftp-shaped result: *grep splits stdout on b"\n".
     class _Cluster:
         defaults = {"character_encoding": "utf-8"}
         last_result = {"alpha": SimpleNamespace(completed=True, result=_sftp_result())}
@@ -938,7 +938,7 @@ def test_tunneled_connection_stamps_the_configured_target(monkeypatch, tmp_path)
 
 
 def test_percent_ip_and_enable_report_the_target_not_the_jump_host():
-    # F3 consumers: %ip% substitution and *enable's IP globbing read the
+    # Consumers: %ip% substitution and *enable's IP globbing read the
     # stamped target through a real Transport over a stub jump channel
     import queue as queue_mod
 
@@ -1346,7 +1346,7 @@ def test_close_connections_releases_the_auth_agent(monkeypatch):
 def test_duplicate_host_labels_connect_once(monkeypatch):
     # Two jobs for one label overwrote connections[label] and leaked the
     # transport the first established; host_specs kept the LAST spec while
-    # the FIRST transport stayed - now one job, first spec wins (P3)
+    # the FIRST transport stayed - now one job, first spec wins
     calls = []
 
     def worker(host, conn, auth, sshconfig=None):

@@ -1,19 +1,19 @@
 """Mitogen back-end spike harness for the optional back end (docs/TODO.md).
 
-Three modes, one per spike phase:
+Three modes:
 
-  stream    Phase A gate: prove stdout/stderr arrive incrementally while a
+  stream    Prove stdout/stderr arrive incrementally while a
             command still runs, not just at exit. One host, two probes:
             a paced command (a line per second) and a bulk command
             (integrity of a large stream).
-  fanout    Phase B criteria 1-2: connect wall time and one-command fan-out
+  fanout    Connect wall time and one-command fan-out
             at N, the Mitogen half of the comparison against
             the Paramiko scale baseline (benchmarks/scale_baseline.py).
-  remediate Criterion 3 (the kill criterion): a scripted remediation on
+  remediate A scripted remediation on
             both back ends against the same fleet — total wall time plus
             per-step walls, so a margin that grows with step count is
             visible. Barrier semantics: a step completes on every host
-            before the next starts, as in a runbook.
+            before the next starts.
 
 Usage:
     WITH_PYTHON=1 ./benchmarks/sshd_fleet.sh up 1000 22000
@@ -56,11 +56,11 @@ PACED_COMMAND = (
 )
 BULK_COMMAND = "seq 1 300000"
 
-# Criterion 3: a scripted remediation. Every step is a cheap, idempotent
+# A scripted remediation. Every step is a cheap, idempotent
 # shell command that exits 0 on a healthy host — deliberately near-free on
 # the target so the measurement isolates per-step dispatch cost, which is
 # what the persistent-interpreter hypothesis is about. One step applies to
-# the whole fleet before the next begins (barrier, as in a runbook).
+# the whole fleet before the next begins (a barrier).
 REMEDIATION_STEPS = (
     "test -r /etc/passwd",
     "mkdir -p /tmp/remed.d",
@@ -185,7 +185,7 @@ def drain_stream(recv, reply, budget):
 
 
 def measure_stream(opts):
-    """Phase A gate: one host, paced + bulk probes over the streaming channel."""
+    """One host, paced + bulk probes over the streaming channel."""
     import mitogen.master
 
     logging.basicConfig(level=logging.CRITICAL)
@@ -259,7 +259,7 @@ def _connect_all(router, count, opts):
 
 
 def measure_fanout(count, opts):
-    """Phase B criteria 1-2 at N: connect wall, then one command on all hosts."""
+    """Connect wall at N, then one command on all hosts."""
     import mitogen.master
     from scale_baseline import PeakSampler, _percentiles, _read_proc
 
@@ -319,7 +319,7 @@ def measure_fanout(count, opts):
 
 
 def _remediate_mitogen(count, steps, opts):
-    """Criterion 3, Mitogen half: connect once, then barrier-stepped calls."""
+    """Mitogen half: connect once, then barrier-stepped calls."""
     import mitogen.master
     from scale_baseline import PeakSampler
 
@@ -375,7 +375,7 @@ def _remediate_mitogen(count, steps, opts):
 
 
 def _remediate_paramiko(count, steps, opts):
-    """Criterion 3, Paramiko half: RadSSH's own Cluster, product defaults."""
+    """Paramiko half: RadSSH's own Cluster, product defaults."""
     import shutil
     import tempfile
 
@@ -467,8 +467,8 @@ def _remediate_paramiko(count, steps, opts):
 
 
 def measure_remediate(count, opts):
-    """Criterion 3: both back ends, same fleet, same steps, barrier semantics."""
-    # Past 10 the idempotent script cycles (re-running a runbook), so --steps
+    """Both back ends, same fleet, same steps, barrier semantics."""
+    # Past 10 the idempotent script cycles, so --steps
     # 30 measures one session that acts three times over, not 30 new actions.
     steps = tuple(REMEDIATION_STEPS[i % len(REMEDIATION_STEPS)] for i in range(opts.steps))
     return {

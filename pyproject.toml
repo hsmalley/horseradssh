@@ -28,7 +28,7 @@ classifiers = [
 ]
 dependencies = [
     # <6: radssh touches Transport._channels/_preferred_*/completion_event and
-    # Channel.status_event (see docs/TODO.md, review F4) — a new major must be
+    # Channel.status_event; a new major must be
     # tested against those sites before it resolves into user installs
     "paramiko>=4,<6",
 ]

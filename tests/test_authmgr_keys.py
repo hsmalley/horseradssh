@@ -194,7 +194,7 @@ def test_import_survives_stock_modern_key_and_keeps_the_decoder_ring_lazy(tmp_pa
 
 
 def test_dump_masks_passwords_unless_show_secrets(capsys):
-    # F11: the diagnostic dump printed repr() of every password into
+    # The diagnostic dump printed repr() of every password into
     # terminals, scrollback, and CI logs with no warning
     auth = authmgr.AuthManager("tester", auth_file=None)
     auth.add_password("s3cret-value", filter="198.51.100.1")
