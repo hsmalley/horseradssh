@@ -110,9 +110,12 @@ def command_listener(cmd: str) -> str | None:
     words = cmd.split()
     if not words:
         return None
-    if "!!" in words:
+    # Detection matches the substitution below: replace() rewrites every
+    # occurrence anywhere in the line (bash-like), so the tests must not be
+    # word-based - "x!!" expands too, and the two must agree (F-037)
+    if "!!" in cmd:
         new_cmd = new_cmd.replace("!!", last_command)
-    if "!$" in words:
+    if "!$" in cmd:
         # !$ with an empty last command has no last word; leave it literal
         with contextlib.suppress(IndexError):
             new_cmd = new_cmd.replace("!$", last_command.split()[-1])

@@ -107,10 +107,14 @@ def star_error(cluster: Any, logdir: str | None, cmdline: str, *args: str) -> No
         try:
             job = cluster.last_result[host]
             if job.completed:
-                if not specific_codes and job.result.return_code != 0:
+                # A result without a return_code is not CommandResult-shaped
+                # (a plugin parked something else); count it as suspect
+                # instead of raising AttributeError at the star dispatcher
+                rc = getattr(job.result, "return_code", None)
+                if not specific_codes and rc != 0:
                     # Match any non-zero return code
                     enable_hosts.append(str(host))
-                elif job.result.return_code in specific_codes:
+                elif rc in specific_codes:
                     # or if an explicit list was specified, check against that
                     enable_hosts.append(str(host))
         except TypeError, KeyError:
