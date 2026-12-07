@@ -14,7 +14,6 @@ with EOFError, and *auth could not reconnect them because it dialled str(k):22.
 import queue
 import socket
 import threading
-import time
 from types import SimpleNamespace
 
 import paramiko
@@ -23,7 +22,7 @@ import pytest
 import radssh.ssh as ssh
 from radssh.known_hosts import HostKeyError
 from radssh.star_commands import star_retry
-from tests.test_ssh import _FakeChannel, _FakeTransport
+from tests.test_ssh import _FakeChannel, _FakeTransport, _RecConsole
 
 
 def _defaults(extra=None):
@@ -263,21 +262,23 @@ def test_dropped_output_is_reported_on_the_console_queue():
 
 
 def test_fast_results_do_not_trigger_a_phantom_stall(monkeypatch):
-    # update_connections polls async_results(5): a result read in the
-    # window before inQ.task_done() must not raise UnfinishedJobs and wait
-    # out the full 5s for work that had already finished - instant
-    # connects would take 5+ seconds and the console would report a
-    # STALLED job that was done. Every retry round calls this path, so the
-    # stall compounds.
+    # update_connections polls async_results(5). A result read in the window
+    # before inQ.task_done() used to raise UnfinishedJobs - the console
+    # reported a STALLED job that was done (update_connections posts the
+    # message under the STALLED label when UnfinishedJobs escapes; that
+    # path is pinned in tests/test_ssh.py) and the poll waited out its
+    # timeout for work that had already finished. Every retry round calls
+    # this path, so the stall compounds. The oracle is the spurious STALLED
+    # message, not the clock: AGENTS.md puts wall-clock claims in
+    # benchmarks/scale_baseline.py
     monkeypatch.setattr(ssh, "connection_worker", lambda *args, **kwargs: _LiveTransport())
     hosts = [(f"h{i}", f"h{i}.example") for i in range(3)]
 
-    start = time.monotonic()
-    cluster = ssh.Cluster(hosts, defaults=_defaults())
+    console = _RecConsole()
+    cluster = ssh.Cluster(hosts, console=console, defaults=_defaults())
     try:
         assert cluster.unhealthy_connections() == []
-        elapsed = time.monotonic() - start
-        assert elapsed < 2.0, f"update_connections stalled {elapsed:.1f}s on finished jobs"
+        assert [msg for msg in console.messages if msg[0] == "STALLED"] == []
     finally:
         cluster.close_connections()
 
