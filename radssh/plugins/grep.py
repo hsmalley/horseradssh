@@ -62,23 +62,18 @@ def star_match(cluster: Any, logdir: str | None, cmdline: str, *args: str) -> No
         return
 
     name, pattern_text = _pattern_from(cmdline)
-    if name == "*nomatch":
-        pattern = pattern_text.encode(cluster.defaults["character_encoding"])
-
-        def include_host(pattern: bytes, buffer: bytes) -> bool:
-            return pattern not in buffer
-    else:
-        pattern = pattern_text.encode(cluster.defaults["character_encoding"])
-
-        def include_host(pattern: bytes, buffer: bytes) -> bool:
-            return pattern in buffer
+    pattern = pattern_text.encode(cluster.defaults["character_encoding"])
+    # *match selects the hits; *nomatch selects their complement. Comparing
+    # the membership test against `want` keeps one predicate instead of two
+    # mirrored closures.
+    want_hit = name != "*nomatch"
 
     enable_list = []
     for host in cluster:
         job = cluster.last_result.get(host)
         if job and job.completed:
             res = job.result
-            if include_host(pattern, res.stdout + res.stderr):
+            if (pattern in res.stdout + res.stderr) == want_hit:
                 enable_list.append(str(host))
     if enable_list or name == "*nomatch":
         # *nomatch selects the complement: an empty complement means every

@@ -29,6 +29,7 @@ import difflib
 import logging
 import os
 import pprint
+import queue
 import readline
 import socket
 import stat
@@ -569,6 +570,172 @@ def _warn_unknown_settings(options: dict[str, Any], known: dict[str, Any]) -> No
         )
 
 
+def _load_plugins(defaults: dict[str, Any], auth: AuthManager) -> dict[str, Any]:
+    """Discover plugin modules, wire their settings, and register their hooks.
+
+    Configured plugin dirs come first, then the two system dirs shipped in
+    the package; the first module name found wins. Returns them by name.
+    """
+    logger = logging.getLogger("radssh")
+    loaded: dict[str, Any] = {}
+    # System plugins ship inside the package. Derive their directories from
+    # this file's location so discovery works from any cwd or argv[0].
+    package_dir = os.path.dirname(os.path.abspath(__file__))
+    system_plugin_dirs = [
+        os.path.join(package_dir, "plugins"),
+        os.path.join(package_dir, "extra_plugins"),
+    ]
+    disable_plugins = [p.strip() for p in defaults["disable_plugins"].split(",") if p.strip()]
+    plugin_dirs = [x for x in defaults["plugins"].split(";") if x]
+    plugin_dirs.extend(system_plugin_dirs)
+
+    for x in plugin_dirs:
+        plugin_dir = os.path.abspath(os.path.expanduser(x))
+        if not os.path.exists(plugin_dir):
+            continue
+        for module in sorted(os.listdir(plugin_dir)):
+            if module.endswith(".py") and not module.startswith("__"):
+                plugin = module[:-3]
+                # Skip modules found in more that 1 location, and ones explicitly disabled
+                if plugin in loaded or plugin in disable_plugins:
+                    continue
+                try:
+                    logger.info("Loading plugin module: %s", plugin)
+                    this_plugin = radssh.plugins.load_plugin(os.path.join(plugin_dir, module))
+                    if hasattr(this_plugin, "settings"):
+                        prefix = f"plugin.{plugin}."
+                        user_settings = {
+                            k.removeprefix(prefix): v
+                            for k, v in defaults.items()
+                            if k.startswith(prefix)
+                        }
+                        logger.info(
+                            "Updating settings for plugin %s with: %s", plugin, user_settings
+                        )
+                        this_plugin.settings.update(user_settings)
+                    if hasattr(this_plugin, "init"):
+                        logger.debug("Calling init method for plugin: %s", plugin)
+                        this_plugin.init(
+                            defaults=defaults,
+                            auth=auth,
+                            plugins=loaded,
+                            star_commands=star.commands,
+                            # The RadSSH shell object, not subprocess's shell=True
+                            shell=shell,  # nosec B604
+                        )
+                    if hasattr(this_plugin, "star_commands"):
+                        logger.debug(
+                            "Registering *commands for plugin: %s %s",
+                            plugin,
+                            this_plugin.star_commands.keys(),
+                        )
+                        star.commands.update(this_plugin.star_commands)
+                    if hasattr(this_plugin, "command_listener"):
+                        command_listeners.append(this_plugin.command_listener)
+                    loaded[plugin] = this_plugin
+
+                except Exception as e:
+                    logger.error("Failed to load plugin (%s): %s", plugin, repr(e))
+    return loaded
+
+
+def _prompt_connect_list(plugins: dict[str, Any]) -> list[str]:
+    """No argv: explain what can be dialed, then ask for destinations."""
+    print("No command line arguments given.")
+    print("You can connect to a number of hosts by hostname or IP")
+    if plugins:
+        print("You can also give symbolic names that can be translated by")
+        print("the following loaded plugins:")
+        for module, plugin in plugins.items():
+            try:
+                lookup_doc = plugin.lookup.__doc__
+                print(module, plugin.__doc__)
+                print(f"\t{lookup_doc}")
+                with contextlib.suppress(AttributeError):
+                    plugin.banner()
+            except AttributeError:
+                pass
+    try:
+        return user_input("Enter a list of connection destinations: ").split()
+    except EOFError:
+        return []
+
+
+def _destinations(args: list[str], plugins: dict[str, Any]) -> list[tuple[str, Any]]:
+    """Turn argv (or the prompt) into (label, connection) pairs for Cluster.
+
+    Plugins get first claim on each argument through lookup(); an argument
+    no plugin claims is dialed as written.
+    """
+    connect_list = args or _prompt_connect_list(plugins)
+    hosts: list[tuple[str, Any]] = []
+    for arg in connect_list:
+        claimed_empty = False
+        for helper, resolver in plugins.items():
+            if hasattr(resolver, "lookup"):
+                try:
+                    found = resolver.lookup(arg)
+                    # A generator is unconditionally truthy, so the result
+                    # must be materialized before any `if`: an empty one
+                    # (a comment-only hosts file) used to count as a hit,
+                    # and the break skipped the literal-dial fallback
+                    # below - the host vanished without a word. None means
+                    # the plugin declines the arg and never claims it.
+                    resolved = list(found) if found is not None else None
+                    if resolved:
+                        logging.getLogger("radssh").debug("%s expanded by %s", arg, helper)
+                        for label, host, conn in resolved:
+                            if conn:
+                                hosts.append((label, conn))
+                            else:
+                                hosts.append((label, host))
+                        break
+                    if resolved == []:
+                        claimed_empty = True
+                except Exception as e:
+                    logging.getLogger("radssh").error(
+                        "Exception looking up %s via %s: %r", arg, helper, e
+                    )
+        else:
+            if claimed_empty:
+                logging.getLogger("radssh").warning(
+                    "%s matched no hosts - dialing it literally", arg
+                )
+            hosts.append((arg, None))
+    return hosts
+
+
+def _make_console(
+    console_q: queue.Queue[Any],
+    console_name: str,
+    plugins: dict[str, Any],
+    job_buffer: int,
+) -> RadSSHConsole:
+    """Build the session console: an explicit formatter, else the default.
+
+    module.function is used as given when it loads; otherwise (and for the
+    default "color" path) output degrades to plain text when the terminal
+    cannot render escapes - no tty, TERM=dumb, or NO_COLOR.
+    """
+    logger = logging.getLogger("radssh")
+    if "." in console_name:
+        # Try finding formatter as module.function from loaded plugins
+        logger.info("Attempting to load custom console formatter: %s", console_name)
+        module_name, function_name = console_name.split(".", 1)
+        try:
+            formatter = getattr(plugins[module_name], function_name)
+            return RadSSHConsole(console_q, formatter=formatter, retain_recent=job_buffer)
+        except KeyError:
+            logger.error("Plugin not loaded for shell.console formatter %s", console_name)
+        except AttributeError:
+            logger.error("Plugin formatter not found for shell.console formatter %s", console_name)
+        except Exception as e:
+            logger.error("Exception on console formatter %s: %r", console_name, e)
+    if console_name == "monochrome" or not ansi_supported():
+        return RadSSHConsole(console_q, formatter=monochrome, retain_recent=job_buffer)
+    return RadSSHConsole(console_q, retain_recent=job_buffer)
+
+
 def radssh_shell_main() -> None:
     args = sys.argv[1:]
     # Handled before any config is read: --help must work when the
@@ -620,7 +787,6 @@ def radssh_shell_main() -> None:
         raise RuntimeError(
             f'RadSSH setting "loglevel" should be set to one of [CRITICAL,ERROR,WARNING,INFO,DEBUG] instead of "{bad_level}"'
         ) from None
-    logger = logging.getLogger("radssh")
 
     # Make an AuthManager to handle user authentication
     a = AuthManager(
@@ -630,123 +796,12 @@ def radssh_shell_main() -> None:
     )
 
     # Load Plugins to aid in host lookups and add *commands dynamically
-    loaded_plugins: dict[str, Any] = {}
-    # System plugins ship inside the package. Derive their directories from
-    # this file's location so discovery works from any cwd or argv[0].
-    package_dir = os.path.dirname(os.path.abspath(__file__))
-    system_plugin_dirs = [
-        os.path.join(package_dir, "plugins"),
-        os.path.join(package_dir, "extra_plugins"),
-    ]
-    disable_plugins = [p.strip() for p in defaults["disable_plugins"].split(",") if p.strip()]
-    plugin_dirs = [x for x in defaults["plugins"].split(";") if x]
-    plugin_dirs.extend(system_plugin_dirs)
-
-    for x in plugin_dirs:
-        plugin_dir = os.path.abspath(os.path.expanduser(x))
-        if not os.path.exists(plugin_dir):
-            continue
-        for module in sorted(os.listdir(plugin_dir)):
-            if module.endswith(".py") and not module.startswith("__"):
-                plugin = module[:-3]
-                # Skip modules found in more that 1 location, and ones explicitly disabled
-                if plugin in loaded_plugins or plugin in disable_plugins:
-                    continue
-                try:
-                    logger.info("Loading plugin module: %s", plugin)
-                    this_plugin = radssh.plugins.load_plugin(os.path.join(plugin_dir, module))
-                    if hasattr(this_plugin, "settings"):
-                        prefix = f"plugin.{plugin}."
-                        user_settings = {
-                            k.removeprefix(prefix): v
-                            for k, v in defaults.items()
-                            if k.startswith(prefix)
-                        }
-                        logger.info(
-                            "Updating settings for plugin %s with: %s", plugin, user_settings
-                        )
-                        this_plugin.settings.update(user_settings)
-                    if hasattr(this_plugin, "init"):
-                        logger.debug("Calling init method for plugin: %s", plugin)
-                        this_plugin.init(
-                            defaults=defaults,
-                            auth=a,
-                            plugins=loaded_plugins,
-                            star_commands=star.commands,
-                            # The RadSSH shell object, not subprocess's shell=True
-                            shell=shell,  # nosec B604
-                        )
-                    if hasattr(this_plugin, "star_commands"):
-                        logger.debug(
-                            "Registering *commands for plugin: %s %s",
-                            plugin,
-                            this_plugin.star_commands.keys(),
-                        )
-                        star.commands.update(this_plugin.star_commands)
-                    if hasattr(this_plugin, "command_listener"):
-                        command_listeners.append(this_plugin.command_listener)
-                    loaded_plugins[plugin] = this_plugin
-
-                except Exception as e:
-                    logger.error("Failed to load plugin (%s): %s", plugin, repr(e))
+    loaded_plugins = _load_plugins(defaults, a)
 
     # Use command line args as connect list, or give user option to supply list now
-    if not args:
-        print("No command line arguments given.")
-        print("You can connect to a number of hosts by hostname or IP")
-        if loaded_plugins:
-            print("You can also give symbolic names that can be translated by")
-            print("the following loaded plugins:")
-            for module, plugin in loaded_plugins.items():
-                try:
-                    lookup_doc = plugin.lookup.__doc__
-                    print(module, plugin.__doc__)
-                    print(f"\t{lookup_doc}")
-                    with contextlib.suppress(AttributeError):
-                        plugin.banner()
-                except AttributeError:
-                    pass
-        try:
-            connect_list = user_input("Enter a list of connection destinations: ").split()
-        except EOFError:
-            connect_list = []
-    else:
-        connect_list = args
-
-    if not connect_list:
+    hosts = _destinations(args, loaded_plugins)
+    if not hosts:
         sys.exit(0)
-
-    # Do the connections if needed, offer names to plugin lookup() functions
-    hosts = []
-    for arg in connect_list:
-        claimed_empty = False
-        for helper, resolver in loaded_plugins.items():
-            if hasattr(resolver, "lookup"):
-                try:
-                    found = resolver.lookup(arg)
-                    # A generator is unconditionally truthy, so the result
-                    # must be materialized before any `if`: an empty one
-                    # (a comment-only hosts file) used to count as a hit,
-                    # and the break skipped the literal-dial fallback
-                    # below - the host vanished without a word. None means
-                    # the plugin declines the arg and never claims it.
-                    resolved = list(found) if found is not None else None
-                    if resolved:
-                        logger.debug("%s expanded by %s", arg, helper)
-                        for label, host, conn in resolved:
-                            if conn:
-                                hosts.append((label, conn))
-                            else:
-                                hosts.append((label, host))
-                        break
-                    if resolved == []:
-                        claimed_empty = True
-                except Exception as e:
-                    logger.error("Exception looking up %s via %s: %r", arg, helper, e)
-        else:
-            if claimed_empty:
-                logger.warning("%s matched no hosts - dialing it literally", arg)
-            hosts.append((arg, None))
 
     # Almost done with all the preliminary setup steps...
     if defaults["loglevel"].upper() not in ("CRITICAL", "ERROR"):
@@ -759,31 +814,9 @@ def radssh_shell_main() -> None:
 
     # Create a RadSSHConsole instance for screen output
     job_buffer = config.parse_int(defaults["stalled_job_buffer"], "stalled_job_buffer")
-    console_q = new_console_queue(len(hosts))
-    console_name = defaults["shell.console"]
-    console: RadSSHConsole | None = None
-    if "." in console_name:
-        # Try finding formatter as module.function from loaded plugins
-        logger.info("Attempting to load custom console formatter: %s", console_name)
-        module_name, function_name = console_name.split(".", 1)
-        try:
-            custom_formatter = getattr(loaded_plugins[module_name], function_name)
-            console = RadSSHConsole(console_q, formatter=custom_formatter, retain_recent=job_buffer)
-        except KeyError:
-            logger.error("Plugin not loaded for shell.console formatter %s", console_name)
-        except AttributeError:
-            logger.error("Plugin formatter not found for shell.console formatter %s", console_name)
-        except Exception as e:
-            logger.error("Exception on console formatter %s: %r", console_name, e)
-    # Fallback to a standard console if plugin provided one did not load.
-    # An explicit module.function formatter is the user's own choice and is
-    # used as given; the default "color" path degrades to plain output when
-    # the terminal cannot render escapes (no tty, TERM=dumb, or NO_COLOR).
-    if console is None:
-        if console_name == "monochrome" or not ansi_supported():
-            console = RadSSHConsole(console_q, formatter=monochrome, retain_recent=job_buffer)
-        else:
-            console = RadSSHConsole(console_q, retain_recent=job_buffer)
+    console = _make_console(
+        new_console_queue(len(hosts)), defaults["shell.console"], loaded_plugins, job_buffer
+    )
 
     # Finally, we are able to create the Cluster
     print(f"Connecting to {len(hosts):d} hosts...")
@@ -792,26 +825,25 @@ def radssh_shell_main() -> None:
     ready, disabled, failed_auth, failed_connect, dropped = cluster.connection_summary()
     if defaults["loglevel"].upper() not in ("CRITICAL", "ERROR"):
         star.star_info(cluster, logdir, "", [])
-    else:
-        # If cluster is not 100% connected, let user know even if loglevel is not low enough
-        if any((failed_auth, failed_connect, dropped)):
-            print("There were problems connecting to some nodes:")
-            if failed_connect:
-                print(f"    {int(failed_connect):d} nodes failed to connect")
-            if failed_auth:
-                print(f"    {int(failed_auth):d} nodes failed authentication")
-            if dropped:
-                print(f"    {int(dropped):d} dropped connections")
-            # A count alone is not actionable at fleet scale: refused means
-            # down, EOF mid-kex means still booting or overloaded
-            reasons = cluster.failure_reasons()
-            if reasons:
-                detail = ", ".join(
-                    f"{name} x{count}"
-                    for name, count in sorted(reasons.items(), key=lambda item: -item[1])
-                )
-                print(f"    Reasons: {detail}")
-            print('    Use "*info" for connection details.')
+    # If cluster is not 100% connected, let user know even if loglevel is not low enough
+    elif any((failed_auth, failed_connect, dropped)):
+        print("There were problems connecting to some nodes:")
+        if failed_connect:
+            print(f"    {int(failed_connect):d} nodes failed to connect")
+        if failed_auth:
+            print(f"    {int(failed_auth):d} nodes failed authentication")
+        if dropped:
+            print(f"    {int(dropped):d} dropped connections")
+        # A count alone is not actionable at fleet scale: refused means
+        # down, EOF mid-kex means still booting or overloaded
+        reasons = cluster.failure_reasons()
+        if reasons:
+            detail = ", ".join(
+                f"{name} x{count}"
+                for name, count in sorted(reasons.items(), key=lambda item: -item[1])
+            )
+            print(f"    Reasons: {detail}")
+        print('    Use "*info" for connection details.')
 
     # Cluster size of one with auto_tty enabled - auto-invoke *tty
     if (

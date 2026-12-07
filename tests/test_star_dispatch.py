@@ -548,6 +548,21 @@ def test_banner_prefers_a_real_auth_banner_when_the_server_sends_one(cluster):
     assert cluster.last_result["chatty"].result.stdout == b"Restricted access only"
 
 
+def test_banner_reports_an_unconnected_host_on_stderr(cluster):
+    # A label whose connection never became a Transport (refused, Ctrl-C,
+    # *drop) still gets a record: its failure text lands on stderr, where
+    # *grep and the err.log pick it up instead of reading as stdout
+    cluster.connections["unreachable"] = OSError("connect refused")
+
+    banner_plugin.banner(cluster, None, "*banner")
+
+    result = cluster.last_result["unreachable"].result
+    assert result.stdout == b""
+    assert result.stderr == "connect refused".encode(
+        cluster.defaults["character_encoding"], "xmlcharrefreplace"
+    )
+
+
 def test_banner_reports_absence_only_when_nothing_was_offered(cluster):
     transport = _FakeTransport()
     transport.remote_version = ""

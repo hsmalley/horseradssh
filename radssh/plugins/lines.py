@@ -11,7 +11,7 @@
 
 """Breakdown of unique lines (or words) from last command output"""
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
 from radssh.results import normal_completion
@@ -32,8 +32,13 @@ class Histogram:
         yield from sorted(values, reverse=True)
 
 
-def lines(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
-    """Print line content and count of repeated lines from last command output"""
+def _histogram(cluster: Any, split_out: Callable[[bytes], Iterable[bytes]]) -> None:
+    """Count repeated rows of the last command's stdout and print them sorted.
+
+    split_out maps one host's stdout to the rows to count: *lines counts
+    the lines as they are, *words counts each word. No results yet, a failed
+    job, and an aborted run with partial output all contribute nothing.
+    """
     if not cluster.last_result:
         print("No results: no command has been run yet")
         return
@@ -41,31 +46,24 @@ def lines(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     for host in cluster.connections:
         job = cluster.last_result.get(host)
         # A failed job's result is the exception, not a CommandResult;
-        # an aborted force_tty run has rc 0 but partial output — only a
+        # an aborted force_tty run has rc 0 but partial output - only a
         # normal completion contributes to the histogram
         if job and job.completed and normal_completion(job.result):
-            res = job.result
             # splitlines, not split(b"\n"): stdout keeps its trailing newline,
             # so split() invented a phantom empty final histogram row
-            h.add(res.stdout.splitlines())
+            h.add(split_out(job.result.stdout))
     for count, line in h:
         print(f"{int(count):6d} - {line.decode(cluster.defaults['character_encoding'], 'replace')}")
+
+
+def lines(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
+    """Print line content and count of repeated lines from last command output"""
+    _histogram(cluster, bytes.splitlines)
 
 
 def words(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Print line content and count of repeated words from last command output"""
-    if not cluster.last_result:
-        print("No results: no command has been run yet")
-        return
-    h = Histogram()
-    for host in cluster.connections:
-        job = cluster.last_result.get(host)
-        if job and job.completed and normal_completion(job.result):
-            res = job.result
-            for line in res.stdout.splitlines():
-                h.add(line.split())
-    for count, line in h:
-        print(f"{int(count):6d} - {line.decode(cluster.defaults['character_encoding'], 'replace')}")
+    _histogram(cluster, lambda out: (word for line in out.splitlines() for word in line.split()))
 
 
 star_commands = {"*lines": lines, "*words": words}

@@ -40,36 +40,28 @@ def banner(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
             banner_text = conn.get_banner() or conn.remote_version
             if isinstance(banner_text, bytes):
                 banner_text = banner_text.decode(encoding, "replace")
-            if banner_text:
-                cluster.console.q.put(((host, False), banner_text))
-                result = CommandResult(
-                    command="*banner",
-                    return_code=0,
-                    status="*** Complete ***",
-                    stdout=banner_text.encode(encoding, "replace"),
-                    stderr=b"",
-                )
-            else:
-                cluster.console.q.put(((host, True), "No SSH Banner Received"))
-                result = CommandResult(
-                    command="*banner",
-                    return_code=0,
-                    status="*** Complete ***",
-                    stdout=b"",
-                    stderr=b"No SSH Banner Received",
-                )
+            # Empty text (or no banner at all) is a miss, not a host error
+            text, on_stderr = (
+                (banner_text, False) if banner_text else ("No SSH Banner Received", True)
+            )
         else:
-            cluster.console.q.put(((host, True), str(conn)))
-            result = CommandResult(
+            text, on_stderr = str(conn), True
+        # stdout is the banner; a miss or an unconnected host goes to stderr,
+        # where xmlcharrefreplace keeps non-ASCII error text instead of
+        # dropping it as "replace" would
+        payload = text.encode(encoding, "xmlcharrefreplace" if on_stderr else "replace")
+        cluster.console.q.put(((host, on_stderr), text))
+        cluster.last_result[host] = JobSummary(
+            True,
+            0,
+            CommandResult(
                 command="*banner",
                 return_code=0,
                 status="*** Complete ***",
-                stdout=b"",
-                stderr=str(conn).encode(
-                    cluster.defaults["character_encoding"], "xmlcharrefreplace"
-                ),
-            )
-        cluster.last_result[host] = JobSummary(True, 0, result)
+                stdout=payload if not on_stderr else b"",
+                stderr=payload if on_stderr else b"",
+            ),
+        )
     if logdir:
         cluster.log_result(logdir)
 

@@ -1050,21 +1050,26 @@ class Cluster:
                         "Aborted connect to %s: Ctrl-C", label
                     )
                 self.pending.clear()
-                # Blocked threads can cause issues with internal recordkeeping of Dispatcher
-                # object, and havoc if the thread ever unblocks and sends a completion message
-                # via outQ when async_results are used for another batch of jobs. Safest
-                # thing in this case is to abandon the Dispatcher blocked on connection
-                # results, and begin the session with a new Dispatcher object for
-                # the exec_command calls. The terminate() call will safely terminate the
-                # unblocked threads, freeing some resources for the new Dispatcher.
-                self.dispatcher.terminate()
-                new_dispatcher = Dispatcher(
-                    outQ=queue.Queue(), threadpool_size=self.dispatcher.threadpool_size
-                )
-                self.dispatcher = new_dispatcher
+                # A blocked connection job may still unblock and post to outQ
+                # while a later batch polls it: take a fresh dispatcher
+                self._abandon_dispatcher()
                 break
         self.console.progress("\n")
         self.console.status("Ready")
+
+    def _abandon_dispatcher(self) -> None:
+        """Leave this dispatcher behind and start a fresh one of the same size.
+
+        For a batch that can no longer be drained safely - a failing poll, a
+        Ctrl-C that stops waiting, a connection job parked on a blocked
+        thread. A late result from an abandoned job must never surface in a
+        later batch, so the swap is one-way: terminate() reaps the old
+        workers and refuses further submits.
+        """
+        self.dispatcher.terminate()
+        self.dispatcher = Dispatcher(
+            outQ=queue.Queue(), threadpool_size=self.dispatcher.threadpool_size
+        )
 
     def unhealthy_connections(self, transient_only: bool = False) -> list[str]:
         """Labels whose connection is not established, or is no longer live.
@@ -1554,14 +1559,7 @@ class Cluster:
                     if poll_failures > 5:
                         abandoned = len(self.pending)
                         self.pending.clear()
-                        # Same abandonment update_connections uses for a
-                        # dispatcher it cannot drain: fresh queues and pool,
-                        # so results of the abandoned jobs (already queued, or
-                        # completed later) can never surface in a later batch
-                        self.dispatcher.terminate()
-                        self.dispatcher = Dispatcher(
-                            outQ=queue.Queue(), threadpool_size=self.dispatcher.threadpool_size
-                        )
+                        self._abandon_dispatcher()
                         self.console.q.put(
                             (
                                 ("EXCEPTION", True),
@@ -1723,13 +1721,7 @@ class Cluster:
                 if time.time() - last_interrupt < 2.0:
                     abandoned = len(self.pending)
                     self.pending.clear()
-                    # Fresh queues and pool: an abandoned job's late result
-                    # must never surface in a later batch (the same swap
-                    # update_connections and the poll-failure path use)
-                    self.dispatcher.terminate()
-                    self.dispatcher = Dispatcher(
-                        outQ=queue.Queue(), threadpool_size=self.dispatcher.threadpool_size
-                    )
+                    self._abandon_dispatcher()
                     self.console.message(
                         f"<Ctrl-C> Stopped waiting for {abandoned:d} transfer(s) still running."
                     )
@@ -1761,21 +1753,20 @@ class Cluster:
                             f"({connect_time:7.3f}s) Connected to {peer_address(t)[0]} / not authenticated",
                         )
                     )
+                elif k in self.disabled:
+                    good.append(
+                        (
+                            k,
+                            f"({connect_time:7.3f}s) Authenticated as {t.get_username()} to {peer_address(t)[0]} (Disabled)",
+                        )
+                    )
                 else:
-                    if k in self.disabled:
-                        good.append(
-                            (
-                                k,
-                                f"({connect_time:7.3f}s) Authenticated as {t.get_username()} to {peer_address(t)[0]} (Disabled)",
-                            )
+                    good.append(
+                        (
+                            k,
+                            f"({connect_time:7.3f}s) Authenticated as {t.get_username()} to {peer_address(t)[0]}",
                         )
-                    else:
-                        good.append(
-                            (
-                                k,
-                                f"({connect_time:7.3f}s) Authenticated as {t.get_username()} to {peer_address(t)[0]}",
-                            )
-                        )
+                    )
             else:
                 # Same width as the connected rows above, so *info columns line up
                 bad.append((k, f"({connect_time:7.3f}s) {str(t)}"))
@@ -1790,11 +1781,10 @@ class Cluster:
                     dropped += 1
                 elif not t.is_authenticated():
                     failed_auth += 1
+                elif k in self.disabled:
+                    disabled += 1
                 else:
-                    if k in self.disabled:
-                        disabled += 1
-                    else:
-                        ready += 1
+                    ready += 1
             else:
                 failed_connect += 1
         return (ready, disabled, failed_auth, failed_connect, dropped)

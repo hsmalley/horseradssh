@@ -2908,10 +2908,25 @@ class _StatusTransport(_FakeTransport):
         return (self._peer, 22)
 
 
+def test_connection_summary_counts_every_connection_state():
+    # Counts, not rows: the summary drives the post-connect report and the
+    # auto_tty decision, so ready and disabled must land in their own buckets
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    try:
+        cluster.connections = {
+            "auth": _StatusTransport(),
+            "off": _StatusTransport(),
+            "down": _StatusTransport(active=False),
+            "noauth": _StatusTransport(authenticated=False),
+            "failed": OSError("connect refused"),
+        }
+        cluster.disabled = {"off"}
+        assert cluster.connection_summary() == (1, 1, 1, 1, 1)
+    finally:
+        cluster.close_connections()
+
+
 def test_status_rows_cover_every_connection_state():
-    # One exact row per state, good before bad: the timing column width, the
-    # peer, the (Disabled) marker, and the stringified failure are all
-    # operator-facing text a mutated format would change silently
     cluster = ssh.Cluster([], defaults={"ssh_config": ""})
     try:
         cluster.connections = {

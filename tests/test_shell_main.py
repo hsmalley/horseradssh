@@ -5,12 +5,14 @@ auto_tty), so Cluster and the star dispatcher are faked while everything
 else - plugin discovery, console selection, the summary print - runs real.
 """
 
+import queue
 import sys
 from types import SimpleNamespace
 
 import pytest
 
 import radssh.config as config
+import radssh.console
 import radssh.shell as shell_mod
 
 
@@ -227,3 +229,82 @@ def test_main_still_expands_a_plugin_lookup_that_yields_hosts(main_env, monkeypa
     assert ("box1.example.org", "box1.example.org") in expanded[0]
     assert ("box2.example.org", "box2.example.org") in expanded[0]
     assert str(hosts_file) not in [label for label, _host in expanded[0]]
+
+
+def test_main_reports_the_session_banner_when_the_loglevel_allows_it(main_env, monkeypatch, capsys):
+    # CRITICAL/ERROR is the quiet path; a visible loglevel prints the
+    # startup dump an operator reads back to confirm which settings won
+    main_env["loglevel"] = "INFO"
+    helped = []
+    monkeypatch.setattr(shell_mod.star, "star_help", lambda: helped.append(1))
+    monkeypatch.setattr(sys, "argv", ["radssh", "box1.example.com"])
+    shell_mod.radssh_shell_main()
+    out = capsys.readouterr().out
+    assert "*** Parallel Shell ***" in out
+    assert "Using AuthManager:" in out
+    assert helped == [1]
+
+
+def test_main_points_logging_at_the_session_logdir(main_env, monkeypatch, tmp_path):
+    # The session log is the record of what ran: logging must write
+    # radssh.log inside the logdir the session prepared, not to stderr.
+    # Fresh root handlers, so basicConfig takes effect the way it would
+    # in a real process (pytest's logging plugin already holds the root).
+    import logging
+
+    logdir = tmp_path / "sess"
+    main_env["logdir"] = str(logdir)
+    root = logging.getLogger()
+    saved = root.handlers[:]
+    root.handlers = []
+    try:
+        monkeypatch.setattr(sys, "argv", ["radssh", "box1.example.com"])
+        shell_mod.radssh_shell_main()
+        written = [h.baseFilename for h in root.handlers if hasattr(h, "baseFilename")]
+        assert str(logdir / "radssh.log") in written
+    finally:
+        for handler in root.handlers:
+            if handler not in saved:
+                handler.close()
+        root.handlers[:] = saved
+
+
+def test_main_ignores_a_non_numeric_socket_timeout(main_env, monkeypatch, capsys):
+    # A typo'd socket.timeout must not raise out of startup: the session
+    # runs on the interpreter's default timeout and says what it skipped
+    main_env["socket.timeout"] = "soon"
+    monkeypatch.setattr(sys, "argv", ["radssh", "box1.example.com"])
+    shell_mod.radssh_shell_main()
+    assert 'Ignoring non-numeric socket.timeout "soon"' in capsys.readouterr().out
+
+
+def test_make_console_uses_the_named_plugin_formatter():
+    plugin = SimpleNamespace(colorize=lambda tag, text: iter(["ok\n"]))
+    console = shell_mod._make_console(queue.Queue(1), "myplugin.colorize", {"myplugin": plugin}, 0)
+    assert console.formatter is plugin.colorize
+
+
+def test_make_console_colorizes_when_the_terminal_renders_ansi(monkeypatch, capsys):
+    # shell.console=color is the default choice, not an explicit formatter:
+    # with ANSI support the console picks up its own colorizer, escapes and all
+    monkeypatch.setattr(shell_mod, "ansi_supported", lambda: True)
+    monkeypatch.setattr(radssh.console, "ansi_supported", lambda: True)
+    console = shell_mod._make_console(queue.Queue(1), "color", {}, 0)
+    console.q.put((("h1.example.com", False), "up"))
+    console.join()
+    out = capsys.readouterr().out
+    assert "\033[" in out
+    assert "[h1.example.com] up" in out
+
+
+def test_destinations_dials_literally_when_a_plugin_lookup_raises(caplog):
+    # A plugin that blows up on the argument loses its claim; the argument
+    # is still dialed as written instead of vanishing with the exception
+    class Boom:
+        def lookup(self, arg):
+            raise OSError("hosts file unreadable")
+
+    assert shell_mod._destinations(["box.example.com"], {"boom": Boom()}) == [
+        ("box.example.com", None)
+    ]
+    assert any("Exception looking up" in record.getMessage() for record in caplog.records)
