@@ -191,7 +191,7 @@ def shell(
                     return
             else:
                 try:
-                    cmd = input("{} ".format(defaults["shell.prompt"]))
+                    cmd = user_input("{} ".format(defaults["shell.prompt"]))
                 except KeyboardInterrupt:
                     print("\n<Ctrl-C> during input\nUse EOF (<Ctrl-D>) or *exit to exit shell\n")
                     continue
