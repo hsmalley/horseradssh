@@ -53,7 +53,7 @@ By default the console colorizes when the terminal can render American National 
 
 ### AuthManager
 
-Pass an `AuthManager` for custom credentials. If you omit it, RadSSH prompts for a password.
+Pass an `AuthManager` for custom credentials. If you omit it, `Cluster` builds one from environment defaults, and you're prompted for a password only if authentication needs one.
 
 ```python
 from radssh.authmgr import AuthManager
