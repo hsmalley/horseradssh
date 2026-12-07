@@ -162,6 +162,16 @@ def test_main_dumps_an_authfile_without_a_login_username(tmp_path, capsys):
     assert authmgr.default_username() in str(dumped)
 
 
+def test_dump_labels_an_unscoped_password_as_ALL(capsys):
+    # dump_auth prints "(ALL)" when a scoped-password entry carries no
+    # filter - a defensive fallback, since add_password routes unscoped
+    # passwords to default_passwords instead of this table
+    auth = authmgr.AuthManager("tester", auth_file=None)
+    auth.passwords.append((None, "secret"))
+    authmgr.dump_auth(auth)
+    assert "for hosts matching: (ALL)" in capsys.readouterr().out
+
+
 def test_pushkey_quotes_the_comment_for_the_remote_shell(tmp_path, monkeypatch):
     # Pre-fix: the user@hostname comment was interpolated inside the remote
     # command's double quotes - a quote, $, or backtick in either would be
