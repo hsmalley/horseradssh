@@ -95,8 +95,9 @@ Install on the air-gapped machine (no network required):
 
      python3 -m pip install --no-index --find-links wheels horseradssh
 
-   python3 must be CPython $PYVER or newer. Activate a virtualenv first,
-   or add --user, for a non-system install.
+   python3 must be CPython $PYVER - the bundled cffi wheel is built for
+   exactly that version, so a newer interpreter cannot install it. Activate
+   a virtualenv first, or add --user, for a non-system install.
 
 3. If step 2 fails with "No module named pip", bootstrap pip - pick one:
 
