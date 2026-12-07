@@ -105,18 +105,20 @@ podman build -q -t "$IMAGE" -f "$KEY_DIR/Containerfile" "$KEY_DIR"
 
 podman rm -f "$NAME" >/dev/null 2>&1 || true
 # pids must scale with count: the N listener processes are live before any
-# client connects, and each session costs more (measured 2026-12-07 at the
-# 1000-listener fleet: a held Paramiko/OpenSSH session = 2 pids, a Mitogen
-# session = 4.03 pids — 2 sshd plus its resident target interpreter — and the
-# old 3*count+1024 therefore capped Mitogen at ~727 connected hosts, with
-# sshd refusing `exec` at the ceiling. 5*count + headroom covers listeners
-# plus either back end, plus in-flight handshakes; pid_max on the host is
-# 4194304, so the ceiling is a safety net, not a budget).
+# client connects, and each session grows with what it runs (measured on the
+# 2000-listener fleet, 2026-12-07: a held Paramiko/OpenSSH session = 2 pids,
+# a connected Mitogen session = 4 — two sshd-session, the resident target
+# interpreter, and the boot command's shell — and a Mitogen session running
+# a step that shells out to an external command reaches ~5, so a barrier
+# step across the fleet needs ~6*count. The old 5*count+1024 pinned at 11024
+# during a 2000-host remediation and shed 2179 CallErrors as target forks
+# failed, while Paramiko stayed clean. pid_max on the host is 4194304, so
+# the ceiling is a safety net, not a budget).
 # Unquoted on purpose: EXTRA_MOUNTS is a flag list this shell must split
 # (like $PKGS in the Containerfile above), not one container-side argument.
 # shellcheck disable=SC2086
 podman run -d --name "$NAME" \
-    --pids-limit="$((count * 5 + 1024))" \
+    --pids-limit="$((count * 6 + 1024))" \
     --security-opt label=disable \
     -v "$KEY_DIR:/keys:ro" \
     -e BASE_PORT="$base_port" \

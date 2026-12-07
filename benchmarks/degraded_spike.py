@@ -53,15 +53,24 @@ def python3_present(port):
     proc = _run(
         [
             "ssh",
-            "-p", str(port),
-            "-i", str(DEFAULT_KEY_DIR / "id_ed25519"),
-            "-o", "IdentitiesOnly=yes",
-            "-o", "StrictHostKeyChecking=no",
-            "-o", "UserKnownHostsFile=/dev/null",
-            "-o", "BatchMode=yes",
-            "-o", "ControlMaster=no",
-            "-o", "ControlPath=none",
-            "-o", "LogLevel=ERROR",
+            "-p",
+            str(port),
+            "-i",
+            str(DEFAULT_KEY_DIR / "id_ed25519"),
+            "-o",
+            "IdentitiesOnly=yes",
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/dev/null",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ControlMaster=no",
+            "-o",
+            "ControlPath=none",
+            "-o",
+            "LogLevel=ERROR",
             "root@127.0.0.1",
             "command -v python3",
         ]
@@ -110,15 +119,31 @@ def main():
     with tempfile.TemporaryDirectory(prefix="degraded-") as tmp:
         known = Path(tmp) / "known_hosts"
         known.write_text("")
-        rows.append(row("connect+true", "mitogen", "connect",
-                        mitogen_try(opts.port, "ignore", identity_file=identity)))
-        rows.append(row("connect+true", "paramiko", "connect",
-                        radssh_try(opts.port, "no", known)))
-        rows.append(row("write 100 KB to /tmp", "mitogen", "execute",
-                        mitogen_try(opts.port, "ignore", identity_file=identity,
-                                    command=WRITE_PROBE)))
-        rows.append(row("write 100 KB to /tmp", "paramiko", "execute",
-                        radssh_try(opts.port, "no", known, command=WRITE_PROBE)))
+        rows.append(
+            row(
+                "connect+true",
+                "mitogen",
+                "connect",
+                mitogen_try(opts.port, "ignore", identity_file=identity),
+            )
+        )
+        rows.append(row("connect+true", "paramiko", "connect", radssh_try(opts.port, "no", known)))
+        rows.append(
+            row(
+                "write 100 KB to /tmp",
+                "mitogen",
+                "execute",
+                mitogen_try(opts.port, "ignore", identity_file=identity, command=WRITE_PROBE),
+            )
+        )
+        rows.append(
+            row(
+                "write 100 KB to /tmp",
+                "paramiko",
+                "execute",
+                radssh_try(opts.port, "no", known, command=WRITE_PROBE),
+            )
+        )
 
     document = {
         "mode": "criterion4-fixture",

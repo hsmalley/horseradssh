@@ -47,16 +47,7 @@ import mitogen.core
 # never real credentials.
 DEFAULT_KEY_DIR = Path("/tmp/horseradssh-bench")  # nosec B108
 
-SSH_ARGS = [
-    "-o",
-    "IdentitiesOnly=yes",
-    "-o",
-    "ControlMaster=no",
-    "-o",
-    "ControlPath=none",
-    "-o",
-    "BatchMode=yes",
-]
+SSH_ARGS = ("IdentitiesOnly=yes", "ControlMaster=no", "ControlPath=none", "BatchMode=yes")
 
 # 5 ticks a second apart: if output is buffered until exit, arrivals collapse
 # into one chunk and the gate fails. Ends on stderr to prove separation.
@@ -123,7 +114,14 @@ def remote_exec(cmd, sender=None):
 
 def ssh_options(port, opts):
     """kwargs for router.ssh()."""
-    args = list(SSH_ARGS)
+    options = SSH_ARGS
+    if opts.check_host_keys == "accept":
+        # Mitogen answers the host-key prompt itself over a PTY and omits
+        # BatchMode for it. Our BatchMode=yes lands after mitogen's own bits,
+        # so ssh refuses the prompt and accept fails closed — at N=2000 that
+        # read as 2000/2000 HostKeyError with 0 keys recorded.
+        options = tuple(o for o in options if o != "BatchMode=yes")
+    args = [token for option in options for token in ("-o", option)]
     if opts.known_hosts_file:
         args += ["-o", "UserKnownHostsFile=" + opts.known_hosts_file]
         args += ["-o", "GlobalKnownHostsFile=/dev/null"]

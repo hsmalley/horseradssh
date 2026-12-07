@@ -189,7 +189,35 @@ documents.
 **Fixture note (verified):** the first run passed 12/15, and all three
 failures were the harness's shared `SSH_ARGS`—`BatchMode` killing
 `accept`, `IdentitiesOnly` killing the agent—not either back end. The
-ssh args are now built per scenario and the matrix is clean.
+ssh args are now built per scenario and the matrix is clean. The same
+artifact bit the scaled run below until `ssh_options()` learned to drop
+`BatchMode` in accept mode too.
+
+### Host keys at fleet scale: PTY-per-connection survives N=2000
+
+[02](02-transport-evaluation.md) warns that Mitogen's PTY-per-connection
+modes are a risk at high target counts. Measured at N=2000 against an
+empty `known_hosts`, then re-connected enforcing against the same file:
+
+| Check at N=2000               | Mitogen             | Paramiko           |
+| ----------------------------- | ------------------- | ------------------ |
+| accept/accept-new, empty file | 35.825 s, 2000/2000 | 6.469 s, 2000/2000 |
+| Keys recorded                 | 2000/2000           | 2000/2000          |
+| then enforce/yes on that file | 26.351 s, 2000/2000 | 5.919 s, 2000/2000 |
+
+**Verified facts:**
+
+- The PTY mode works at 2000: every host connected over its PTY, every
+  key landed in one shared file under 32-way concurrency (no lost
+  lines), and the enforcing round-trip passed 2000/2000 with commands
+  ok. Threads stayed flat at 36, fds at 4074.
+- The cost is latency, not capacity: accept costs 35.8 s against 26.4 s
+  for the non-PTY enforcing connect at the same N—about 37% more—while
+  Paramiko's accept-new is nearly free (6.47 s against 5.92 s).
+- Before the `ssh_options()` fix, the scaled accept run failed
+  2000/2000 with `HostKeyError` and recorded 0 keys—the criterion-5
+  artifact, re-appearing at fleet scale (fail-closed, so no silent trust
+  was created).
 
 ## Harness defect: The fleet PID ceiling capped Mitogen at ~727/1000
 
@@ -216,6 +244,17 @@ with `EofError` and `StreamError`. Diagnosis, all **verified facts**:
 covering listeners plus either back end plus in-flight handshakes (host
 `pid_max` is 4194304, so the limit is a safety net, not a budget). After
 the fix, N=1000 connected 1000/1000.
+
+**The sizing needed a second correction at N=2000 (verified).** Idle
+sessions weren't the whole cost: during a barrier step every resident
+interpreter forks a shell for its command, so a session reaches ~5 PIDs
+and the fleet needs ~6*count. At N=2000 the `5*count+1024` ceiling pinned
+at exactly 11024 mid-remediation and shed 2179 `CallError`s (three runs,
+2179-2812 failures, all remote fork failures) while Paramiko stayed clean
+at 60000/60000. Live process inspection on a held session showed the
+breakdown—two `sshd-session` processes, the resident `python3 (mitogen:…)`
+and the in-flight command. The ceiling is now `6*count+1024`; the clean
+N=2000 remediation peaked at 11539 of 13024 with 60000/60000 returned.
 
 ## Criterion 3—10-step remediation: Mitogen wins the steps
 
@@ -265,6 +304,14 @@ cost. Three runs; ranges below.
   0.0908-0.0931 s for Mitogen against 0.5293-0.5447 s for Paramiko—no
   drift as the session acts longer (verified to 30 steps; past that,
   unmeasured).
+- **The crossover holds at N=2000 (verified):** step 22 on a clean run
+  (60000/60000 after the PID fix above), against step 21-22 at N=1000.
+  Connect penalty and per-step cost scale together—Mitogen pays +21.1 s
+  to connect and saves 1.11 s per step at 2000, against +8.0 s and
+  0.452 s at 1000—so the crossover stays near 20-22 steps across this
+  range (**Inference:** two measured points, not a proven invariant).
+  The per-step advantage even widens: 1.3105 s against 0.1986 s is
+  6.6x at N=2000, up from 5.7x at N=1000.
 
 **Inference, labeled:**
 
