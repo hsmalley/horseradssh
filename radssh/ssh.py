@@ -886,6 +886,19 @@ def is_session(obj: Any) -> bool:
     )
 
 
+def session_without_sftp(t: Any) -> bool:
+    """True for a live session whose back end offers no SFTP client.
+
+    The transfer, source-fetch, completion, and *tty decisions share it:
+    paramiko's Transport is the only session with open_sftp_client(), so
+    any other live session (the mitogen path today) takes the
+    paramiko-per-host route or the honest refusal. A parked Exception or
+    a tunnel socket is not a session and answers False - those stay
+    skipped as unreachable.
+    """
+    return is_session(t) and not isinstance(t, paramiko.Transport)
+
+
 class TransportBackend(Protocol):
     """The dispatch surface a transport back end provides.
 
@@ -1915,9 +1928,8 @@ class Cluster:
                 continue
             if isinstance(t, paramiko.Transport) and t.is_authenticated():
                 job = self.dispatcher.submit(sftp_thread, k, t, src, dst, attrs)
-            elif is_session(t) and not isinstance(t, paramiko.Transport):
-                # A live session without SFTP (the mitogen back end):
-                # transfer dials paramiko per host - the same per-host
+            elif session_without_sftp(t):
+                # Transfer dials paramiko per host - the same per-host
                 # fallback a tunneled socket already takes
                 spec = self.host_specs.get(k)
                 job = self.dispatcher.submit(

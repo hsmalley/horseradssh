@@ -224,9 +224,8 @@ def propagate_file(cluster: Any, logdir: str | None, cmd: str, *args: str) -> No
         t = cluster.connections[source_host]
         one_shot = False
         if not (isinstance(t, paramiko.Transport) and t.is_authenticated()):
-            if ssh.is_session(t) and not isinstance(t, paramiko.Transport):
-                # Live session without SFTP (the mitogen back end): the
-                # source fetch dials paramiko once, the same per-host
+            if ssh.session_without_sftp(t):
+                # The source fetch dials paramiko once, the same per-host
                 # fallback cluster.sftp takes for its targets
                 spec = cluster.host_specs.get(source_host)
                 t = ssh.connection_worker(

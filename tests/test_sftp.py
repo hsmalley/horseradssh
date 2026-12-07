@@ -19,6 +19,7 @@ import radssh.plugins.sftp as sftp_plugin
 import radssh.ssh as ssh
 from radssh.dispatcher import JobSummary
 from radssh.ssh import CommandResult
+from tests.test_ssh import _LiveSession
 
 
 def _ok_job(rc=0):
@@ -150,16 +151,6 @@ def test_host_skipped_by_put_is_unreachable(script, capsys):
     out = capsys.readouterr().out
     assert "h2: unreachable" in out
     assert "1 ok, 0 failed, 1 unreachable" in out
-
-
-class _LiveSession:
-    """Live non-paramiko session: the mitogen back end's shape."""
-
-    def is_active(self):
-        return True
-
-    def is_authenticated(self):
-        return True
 
 
 class _SFTPClient:

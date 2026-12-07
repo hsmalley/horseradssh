@@ -453,6 +453,16 @@ class _FakeChannel:
         self.closed = True
 
 
+class _LiveSession:
+    """A live non-paramiko session: the mitogen back end's shape."""
+
+    def is_active(self):
+        return True
+
+    def is_authenticated(self):
+        return True
+
+
 class _FakeTransport(paramiko.Transport):
     """Transport subclass (exec_command type-checks isinstance) with no socket."""
 
@@ -849,13 +859,6 @@ def test_cluster_sftp_routes_each_session_type_to_its_transfer_path(monkeypatch)
     # silently skipped. History: the isinstance check skipped every
     # non-paramiko session with no message, so *sftp/*push on a mitogen
     # cluster moved zero files and said nothing.
-    class _LiveSession:
-        def is_active(self):
-            return True
-
-        def is_authenticated(self):
-            return True
-
     live = _FakeTransport()
     dials = []
     session = _LiveSession()

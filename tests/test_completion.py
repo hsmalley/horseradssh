@@ -11,7 +11,7 @@ a None sentinel for that, star never did.
 from types import SimpleNamespace
 
 import radssh.shell as shell_module
-from tests.test_ssh import _FakeTransport
+from tests.test_ssh import _FakeTransport, _LiveSession
 
 
 class _RaisingSFTP:
@@ -43,14 +43,7 @@ def test_remote_path_completion_names_a_live_session_without_sftp(capsys):
     # Purpose: on the mitogen back end every session is live but none is
     # paramiko - "No authenticated connections" named the wrong condition
     # for a cluster that was fully connected.
-    class _Live:
-        def is_active(self):
-            return True
-
-        def is_authenticated(self):
-            return True
-
-    handler = _handler(cluster=SimpleNamespace(connections={"h1": _Live()}))
+    handler = _handler(cluster=SimpleNamespace(connections={"h1": _LiveSession()}))
 
     assert handler.complete_remote_path("", "", 0) is None
 
