@@ -147,6 +147,21 @@ def test_main_prints_usage_with_the_flag_documented(capsys):
     assert "Usage: python -m radssh.authmgr [--show-secrets] <authfile> [...]" in out
 
 
+def test_main_dumps_an_authfile_without_a_login_username(tmp_path, capsys):
+    # Pre-fix: main() passed the authfile BASENAME as the login user, so
+    # __str__ reported "AuthManager for <authfile>" - a username-shaped lie.
+    # None lets default_username() fill the real value
+    authfile = tmp_path / "sample.authfile"
+    authfile.write_text("password|secret\n")
+    authfile.chmod(0o600)
+    authmgr.main([str(authfile)])
+    out = capsys.readouterr().out
+    assert "Loaded authfile:" in out and str(authfile) in out
+    dumped = authmgr.AuthManager(None, auth_file=None, default_password="")
+    assert "sample.authfile" not in str(dumped)
+    assert authmgr.default_username() in str(dumped)
+
+
 def test_pushkey_reports_a_bad_key_without_crashing(tmp_path, capsys):
     # _importKey returns an exception object on failure: push_key must
     # report it, not call k.get_name() on it (AttributeError)
