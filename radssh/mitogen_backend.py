@@ -41,11 +41,20 @@ What differs from the paramiko path, in one place:
   `keepalive` setting (0 keeps Mitogen's 15 second default, because the
   broker needs liveness detection). RadSSH's in-command KeepAlive ping is
   paramiko's transport mechanism and does not run here.
+- Exit: whatever ends the process stops the broker - normal exit,
+  exception, Ctrl-C, SIGTERM, SIGHUP - so the broker's ssh children die
+  through its reaper rather than by luck: the spike's SIGTERM'd runs left
+  79 orphaned python3 processes on the targets. A SIGKILL cannot be
+  handled; cleanup then rides on the orphaned children noticing their
+  dead master.
 """
 
+import atexit
+import contextlib
 import logging
 import os
 import queue
+import signal
 import threading
 from collections.abc import Sequence
 from typing import Any
@@ -67,12 +76,15 @@ LOG = logging.getLogger("radssh.mitogen")
 # target from parking a dispatcher thread forever.
 REPLY_TIMEOUT = 10.0
 
-# ssh keeps the LAST value it sees for an option, and Mitogen appends
-# ssh_args after its own -o options. A caller's BatchMode=yes therefore beat
-# Mitogen's StrictHostKeyChecking=ask and turned "accept" into a refusal
-# (batch mode cannot answer the prompt), and a caller's own
-# StrictHostKeyChecking or known_hosts path silently rewrote the posture
-# RadSSH had decided. Caller-supplied ssh_args are filtered through this
+# Mitogen appends ssh_args after its own -o options and omits BatchMode
+# whenever it opens a pty for host-key acceptance. A caller's BatchMode=yes
+# then becomes the only BatchMode on the command line and kills the
+# acceptance prompt before ssh can ask it - it turned RadSSH's accept into a
+# refusal twice on the spike. A caller's own known_hosts paths would become
+# the files the posture is checked against, and a caller's
+# StrictHostKeyChecking is dropped with a warning rather than left to
+# precedence (ssh keeps the FIRST value it sees for a keyword, so mitogen's
+# own would win anyway). Caller-supplied ssh_args are filtered through this
 # set; the options RadSSH sets for a host are built by ssh_options() and
 # never pass through the filter.
 FORBIDDEN_SSH_OPTIONS = frozenset(
@@ -234,9 +246,11 @@ def ssh_options(
     """Build the kwargs router.ssh() takes for one host.
 
     Pure function: the ssh_args order matters. Mitogen puts its own -o
-    options first and appends this list last, so anything here would win a
-    conflict - which is why the caller-supplied tokens arrive already
-    hardened (harden_ssh_args) and RadSSH's own options are set deliberately.
+    options first, and ssh keeps the FIRST value it sees for a keyword - so
+    anything here can only add what mitogen does not set. RadSSH's posture
+    therefore rides on mitogen's own check_host_keys argument, never on a
+    late -o, and the caller-supplied tokens arrive already hardened
+    (harden_ssh_args).
 
     -F points ssh at the file RadSSH resolved itself (or /dev/null when the
     setting is empty), so the spawned client reads one source of
@@ -244,6 +258,7 @@ def ssh_options(
     would also read ~/.ssh/config, whose Host blocks and IdentityFile
     entries nobody resolved here.
     """
+    mode = host_key_mode(sshconfig)
     args = ["-F", ssh_config or "/dev/null"]
     args += _option_args(
         sshconfig,
@@ -252,6 +267,17 @@ def ssh_options(
             ("globalknownhostsfile", "GlobalKnownHostsFile"),
         ),
     )
+    if mode == "accept":
+        # Mitogen implements accept as StrictHostKeyChecking ask plus a pty
+        # it answers itself. The ssh_config this -F points at commonly
+        # carries BatchMode yes - the scripted pairing with
+        # StrictHostKeyChecking no - and BatchMode kills that prompt before
+        # ssh can ask it: every accept-mode host then refuses with "Host key
+        # verification failed" (criterion 4's defect arriving through -F
+        # instead of ssh_args). Command line beats the file, so BatchMode
+        # comes back off; mitogen's connect timeout bounds a prompt it
+        # cannot answer (a passphrase-protected key with no agent).
+        args += ["-o", "BatchMode=no"]
     for key in keys:
         args += ["-i", key]
     args += _proxy_args(sshconfig)
@@ -273,7 +299,7 @@ def ssh_options(
         # None means "let ssh use its own defaults": no -i, no IdentitiesOnly
         "identity_file": keys[0] if keys else None,
         "identities_only": str(sshconfig.get("identitiesonly", "no")).lower() == "yes",
-        "check_host_keys": host_key_mode(sshconfig),
+        "check_host_keys": mode,
         "python_path": python_path,
         "keepalive_enabled": True,
         "keepalive_interval": interval,
@@ -487,6 +513,16 @@ def read_start(reply: Any) -> tuple[int | None, str | None]:
         return None, f"{type(error).__name__}: {error}"
 
 
+def _terminate(signum: int, _frame: Any) -> None:
+    """SIGTERM/SIGHUP as an exit, so interpreter shutdown runs the hooks.
+
+    The default action for either signal ends the process without atexit,
+    leaving the broker's ssh children to outlive it by luck. 128+N is the
+    shell's death-by-signal convention.
+    """
+    raise SystemExit(128 + signum)
+
+
 class MitogenSession:
     """One target's Mitogen context, on the session surface is_session() reads.
 
@@ -574,6 +610,17 @@ class MitogenBackend:
         self._router: Any = None
         self._broker: Any = None
         self._live: set[MitogenSession] = set()
+        # Whoever creates the broker owes its teardown. atexit covers every
+        # interpreter exit; SIGTERM and SIGHUP, whose default action skips
+        # atexit, become exits that reach it.
+        atexit.register(self._stop_broker)
+        for event in (signal.SIGTERM, signal.SIGHUP):
+            # A handler someone else installed owns that signal's policy,
+            # and only the main thread can install: a worker-thread
+            # construction keeps the atexit cover instead.
+            with contextlib.suppress(ValueError):
+                if signal.getsignal(event) is signal.SIG_DFL:
+                    signal.signal(event, _terminate)
 
     def _router_for(self) -> Any:
         """The shared router, starting the broker on first use."""

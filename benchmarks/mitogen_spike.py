@@ -1,6 +1,6 @@
 """Mitogen back-end spike harness for the optional back end (docs/TODO.md).
 
-Three modes:
+Four modes:
 
   stream    Prove stdout/stderr arrive incrementally while a
             command still runs, not just at exit. One host, two probes:
@@ -14,14 +14,19 @@ Three modes:
             per-step walls, so a margin that grows with step count is
             visible. Barrier semantics: a step completes on every host
             before the next starts.
+  lifetime  SIGTERM a connected RadSSH control node — the kill that left
+            79 orphaned interpreters on the spike — and count what the
+            fleet keeps. RadSSH's exit hooks must leave python3 at its
+            baseline and exit 143. Needs a WITH_PYTHON=1 fleet.
 
 Usage:
     WITH_PYTHON=1 ./benchmarks/sshd_fleet.sh up 1000 22000
     uv run python benchmarks/mitogen_spike.py --mode stream
     uv run python benchmarks/mitogen_spike.py --mode fanout --counts 10 100
     uv run python benchmarks/mitogen_spike.py --mode remediate --steps 10
+    uv run python benchmarks/mitogen_spike.py --mode lifetime --counts 5
 
-Emits one JSON document on stdout (fanout/remediate: one row per N).
+Emits one JSON document on stdout (fanout/remediate/lifetime: one row per N).
 Linux-only (reads /proc). Timing lives here, never in tests/ — see the
 testing rules in AGENTS.md.
 
@@ -374,45 +379,57 @@ def _remediate_mitogen(count, steps, opts):
     return row
 
 
+def _radssh_env(count, opts):
+    """A RadSSH control node's environment against the fleet.
+
+    Temp ssh_config and authfile, the defaults both RadSSH halves here run
+    with, and the fleet's host list. The caller owns the temp directory.
+    """
+    import tempfile
+
+    from radssh import config
+    from radssh.authmgr import AuthManager
+
+    work = Path(tempfile.mkdtemp(prefix="radssh-spike-"))  # nosec B108
+    ssh_config = work / "ssh_config"
+    ssh_config.write_text(
+        "Host *\n"
+        "    StrictHostKeyChecking no\n"
+        "    UserKnownHostsFile /dev/null\n"
+        "    BatchMode yes\n"
+    )
+    authfile = work / "authfile"
+    authfile.write_text(f"keyfile|{Path(opts.key_dir) / 'id_ed25519'}\n")
+    # read_auth_file refuses group/other-accessible authfiles, and
+    # write_text leaves 0644 under a normal umask — chmod or the benchmark's
+    # only credential is silently skipped and every host fails.
+    authfile.chmod(0o600)
+    defaults = config.load_default_settings()
+    defaults.update(
+        {
+            "ssh_config": str(ssh_config),
+            "logdir": "",
+            "loglevel": "CRITICAL",
+            "log_out": "",
+            "log_err": "",
+        }
+    )
+    hosts = [(f"{opts.user}@127.0.0.1:{opts.base_port + i}", None) for i in range(count)]
+    auth = AuthManager(opts.user, auth_file=str(authfile))
+    return work, defaults, auth, hosts
+
+
 def _remediate_paramiko(count, steps, opts):
     """Paramiko half: RadSSH's own Cluster, product defaults."""
     import shutil
-    import tempfile
 
     from scale_baseline import PeakSampler
 
-    from radssh import config, ssh
-    from radssh.authmgr import AuthManager
+    from radssh import ssh
 
     logging.basicConfig(level=logging.CRITICAL)
-    work = Path(tempfile.mkdtemp(prefix="remediate-"))  # nosec B108
+    work, defaults, auth, hosts = _radssh_env(count, opts)
     try:
-        ssh_config = work / "ssh_config"
-        ssh_config.write_text(
-            "Host *\n"
-            "    StrictHostKeyChecking no\n"
-            "    UserKnownHostsFile /dev/null\n"
-            "    BatchMode yes\n"
-        )
-        authfile = work / "authfile"
-        authfile.write_text(f"keyfile|{Path(opts.key_dir) / 'id_ed25519'}\n")
-        # read_auth_file refuses group/other-accessible authfiles, and
-        # write_text leaves 0644 under a normal umask — chmod or the benchmark's
-        # only credential is silently skipped and every host fails.
-        authfile.chmod(0o600)
-        defaults = config.load_default_settings()
-        defaults.update(
-            {
-                "ssh_config": str(ssh_config),
-                "logdir": "",
-                "loglevel": "CRITICAL",
-                "log_out": "",
-                "log_err": "",
-            }
-        )
-        hosts = [(f"{opts.user}@127.0.0.1:{opts.base_port + i}", None) for i in range(count)]
-        auth = AuthManager(opts.user, auth_file=str(authfile))
-
         sampler = PeakSampler()
         sampler.start()
         row = {}
@@ -481,7 +498,161 @@ def measure_remediate(count, opts):
     }
 
 
+def lifetime_worker(opts):
+    """Connect a RadSSH cluster on this back end, report ready, await SIGTERM.
+
+    The product path, not raw mitogen: the exit hooks under test arm in
+    MitogenBackend's constructor, reached here through
+    backend_from_defaults (transport_backend=mitogen).
+    """
+    import atexit
+    import shutil
+
+    from radssh import ssh
+
+    logging.basicConfig(level=logging.CRITICAL)
+    work, defaults, auth, hosts = _radssh_env(opts.count, opts)
+    # This worker never returns normally - SIGTERM ends it - so its temp
+    # environment goes with the interpreter-exit hooks, not a finally.
+    atexit.register(shutil.rmtree, str(work), ignore_errors=True)
+    defaults["transport_backend"] = "mitogen"
+    cluster = ssh.Cluster(hosts, auth=auth, defaults=defaults)
+    ready, _, _, failed_connect, dropped = cluster.connection_summary()
+    print(f"LIFETIME-READY {ready}", flush=True)
+    if failed_connect or dropped:
+        # loglevel CRITICAL silenced the reasons; the row carries them instead
+        print(f"LIFETIME-DOWN {cluster.failure_reasons()}", file=sys.stderr, flush=True)
+    while True:
+        time.sleep(3600)
+
+
+def _probe_interpreters(port, opts):
+    """Live python3 processes inside the fleet container (every host shares one).
+
+    Zombies do not count: the fleet's PID 1 (`tail -f /dev/null`) never
+    reaps orphans, so a target python3 that exited correctly still shows up
+    until the container stops - a real init reaps it at once, so the stat
+    column is the truth. The mux options stop the probe from inheriting the operator's ~/.ssh/config
+    ControlMaster, which forked a permanent master per probe run (the fleet
+    readiness loop's standing fix). None means the probe itself failed,
+    which must never read as a clean target.
+    """
+    argv = [
+        "ssh",
+        "-i",
+        str(Path(opts.key_dir) / "id_ed25519"),
+        "-p",
+        str(port),
+        "-o",
+        "StrictHostKeyChecking=no",
+        "-o",
+        "UserKnownHostsFile=/dev/null",
+        "-o",
+        "GlobalKnownHostsFile=/dev/null",
+        "-o",
+        "IdentitiesOnly=yes",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ControlMaster=no",
+        "-o",
+        "ControlPath=none",
+        f"{opts.user}@127.0.0.1",
+        "ps -o stat,comm | awk '$1 !~ /^Z/ && $2 == \"python3\"' | wc -l",
+    ]
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=30)  # nosec B603
+    except OSError, subprocess.TimeoutExpired:
+        return None
+    try:
+        return int(done.stdout.split()[-1])
+    except IndexError, ValueError:
+        return None
+
+
+def _wait_for_ready(proc, output, timeout):
+    """The worker's LIFETIME-READY count, or None if it never arrived."""
+    deadline = time.monotonic() + timeout
+    while True:
+        if output.exists():
+            for line in output.read_text().splitlines():
+                if line.startswith("LIFETIME-READY"):
+                    try:
+                        return int(line.split()[1])
+                    except IndexError, ValueError:
+                        return None
+        if proc.poll() is not None or time.monotonic() >= deadline:
+            return None
+        time.sleep(0.2)
+
+
+def _wait_for_drops_to(port, opts, baseline, seconds):
+    """The interpreter count once it settles at baseline, or the deadline's."""
+    deadline = time.monotonic() + seconds
+    while True:
+        current = _probe_interpreters(port, opts)
+        if current == baseline or time.monotonic() >= deadline:
+            return current
+        time.sleep(1.0)
+
+
+def _lifetime_row(count, opts):
+    """One abrupt-exit run: SIGTERM a connected control node, count the fleet's leftovers."""
+    import shutil
+    import tempfile
+
+    baseline = _probe_interpreters(opts.base_port, opts)
+    work = Path(tempfile.mkdtemp(prefix="lifetime-"))  # nosec B108
+    output, errors = work / "worker.out", work / "worker.err"
+    row = {"mode": "lifetime", "n": count, "interpreters_before": baseline}
+    exit_code = "never-started"
+    with output.open("w") as out, errors.open("w") as err:
+        proc = subprocess.Popen(_worker_argv(opts, count), stdout=out, stderr=err)  # nosec B603
+        row["ready"] = _wait_for_ready(proc, output, opts.timeout)
+        if row["ready"] is not None:
+            # terminate(), not kill(): SIGTERM is the signal whose default
+            # action skips atexit - the kill behind the spike's 79 leaked
+            # interpreters
+            proc.terminate()
+            try:
+                exit_code = proc.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                # the hook never ran; the guard below kills the straggler
+                exit_code = "hook-never-ran"
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+    row["exit_code"] = exit_code
+    row["interpreters_after"] = _wait_for_drops_to(opts.base_port, opts, baseline, 20)
+    detail = errors.read_text()[-2000:]
+    if detail:
+        row["worker_stderr"] = detail
+    shutil.rmtree(work, ignore_errors=True)
+    row["gate"] = {
+        "connected": row["ready"] == count,
+        # SystemExit(128+SIGTERM) ran the interpreter-exit hooks
+        "sigterm_converted": exit_code == 143,
+        "no_orphaned_interpreters": baseline is not None and row["interpreters_after"] == baseline,
+    }
+    row["gate"]["pass"] = all(row["gate"].values())
+    return row
+
+
+def lifetime_orchestrator(opts):
+    """Per count: SIGTERM a connected control node, then count what the fleet keeps."""
+    rows = []
+    for count in opts.counts:
+        row = _lifetime_row(count, opts)
+        print(json.dumps(row), file=sys.stderr)
+        rows.append(row)
+    print(json.dumps(rows, indent=2))
+
+
 def worker_main(opts):
+    if opts.mode == "lifetime":
+        # Never returns: the orchestrator's SIGTERM ends it
+        lifetime_worker(opts)
+        return
     try:
         if opts.mode == "stream":
             row = measure_stream(opts)
@@ -494,7 +665,7 @@ def worker_main(opts):
     print(json.dumps(row))
 
 
-def spawn_worker(opts, count):
+def _worker_argv(opts, count):
     argv = [
         sys.executable,
         os.path.abspath(__file__),
@@ -523,9 +694,13 @@ def spawn_worker(opts, count):
         argv += ["--known-hosts-file", opts.known_hosts_file]
     if count is not None:
         argv += ["--worker", str(count)]
+    return argv
+
+
+def spawn_worker(opts, count):
     # Each N runs in its own process so broker/child state never leaks between rows.
     return subprocess.run(  # nosec B603
-        argv,
+        _worker_argv(opts, count),
         capture_output=True,
         text=True,
         timeout=2 * opts.timeout + 600,
@@ -533,6 +708,9 @@ def spawn_worker(opts, count):
 
 
 def orchestrator_main(opts):
+    if opts.mode == "lifetime":
+        lifetime_orchestrator(opts)
+        return
     counts = [None] if opts.mode == "stream" else opts.counts
     rows = []
     for count in counts:
@@ -554,7 +732,11 @@ def orchestrator_main(opts):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=["stream", "fanout", "remediate"], default="stream")
+    parser.add_argument(
+        "--mode",
+        choices=["stream", "fanout", "remediate", "lifetime"],
+        default="stream",
+    )
     parser.add_argument("--counts", type=int, nargs="+", default=[10, 100, 500, 1000])
     parser.add_argument(
         "--steps",

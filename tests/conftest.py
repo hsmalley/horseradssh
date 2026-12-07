@@ -8,13 +8,65 @@ share one pytest import; the second run then fails on a conflicting
 /dev/null entry). Clearing the cache at session start makes every run
 start like a fresh process. Autouse fixture rather than pytest_sessionstart
 so the timing does not depend on when this conftest is loaded.
+
+A MitogenBackend construction arms process-wide exit hooks (atexit plus two
+signal handlers) - right for a control node that owes its broker teardown,
+wrong for a test process that must keep its own signal handling. Every test
+records those hooks instead of applying them; a test that cares reads the
+record.
 """
 
 import logging
+import signal
+import threading
+import types
 
 import pytest
 
 import radssh.known_hosts as kh
+import radssh.mitogen_backend as mb
+
+
+class _SignalRecorder:
+    """The signal module contract the back end relies on, recorded.
+
+    Constants pass through, getsignal reports SIG_DFL until something
+    installs, and - like the real module - signal() refuses off the main
+    thread, so the back end's worker-thread path is exercised for real.
+    """
+
+    SIG_DFL = signal.SIG_DFL
+    SIGTERM = signal.SIGTERM
+    SIGHUP = signal.SIGHUP
+
+    def __init__(self):
+        self.installed = {}
+
+    def getsignal(self, event):
+        return self.installed.get(event, signal.SIG_DFL)
+
+    def signal(self, event, handler):
+        if threading.current_thread() is not threading.main_thread():
+            raise ValueError("signal only works in main thread")
+        self.installed[event] = handler
+
+
+class _AexitRecorder:
+    """atexit.register, recorded."""
+
+    def __init__(self):
+        self.callbacks = []
+
+    def register(self, callback):
+        self.callbacks.append(callback)
+
+
+@pytest.fixture(autouse=True)
+def record_mitogen_exit_hooks(monkeypatch):
+    hooks = types.SimpleNamespace(signal=_SignalRecorder(), atexit=_AexitRecorder())
+    monkeypatch.setattr(mb, "signal", hooks.signal)
+    monkeypatch.setattr(mb, "atexit", hooks.atexit)
+    return hooks
 
 
 @pytest.fixture(autouse=True)

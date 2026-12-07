@@ -4,6 +4,52 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+- **An abrupt exit now tears the Mitogen back end down:** the open item's
+  first acceptance criterion. A `MitogenBackend` arms both exit paths when
+  it's constructed: `atexit` covers every interpreter exit (normal,
+  exception, Ctrl-C), and SIGTERM/SIGHUP - whose default action ends the
+  process without `atexit` - become `SystemExit(128+N)` that reaches it.
+  What that buys is determinism: the broker's ssh children die through
+  Mitogen's reaper instead of depending on orphaned children noticing a
+  dead master - the spike's SIGTERM kill left 79 orphaned python3
+  processes on the targets. A handler someone else installed keeps the
+  signal (armed only over `SIG_DFL`), and a worker-thread construction -
+  connections run on worker threads - skips installing and keeps the
+  `atexit` cover. A SIGKILL stays unhandled, stated plainly in the
+  docstring and the decision record. Pinned by four tests that invoke the
+  recorded hooks as interpreter shutdown would. Delivered by
+  `benchmarks/mitogen_spike.py --mode lifetime`, which sends SIGTERM to a
+  connected control node over a live fleet and counts the fleet's live interpreters against their baseline: N=5, 5/5 connected, exit
+  143, 0 interpreters after against 0 before, pass. The fleet's PID 1 is
+  `tail -f /dev/null` and never reaps, so exited targets show as zombies -
+  the probe counts live states, where a pgrep-style count would have read
+  every reaped-but-unclaimed process as a leak.
+
+- **A filed `BatchMode` can no longer refuse accept mode:** the `-F` file
+  RadSSH points ssh at is its own resolved `ssh_config`, where `BatchMode yes`
+  pairs naturally with `StrictHostKeyChecking no` - and BatchMode killed
+  Mitogen's acceptance prompt before ssh could ask it, so every accept-mode
+  host failed with "Host key verification failed" (found by the lifetime
+  run: criterion 4's defect arriving through `-F` instead of `ssh_args`).
+  `ssh_options` now passes `-o BatchMode=no` for accept mode only: command
+  line beats the file, Mitogen answers the prompt over its pty, and enforce
+  mode - which never prompts - keeps the file as written. The same pass
+  corrected two comments that explained the old hardening by "ssh keeps the
+  LAST value": `ssh -G` shows it keeps the first, so Mitogen's own options
+  win conflicts and RadSSH's posture rides on its `check_host_keys` argument.
+  Pinned by the accept/enforce pair test and the exact-order slice in the
+  settings test; verified live by the same lifetime run (5/5 connected
+  through the scripted config pair).
+
+- **The Mitogen item's four acceptance criteria close:** all ticked in
+  `docs/TODO.md`, each against its test - the error mapping and the `ssh_args`
+  hardening carried theirs already (re-verified), the abrupt-exit one rides
+  the lifetime mode, and the footprint now sits where users look: the
+  `transport_backend` row of the settings reference carries the ~6 PID /
+  ~18.4 MB per host a held session costs its targets. The item itself stays
+  open for the next seam (session introspection) and the transfer and
+  `sudo`/`via`/`kubectl` methods, each with its own tests.
+
 - **Workflows split by purpose; the duplicate release run removed:** shipping a release used to run the full CI matrix twice—the main push and the tag push built the same commit twice over and discarded one set of binaries. `ci.yml` (now named **Verify**) runs verification only, on pushes, pull requests, and manual dispatch, with per-ref concurrency so a burst of PR pushes cancels superseded runs; the artifact jobs moved to a new tag-only **Release** workflow (`release.yml`) whose first step refuses to ship a commit Verify hasn't green-lit—the API check replaces the duplicated matrix instead of rerunning it. **Pages** (now **Docs site**) deploys only when `docs/` or `mkdocs.yml` change, and every job carries a human-readable check name (Style & security hooks, Ruff lint & format, mypy strict type check, Tests, Changed-line coverage, Package & release, Linux binary, macOS binary, Attach binaries to release). A release went from 23 job runs to 12; a code-only push from 11 to 8.
 
 - **Deferred work retired from the open list:** runbooks (wish-listed 2026-12-04) and the session-wide output budget that 2.2.1 deferred behind an N=10,000 baseline are dropped rather than queued—the documented envelope stays N=1000, where the 4 MiB `quota.bytes` default bounds a session at 4 GiB, and the Mitogen path claims nothing above N=2000, so its N=5000 target-memory spike run is retired with the claim. The runbook schema proposal and the rest of `docs/planning` leave the working tree with their history in git. What remains on the open-work list is the optional Mitogen back end and the second-round mutation survivors recorded below; `docs/reference/api.md` and `radssh/results.py` no longer describe results in runbook vocabulary.

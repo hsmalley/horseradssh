@@ -14,6 +14,7 @@ by a recorded receiver that raises on demand, so no test waits on wall time.
 import logging
 import queue
 import select
+import signal
 import subprocess
 import threading
 
@@ -52,10 +53,11 @@ def test_host_key_mode_maps_strict_host_key_checking_onto_sshs_three_modes():
 
 def test_harden_ssh_args_drops_every_option_that_would_rewrite_host_key_mode(caplog):
     # Purpose: docs/TODO.md's criterion - caller ssh_args cannot weaken a
-    # host-key mode. Mitogen appends ssh_args after its own -o options and
-    # ssh keeps the last value, so BatchMode=yes here turned accept into a
-    # refusal, and a caller's StrictHostKeyChecking overrode ours outright.
-    # History: harden_ssh_args() drops exactly these names, both spellings.
+    # host-key mode. Mitogen opens a pty for acceptance and omits BatchMode
+    # there, so a caller's BatchMode=yes is the only one on the command
+    # line: it killed the acceptance prompt, and accept refused twice on
+    # the spike. History: harden_ssh_args() drops exactly these names, both
+    # spellings.
     with caplog.at_level(logging.WARNING, logger="radssh.mitogen"):
         kept = mb.harden_ssh_args(
             [
@@ -127,18 +129,21 @@ def test_ssh_options_carries_the_connection_settings_paramiko_resolves():
     assert options["keepalive_interval"] == 180
     args = list(options["ssh_args"])
     # ssh reads the file RadSSH resolved itself, never ~/.ssh/config on the
-    # side - then RadSSH's known_hosts files and every remaining identity,
-    # then the connection knobs, then caller args last
+    # side - then RadSSH's known_hosts files, the BatchMode off for accept
+    # mode, every remaining identity, the connection knobs, then caller
+    # args last
     assert args[:2] == ["-F", "/tmp/radssh_ssh_config"]
-    assert args[2:8] == [
+    assert args[2:10] == [
         "-o",
         "UserKnownHostsFile=/tmp/user_hosts",
         "-o",
         "GlobalKnownHostsFile=/tmp/global_hosts",
+        "-o",
+        "BatchMode=no",
         "-i",
         "/tmp/first_key",
     ]
-    assert args[8:10] == ["-i", "/tmp/second_key"]
+    assert args[10:12] == ["-i", "/tmp/second_key"]
     assert "-o" in args and "ProxyCommand=ssh -W %h:%p bastion.test" in args
     assert "ConnectTimeout=7" in args
     assert "Ciphers=aes256-gcm@openssh.com" in args
@@ -160,6 +165,28 @@ def test_ssh_options_omits_absent_and_invalid_connection_settings():
     # No ssh_config setting means no config file at all: -F /dev/null keeps
     # ssh from reading ~/.ssh/config behind RadSSH's back
     assert options["ssh_args"] == ("-F", "/dev/null")
+
+
+def test_ssh_options_clears_batchmode_for_accept_so_a_filed_yes_cannot_refuse_it():
+    # Purpose: criterion 4's other arrival path. The -F file is RadSSH's own
+    # resolved ssh_config, and its BatchMode yes - the scripted pairing with
+    # StrictHostKeyChecking no - killed mitogen's acceptance prompt before it
+    # was asked: every accept-mode host refused with "Host key verification
+    # failed" (seen on the lifetime spike run against a live fleet).
+    # Command line beats the file; mitogen answers the prompt itself.
+    accept = mb.ssh_options(
+        "web1.example.org", 22, "root", {"stricthostkeychecking": "no"}, [], [], "python3", 180
+    )
+    assert "BatchMode=no" in accept["ssh_args"]
+    assert accept["check_host_keys"] == "accept"
+
+    enforce = mb.ssh_options(
+        "web1.example.org", 22, "root", {"stricthostkeychecking": "yes"}, [], [], "python3", 180
+    )
+    # Enforce never prompts, so the file's BatchMode stays as it was and
+    # mitogen's own StrictHostKeyChecking yes is untouched
+    assert "BatchMode=no" not in enforce["ssh_args"]
+    assert enforce["check_host_keys"] == "enforce"
 
 
 def test_proxyjump_refuses_the_same_way_the_paramiko_path_does():
@@ -556,7 +583,17 @@ def test_connect_builds_options_and_translates_a_failure(monkeypatch):
             pass
 
     router = _Router(error=mitogen.ssh.PasswordError("SSH authentication is incorrect"))
-    monkeypatch.setattr(mb.mitogen.master, "Broker", object)
+
+    class _Broker:
+        # shutdown/join exist so the interpreter-exit hook this back end
+        # registers finds a broker it can stop, even at suite teardown
+        def shutdown(self):
+            pass
+
+        def join(self):
+            pass
+
+    monkeypatch.setattr(mb.mitogen.master, "Broker", _Broker)
     monkeypatch.setattr(mb.mitogen.master, "Router", lambda broker: router)
 
     backend = mb.MitogenBackend(python_path="python3", ssh_args=("-o", "BatchMode=yes"))
@@ -985,3 +1022,93 @@ def test_an_error_chunk_fails_the_command_and_still_signals_the_pid(call):
     assert result.return_code is None
     assert result.stdout == b"partial\n"
     assert call["killed"] == [77]
+
+
+# ------------------------------------------------------------ exit paths
+
+
+def test_an_interpreter_exit_stops_a_broker_whose_sessions_are_live(
+    monkeypatch, record_mitogen_exit_hooks
+):
+    # Purpose: docs/TODO.md's abrupt-exit criterion. The measured leak:
+    # SIGTERM to the master with contexts open left 79 python3 processes on
+    # the targets, because nothing ran the broker's teardown - and the
+    # ordinary shutdown() rightly refuses to stop a broker that still has
+    # live sessions. The exit path must not inherit that refusal.
+    # History: the recorded atexit callbacks, invoked as interpreter
+    # shutdown would invoke them.
+    made = []
+
+    class _Broker:
+        def __init__(self):
+            self.stopped = False
+            made.append(self)
+
+        def shutdown(self):
+            self.stopped = True
+
+        def join(self):
+            pass
+
+    class _Context:
+        def shutdown(self):
+            pass
+
+    class _Router:
+        def ssh(self, **options):
+            return _Context()
+
+    monkeypatch.setattr(mb.mitogen.master, "Broker", _Broker)
+    monkeypatch.setattr(mb.mitogen.master, "Router", lambda broker: _Router())
+
+    backend = mb.MitogenBackend()
+    session = backend.connect("huey.test", "192.0.2.10", AuthManager("root", None), {})
+    assert session.is_authenticated()  # still live when the exit runs
+
+    callbacks = record_mitogen_exit_hooks.atexit.callbacks
+    assert callbacks
+    for callback in callbacks:
+        callback()
+
+    assert made and made[0].stopped
+
+
+def test_sigterm_and_sighup_become_exits_that_run_the_hooks(record_mitogen_exit_hooks):
+    # Purpose: the default action for either signal ends the process without
+    # atexit - how the spike's 79 interpreters were orphaned. The installed
+    # handlers turn both signals into exits that reach the hooks; 128+N is
+    # the shell's death-by-signal convention.
+    # Query: the handlers the construction actually installed.
+    mb.MitogenBackend()
+    installed = record_mitogen_exit_hooks.signal.installed
+    assert set(installed) == {signal.SIGTERM, signal.SIGHUP}
+    for event, expected in ((signal.SIGTERM, 143), (signal.SIGHUP, 129)):
+        with pytest.raises(SystemExit) as raised:
+            installed[event](event, None)
+        assert raised.value.code == expected
+
+
+def test_a_signal_handler_the_caller_installed_keeps_that_signal(record_mitogen_exit_hooks):
+    # Purpose: a host process with its own SIGTERM policy keeps it - the
+    # back end arms only signals still at their default.
+    theirs = object()
+    record_mitogen_exit_hooks.signal.installed[signal.SIGTERM] = theirs
+
+    mb.MitogenBackend()
+
+    assert record_mitogen_exit_hooks.signal.installed[signal.SIGTERM] is theirs
+    assert signal.SIGHUP in record_mitogen_exit_hooks.signal.installed
+
+
+def test_a_backend_built_in_a_worker_thread_keeps_the_atexit_cover(record_mitogen_exit_hooks):
+    # Purpose: connects run on worker threads, so a construction can happen
+    # off the main thread, where the real signal module raises ValueError.
+    # The atexit cover still arms; installing skips.
+    built = []
+    thread = threading.Thread(target=lambda: built.append(mb.MitogenBackend()))
+    thread.start()
+    thread.join()
+
+    assert built
+    assert record_mitogen_exit_hooks.atexit.callbacks
+    assert not record_mitogen_exit_hooks.signal.installed
