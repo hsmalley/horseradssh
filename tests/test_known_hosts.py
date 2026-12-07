@@ -203,6 +203,28 @@ def test_verify_transport_key_rejects_a_conflicting_record(tmp_path):
     assert "conflicting entry" in str(excinfo.value)
 
 
+def test_verify_transport_key_messages_show_one_based_line_numbers(tmp_path):
+    # Pre-fix: the four operator-facing refusals printed the 0-based _lines
+    # index, sending the operator to the wrong known_hosts line (off by one)
+    # during a possible-spoofing incident. load()'s skip messages always
+    # printed lineno + 1; the refusals must match
+    import radssh.known_hosts as kh
+
+    recorded_key = paramiko.RSAKey.generate(2048)
+    offered = paramiko.RSAKey.generate(2048)
+    recorded = _write_kh(
+        tmp_path / "known_hosts",
+        [
+            "# first line is a comment",
+            f"h.test {recorded_key.get_name()} {recorded_key.get_base64()}",
+        ],
+    )
+    config = _sshconfig(recorded, str(tmp_path / "no_sys_file"))
+    with pytest.raises(kh.HostKeyError) as excinfo:
+        kh.verify_transport_key(_fake_transport(offered), "h.test", 22, config)
+    assert f"{recorded}:2]" in str(excinfo.value)
+
+
 def test_verify_transport_key_refuses_a_revoked_key(tmp_path):
     # Security review FIND-01: an @revoked line names a key that must never
     # be accepted again, however perfect its fingerprint match is. Before
@@ -1158,8 +1180,9 @@ def test_from_line_returns_none_for_absent_blank_and_comment_lines():
 
 def test_from_line_pins_every_field_of_a_parsed_line():
     # The parser's whole output contract: comma names split, key loaded,
-    # marker None (not ""), and lineno/filename carried through - they
-    # appear verbatim in verification messages as "[{filename}:{lineno}]"
+    # marker None (not ""), and lineno/filename carried through - operator
+    # messages print them as "[{filename}:{lineno + 1}]" (1-based; lineno
+    # itself stays the 0-based index used for _lines lookups)
     rsa = paramiko.RSAKey.generate(2048)
     line = f"a.example.org,b.example.org ssh-rsa {rsa.get_base64()}"
     entry = HostKeyEntry.from_line(line, 42, "kh-file")

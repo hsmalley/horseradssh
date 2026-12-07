@@ -117,6 +117,9 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
         or when accept-new meets a host pinned under a different key type.
         """
         context = f" (IP {name})" if is_ip else ""
+        # Operator messages print 1-based line numbers below: entry.lineno is
+        # the 0-based _lines index, and a wrong number sends the operator to
+        # the wrong known_hosts line during a possible-spoofing incident
         keys = list(sys_known_hosts.matching_keys(name, int(port)))
         keys.extend(user_known_hosts.matching_keys(name, int(port)))
 
@@ -147,7 +150,7 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
             if entry.marker == "@revoked" and same_key(entry):
                 message = (
                     f"Host {hostname}{context} key is marked @revoked - "
-                    f"refusing connection [{entry.filename}:{int(entry.lineno):d}]"
+                    f"refusing connection [{entry.filename}:{int(entry.lineno) + 1:d}]"
                 )
                 logging.getLogger("radssh.keys").error(message)
                 raise HostKeyError(message)
@@ -155,7 +158,7 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
                 message = (
                     f"Host {hostname}{context} offered a {hostkey.get_name()} key, but "
                     f"@cert-authority validation is unsupported - refusing connection "
-                    f"[{entry.filename}:{int(entry.lineno):d}]"
+                    f"[{entry.filename}:{int(entry.lineno) + 1:d}]"
                 )
                 logging.getLogger("radssh.keys").error(message)
                 raise HostKeyError(message)
@@ -175,7 +178,7 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
             entry = plain[0]
             message = (
                 f"Host {hostname}{context} failed SSH key validation - "
-                f"conflicting entry [{entry.filename}:{int(entry.lineno):d}]"
+                f"conflicting entry [{entry.filename}:{int(entry.lineno) + 1:d}]"
             )
             logging.getLogger("radssh.keys").warning(message)
             raise HostKeyError(message)
@@ -203,7 +206,7 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
                     f"{entry.key.get_name()} key, but the server offered a "
                     f"{hostkey.get_name()} key - refusing a new key type for a "
                     f"known host (StrictHostKeyChecking=accept-new) "
-                    f"[{entry.filename}:{int(entry.lineno):d}]"
+                    f"[{entry.filename}:{int(entry.lineno) + 1:d}]"
                 )
                 logging.getLogger("radssh.keys").warning(message)
                 raise HostKeyError(message)
