@@ -4,6 +4,8 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+- **The Docs site workflow leaves the deprecated Node 20 actions:** every deploy warned that `actions/upload-artifact@v4` (inside the `upload-pages-artifact@v3` wrapper) and `actions/deploy-pages@v4` target Node 20 and are being forced onto Node 24. Both move to the v5 majors (Node 24; the wrapper now carries `upload-artifact` v7), and the workflow's `paths` now include its own definition so a workflow fix is exercised on push instead of waiting for the next docs change.
+
 ## [2.3.0] - 2026-12-07
 
 The optional Mitogen transport back end round: behind `transport_backend=mitogen`, exec + streaming runs over one persistent python3 per target (opt in with `pip install 'horseradssh[mitogen]'` and a python3 on each target; paramiko stays the default and the floor), file transfer dials paramiko per host, and whatever ends the process stops the broker. Under it: transport calls route through a back end seam, the release pipeline splits into Verify and Release so a tag ships only what Verify already proved green, and the 2.2.2 mutation-survivor triage closes with tests that compare whole messages. A final review pass over the round found four defects—three in the shipped code, each pinned by a regression test, and one in the pre-release smoke gate, which had installed a stale wheel in place of the one under test. Suite at release: 834 passed, 92% combined coverage, `mypy --strict`, ruff, and the full pre-commit suite clean.

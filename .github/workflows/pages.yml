@@ -14,6 +14,10 @@ on:
     paths:
       - docs/**
       - mkdocs.yml
+      # The workflow is one of the site's inputs: without this entry a
+      # fix to the build/deploy steps is never exercised until the next
+      # docs change happens to land
+      - .github/workflows/pages.yml
   workflow_dispatch:
 
 # GitHub Pages publishes via OIDC: pages:write lets the deploy job push
@@ -43,7 +47,9 @@ jobs:
       # --strict promotes every mkdocs warning (broken link, missing
       # anchor) to a failure, so a bad link cannot ship to the site.
       - run: uv run --no-sync mkdocs build --strict
-      - uses: actions/upload-pages-artifact@v3
+      # v5 wraps upload-artifact v7 on the Node 24 runtime - the v3
+      # wrapper still ran upload-artifact@v4, which warns at every deploy
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
@@ -55,4 +61,5 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        # v5 is the Node 24 runtime; v4 warned at every deploy
+        uses: actions/deploy-pages@v5
