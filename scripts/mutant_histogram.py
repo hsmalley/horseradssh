@@ -23,7 +23,7 @@ short - security modules first, cosmetic tails last.
 import argparse
 import json
 import re
-import subprocess
+import subprocess  # nosec B404 - runs `mutmut results` only, fixed argv
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -67,7 +67,7 @@ def parse_results(text: str) -> dict[str, str]:
 
 def load_statuses() -> dict[str, str]:
     """Run `mutmut results` and parse it; fail with a pointer when no audit exists."""
-    proc = subprocess.run(
+    proc = subprocess.run(  # nosec B603: fixed argv list, shell=False
         [sys.executable, "-m", "mutmut", "results"],
         capture_output=True,
         text=True,

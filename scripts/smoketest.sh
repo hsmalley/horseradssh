@@ -22,10 +22,11 @@ fail() {
     exit 1
 }
 
-wheel=$(ls dist/horseradssh-*.whl 2>/dev/null | head -n 1 || true)
+# find, not ls: SC2012, and dist/ names here are version-templated anyway
+wheel=$(find dist -maxdepth 1 -name 'horseradssh-*.whl' -print -quit 2>/dev/null || true)
 [ -n "$wheel" ] || fail "no wheel in dist/ - run 'uv build'"
 [ -x dist/horseradssh ] || fail "no dist/horseradssh - run 'make binary'"
-bundle=$(ls dist/horseradssh-offline-*.tar.gz 2>/dev/null | head -n 1 || true)
+bundle=$(find dist -maxdepth 1 -name 'horseradssh-offline-*.tar.gz' -print -quit 2>/dev/null || true)
 [ -n "$bundle" ] || fail "no offline bundle in dist/ - run 'make offline'"
 
 echo "==> wheel: clean-venv install of $wheel"
