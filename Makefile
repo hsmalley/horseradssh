@@ -9,7 +9,7 @@ DIFF_COVER ?= .venv/bin/diff-cover
 # The branch diffcov measures against; CI passes the merge base instead
 DIFF_BASE ?= origin/main
 
-.PHONY: help python setup lint format fix update-hooks sweep coverage diffcov docs mutmut release-audit offline binary smoketest clean
+.PHONY: help python setup lint format fix update-hooks quick sweep coverage diffcov docs mutmut release-audit offline binary smoketest clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -22,6 +22,11 @@ setup: python ## Install the git pre-commit hook (run once per clone)
 
 lint: ## Run every check against the whole tree
 	$(PRE_COMMIT) run --all-files
+
+quick: ## Fast inner loop: ruff plus pytest (TESTS=path scopes the run)
+	$(PYTHON) -m ruff check .
+	$(PYTHON) -m ruff format --check .
+	$(PYTHON) -m pytest $(TESTS)
 
 coverage: ## Run the test suite with a branch-aware coverage report
 	$(PYTHON) -m pytest --cov --cov-report=term-missing

@@ -24,6 +24,11 @@
 # None of this configuration belongs anywhere outside a local benchmark.
 set -euo pipefail
 
+command -v podman >/dev/null 2>&1 || {
+    echo "sshd_fleet.sh: podman not found on PATH - the fleet needs it" >&2
+    exit 1
+}
+
 NAME="${FLEET_NAME:-horseradssh-fleet}"
 WITH_PYTHON="${WITH_PYTHON:-0}"
 if [ "$WITH_PYTHON" = "1" ]; then
