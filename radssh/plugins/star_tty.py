@@ -24,6 +24,8 @@ from typing import Any
 
 import paramiko
 
+from radssh import ssh
+
 settings: dict[str, Any] = {"prompt_delay": "5.0", "rc_file": None, "rc_commands": []}
 
 
@@ -156,7 +158,12 @@ def radssh_tty(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
                     # A failed connect parks an Exception here; calling
                     # .is_authenticated() on it raised AttributeError into
                     # the exception printer instead of a clean skip
-                    print(f"Skipping TTY request for {str(x)} (not connected)\r")
+                    reason = (
+                        "needs a paramiko session"
+                        if ssh.session_without_sftp(t)
+                        else "not connected"
+                    )
+                    print(f"Skipping TTY request for {str(x)} ({reason})\r")
                     continue
                 if not t.is_authenticated():
                     print(f"Skipping TTY request for {str(x)} (not authenticated)\r")

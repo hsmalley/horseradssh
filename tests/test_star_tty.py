@@ -13,6 +13,7 @@ import paramiko
 import pytest
 
 import radssh.plugins.star_tty as star_tty
+from tests.test_ssh import _LiveSession
 
 
 class _InterruptingCluster:
@@ -413,6 +414,22 @@ def test_tty_skips_a_failed_connection_entry(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "(not connected)" in out
     assert "Exception occurred" not in out
+
+
+def test_tty_names_the_back_end_for_a_live_session_without_sftp(monkeypatch, capsys):
+    # Purpose: a live mitogen session is connected - "(not connected)"
+    # named the wrong condition, the same one *propagate and the path
+    # completer used to get wrong.
+    _patch_terminal(monkeypatch)
+    star_tty.settings["prompt_delay"] = "0"
+    cluster = _TtyCluster([])
+    cluster.connections["mito.test"] = _LiveSession()
+
+    star_tty.radssh_tty(cluster, None, "*tty", "mito.test")
+
+    out = capsys.readouterr().out
+    assert "needs a paramiko session" in out
+    assert "(not connected)" not in out
 
 
 def test_tty_never_enters_raw_mode_before_cbreak(monkeypatch):
