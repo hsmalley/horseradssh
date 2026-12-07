@@ -1,11 +1,19 @@
-name: Pages
+name: Docs site
 
 on:
-  # The site deploys from the default branch only. A manual run deploys
-  # any ref without merging it (workflow_dispatch runs the workflow as it
-  # exists on the chosen ref) - useful to preview a docs change.
+  # The site deploys from the default branch only, and only when its inputs
+  # change: docs/ is the single source of truth (mkdocs.yml's header says so)
+  # and mkdocs.yml carries nav/theme/extensions - a code-only merge moves
+  # nothing on the site, so it skips the build+deploy entirely. CI still
+  # gates the code on every push.
+  # A manual run deploys any ref without merging it (workflow_dispatch runs
+  # the workflow as it exists on the chosen ref) - useful to preview a docs
+  # change.
   push:
     branches: [main]
+    paths:
+      - docs/**
+      - mkdocs.yml
   workflow_dispatch:
 
 # GitHub Pages publishes via OIDC: pages:write lets the deploy job push
@@ -30,7 +38,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       # --only-group docs: the site is plain Markdown, so the radssh
       # package and the dev tools (ruff/mypy/pytest) are not needed here -
-      # CI in ci.yml already gates the code on every push.
+      # Verify in ci.yml already gates the code on every push.
       - run: uv sync --only-group docs --python 3.14
       # --strict promotes every mkdocs warning (broken link, missing
       # anchor) to a failure, so a bad link cannot ship to the site.

@@ -1,0 +1,321 @@
+name: Release
+
+# Builds and publishes what Verify (ci.yml) has already proved green: wheel,
+# sdist, CycloneDX SBOM, frozen binaries, and the GitHub Release for a v*
+# tag.
+#
+# This workflow deliberately does NOT rerun Verify's matrix. Shipping a
+# release used to run it twice - the main push and the tag push built the
+# same commit twice over, discarding one set of binaries. The first step of
+# the package job replaces that duplication: the tag's commit must have a
+# successful Verify run before anything is built, so a tag on an unverified
+# or failed commit is refused here instead of by a second matrix.
+on:
+  push:
+    tags: ["v*"]
+  # Re-run a release build without re-pushing the tag:
+  #   gh workflow run release.yml --ref v2.2.3
+  # (A branch ref builds and smoke-tests but publishes nothing - every
+  # publish step below is tag-gated.)
+
+# Least privilege by default: GITHUB_TOKEN is read-only unless a job
+# escalates (package and publish-binaries need contents: write for the
+# GitHub Release).
+permissions:
+  contents: read
+
+jobs:
+  # Would have caught audit finding 14 (plugin tree not shipping).
+  package:
+    name: Package & release
+    runs-on: ubuntu-latest
+    permissions:
+      # gh release create on a v* tag: attach dists + SHA256SUMS to the
+      # public GitHub Release (contents:write covers create and upload)
+      contents: write
+    steps:
+      # The dedup contract, enforced: ship only what Verify already checked
+      # for this exact SHA. Select by workflow path, not display name, so
+      # renaming Verify in ci.yml cannot silently disarm this gate. Poll
+      # because a tag pushed right after the merge races Verify's own start
+      # (Verify takes ~70s; wait up to 10 minutes).
+      - name: Verify must be green for this commit
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 60); do
+            reads=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100" --jq '
+              [.workflow_runs[] | select(.path == ".github/workflows/ci.yml")]
+              | {green: [.[] | select(.status == "completed" and .conclusion == "success")] | length,
+                 pending: [.[] | select(.status != "completed")] | length,
+                 total: length}')
+            green=$(jq -r .green <<<"$reads")
+            pending=$(jq -r .pending <<<"$reads")
+            total=$(jq -r .total <<<"$reads")
+            if [ "$green" -ge 1 ]; then
+              echo "Verify is green for $GITHUB_SHA"
+              exit 0
+            fi
+            if [ "$total" -gt 0 ] && [ "$pending" -eq 0 ]; then
+              echo "::error::Verify ran for $GITHUB_SHA without succeeding - release refused"
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "::error::timed out waiting for Verify on $GITHUB_SHA"
+          exit 1
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv build
+      # A tag build must match the version it names: bumping the tag without
+      # radssh.version_info (or the reverse) fails before anything ships
+      - name: Tag must match the built version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          base=$(basename dist/*.whl)
+          ver=${base#horseradssh-}
+          ver=${ver%%-py*}
+          if [ "v$ver" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match package version $ver (radssh.version_info)"
+            exit 1
+          fi
+      - name: Assert sdist and wheel ship the plugin tree
+        run: |
+          set -euo pipefail
+          ls dist/
+          test -f dist/*.tar.gz
+          python3 - "$(ls dist/*.whl)" <<'EOF'
+          import sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          assert "radssh/plugins/__init__.py" in names, "radssh.plugins missing from wheel"
+          assert "radssh/extra_plugins/swedish_chef.py" in names, "radssh.extra_plugins missing"
+          plugins = [n for n in names if n.startswith("radssh/plugins/") and n.endswith(".py")]
+          assert len(plugins) >= 18, f"only {len(plugins)} plugin modules in wheel"
+          print(f"plugin modules in wheel: {len(plugins)}")
+          EOF
+      - name: Install the wheel and smoke-test the console script
+        run: |
+          set -euo pipefail
+          uv venv /tmp/pkgcheck --python 3.14
+          # Locked runtime deps first, then the wheel with --no-deps: this
+          # venv - and the SBOM below - sees the exact versions the frozen
+          # binaries bundle, not whatever PyPI resolves to today.
+          uv export --no-hashes --no-dev --no-group release --no-emit-project \
+            | uv pip install --python /tmp/pkgcheck/bin/python -r -
+          uv pip install --python /tmp/pkgcheck/bin/python --no-deps dist/*.whl
+          /tmp/pkgcheck/bin/python -c "import radssh, radssh.plugins, radssh.extra_plugins; print('imports ok', radssh.version)"
+          test -x /tmp/pkgcheck/bin/horseradssh
+      # One CycloneDX SBOM per release. Measured from the check venv above:
+      # locked runtime deps plus the wheel, no dev tools - so it describes
+      # what the wheel installs and what the frozen binaries embed. Root
+      # component from pyproject, version stamped with jq because
+      # dynamic = ["version"] cannot be resolved statically. uvx runs
+      # cyclonedx-bom ephemerally; this workflow runs only at release time,
+      # so a broken SBOM tool surfaces on the first v* tag attempt - fix and
+      # re-run with `gh workflow run release.yml --ref <tag>`.
+      - name: Generate the CycloneDX SBOM
+        run: |
+          set -euo pipefail
+          ver=$(basename dist/*.whl)
+          ver=${ver#horseradssh-}
+          ver=${ver%%-py*}
+          uvx --from cyclonedx-bom cyclonedx-py environment /tmp/pkgcheck \
+            --pyproject pyproject.toml --add-python-runtime \
+            --output-file /tmp/sbom.cdx.json
+          jq --arg v "$ver" '.metadata.component.version = $v' /tmp/sbom.cdx.json \
+            > "dist/horseradssh-${ver}-sbom.cdx.json"
+      # Checksums travel with the dists: SHA256SUMS proves the exact bytes
+      # CI validated, and sha256sum -c verifies the file it just wrote
+      - name: Generate and verify SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum ./*.whl ./*.tar.gz ./*.cdx.json > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      # v* tags become a public GitHub Release: wheels, sdist, and their
+      # checksums attached to the release itself (workflow artifacts expire;
+      # the Releases page does not), with the body taken from this version's
+      # CHANGELOG section - the same text humans read in the index
+      - name: Publish the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ver="${GITHUB_REF_NAME#v}"
+          # Both heading forms match: Keep a Changelog brackets the version
+          # (## [2.0.0] - date), and the literal index() keeps version dots
+          # from acting as regex wildcards.
+          awk -v v="$ver" 'index($0, "## [" v) == 1 || index($0, "## " v) == 1 {f=1; next} f && /^## /{exit} f' CHANGELOG.md > release-body.md
+          test -s release-body.md || echo "See CHANGELOG.md for this release." > release-body.md
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.whl dist/*.tar.gz dist/*.cdx.json dist/SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.whl dist/*.tar.gz dist/*.cdx.json dist/SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "HorseradSSH $GITHUB_REF_NAME" \
+              --notes-file release-body.md \
+              --verify-tag
+          fi
+      # Keep the exact dists CI just validated installable from the run,
+      # without rebuilding locally
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-dists
+          path: dist/
+          retention-days: 14
+
+  # Frozen binaries for targets with no Python (or an unsupported one):
+  # PyInstaller bundles its own CPython 3.14 plus paramiko/cryptography, so
+  # dist/horseradssh runs standalone. Built on every v* tag - the spec and
+  # the plugin --add-data entries rot otherwise, and a broken bundle only
+  # shows up at runtime - and only the publish-binaries job below attaches
+  # them to a release. (Verify no longer builds these on plain pushes: their
+  # artifacts were discarded, and the macOS runner is the expensive one.)
+  #
+  # Two explicit jobs rather than a matrix: the Linux build needs a
+  # container (see below) and macOS does not, and jobs.<id>.container does
+  # not take an empty matrix value gracefully.
+  binary-linux:
+    name: Linux binary
+    runs-on: ubuntu-latest
+    # Build against glibc 2.35, not whatever ubuntu-latest carries: an ops
+    # tool gets copied to older servers, and a binary linked against the
+    # newest glibc refuses to start there. 22.04 covers 22.04-and-newer
+    # targets; widen to 20.04 if older distros matter.
+    container: ubuntu:22.04
+    defaults:
+      run:
+        # Container steps default to `sh -e`, where pipefail and herestrings
+        # are syntax errors; `shell: bash` exists in the ubuntu image and its
+        # template already carries -eo pipefail.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      # The stock ubuntu image ships no binutils, and PyInstaller aborts
+      # without objdump for its binary dependency analysis.
+      - name: Install binutils
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends binutils
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --python 3.14 --group release
+      # pathex=['.'] in the spec is load-bearing: uv installs the project
+      # editable, and PyInstaller's module graph cannot see PEP 660 editable
+      # finders, so without it the bundle boots with an empty namespace
+      # package named radssh and dies on `import radssh.shell`.
+      - run: uv run --no-sync pyinstaller horseradssh.spec
+      # Two properties, each a distinct past failure: the interpreter and
+      # crypto stack start (--help imports radssh.shell -> paramiko), and
+      # plugin discovery finds the shipped .py sources (missing --add-data
+      # shows up as an empty plugin list, not an error).
+      - name: Smoke-test the frozen binary
+        run: |
+          set -euo pipefail
+          # Capture before grepping: grep -q under pipefail races the
+          # producer (SC2337), and capturing propagates the binary's exit.
+          help=$(./dist/horseradssh --help)
+          grep -q "HorseradSSH" <<<"$help"
+          out=$(./dist/horseradssh </dev/null 2>&1)
+          grep -q "the following loaded plugins" <<<"$out"
+          grep -q "file_lookup" <<<"$out"
+          # Tool dispatch: the same verbs python -m offers must run in the
+          # bundle (radssh.cli via runpy - a failure here means the spec's
+          # hiddenimports stopped collecting a tool module).
+          cfg=$(./dist/horseradssh config)
+          grep -q "loglevel" <<<"$cfg"
+          plist=$(./dist/horseradssh plugins list)
+          grep -qi "plugin manager" <<<"$plist"
+          shell_help=$(./dist/horseradssh shell --help)
+          grep -q "HorseradSSH" <<<"$shell_help"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binary-linux-x86_64
+          path: dist/horseradssh
+          retention-days: 14
+
+  binary-macos:
+    name: macOS binary
+    # macos-latest is Apple silicon; an Intel build needs its own runner
+    # (and a matching artifact name) when someone asks for one.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --python 3.14 --group release
+      - run: uv run --no-sync pyinstaller horseradssh.spec
+      - name: Smoke-test the frozen binary
+        run: |
+          set -euo pipefail
+          # Capture before grepping: grep -q under pipefail races the
+          # producer (SC2337), and capturing propagates the binary's exit.
+          help=$(./dist/horseradssh --help)
+          grep -q "HorseradSSH" <<<"$help"
+          out=$(./dist/horseradssh </dev/null 2>&1)
+          grep -q "the following loaded plugins" <<<"$out"
+          grep -q "file_lookup" <<<"$out"
+          # Tool dispatch: the same verbs python -m offers must run in the
+          # bundle (radssh.cli via runpy - a failure here means the spec's
+          # hiddenimports stopped collecting a tool module).
+          cfg=$(./dist/horseradssh config)
+          grep -q "loglevel" <<<"$cfg"
+          plist=$(./dist/horseradssh plugins list)
+          grep -qi "plugin manager" <<<"$plist"
+          shell_help=$(./dist/horseradssh shell --help)
+          grep -q "HorseradSSH" <<<"$shell_help"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binary-macos-arm64
+          path: dist/horseradssh
+          retention-days: 14
+
+  # The only writer that touches release binaries: both binary jobs upload
+  # workflow artifacts, and this job folds them into the GitHub Release the
+  # package job created. One writer means no --clobber race over
+  # SHA256SUMS, which stays a single file verifying every asset.
+  publish-binaries:
+    name: Attach binaries to release
+    needs: [package, binary-linux, binary-macos]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      # gh release upload on a v* tag (same escalation as the package job)
+      contents: write
+    steps:
+      # pattern: only the two binary artifacts (package-dists stays out).
+      # No merge-multiple: both artifacts contain a file named `horseradssh`
+      # and would clobber each other - each lands in its own directory.
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: binary-*
+      - name: Attach binaries and extend SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ver="${GITHUB_REF_NAME#v}"
+          # upload-artifact does not preserve the executable bit
+          chmod +x binary-linux-x86_64/horseradssh binary-macos-arm64/horseradssh
+          mv binary-linux-x86_64/horseradssh "horseradssh-${ver}-linux-x86_64"
+          mv binary-macos-arm64/horseradssh "horseradssh-${ver}-macos-arm64"
+          # The package job gates tag == radssh.version_info; this checks
+          # the same version from inside the bundle the world will download.
+          # (The macOS binary cannot execute here - checksum only.)
+          help=$("./horseradssh-${ver}-linux-x86_64" --help)
+          grep -q "HorseradSSH ${ver}" <<<"$help"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --pattern SHA256SUMS --dir sums
+          mv sums/SHA256SUMS SHA256SUMS
+          sha256sum "horseradssh-${ver}-linux-x86_64" "horseradssh-${ver}-macos-arm64" >> SHA256SUMS
+          # Verify only what this job appended: the wheel/sdist/SBOM lines
+          # were checked by the package job at creation, and those files are
+          # not in this workspace - a blanket -c would fail on them.
+          grep -E '(linux|macos)-' SHA256SUMS | sha256sum -c -
+          gh release upload "$GITHUB_REF_NAME" \
+            "horseradssh-${ver}-linux-x86_64" "horseradssh-${ver}-macos-arm64" SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --clobber
