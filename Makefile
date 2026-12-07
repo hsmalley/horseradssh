@@ -30,12 +30,15 @@ diffcov: ## Fail if any line changed vs DIFF_BASE (default origin/main) is uncov
 	$(PYTHON) -m pytest --cov --cov-report=xml
 	$(DIFF_COVER) coverage.xml --compare-branch=$(DIFF_BASE) --fail-under=100
 
-mutmut: ## Mutation audit: run mutmut, list the survivors, then the per-function histogram (slow)
+mutmut: ## Mutation audit (slow); MODULE=<name> scopes the run and report to one module
 	# ulimit -c 0: hung mutants die by SIGXCPU (mutmut's hang detection) and
 	# would otherwise write a ~80MB core file each
-	ulimit -c 0 && $(PYTHON) -m mutmut run
+	# MODULE is a radssh module name as the histogram prints it (authmgr,
+	# plugins.banner, shell): mutmut filters mutant ids by wildcard. After
+	# a test edit, mutmut re-runs every test-affected mutant regardless
+	ulimit -c 0 && $(PYTHON) -m mutmut run $(if $(MODULE),'radssh.$(MODULE).*')
 	$(PYTHON) -m mutmut results
-	$(PYTHON) scripts/mutant_histogram.py
+	$(PYTHON) scripts/mutant_histogram.py $(if $(MODULE),--module $(MODULE))
 
 release-audit: lint ## Pre-release gate on a Linux host with podman: coverage floor, mutation audit, real-SSH sweep, artifact smoke test
 	$(PYTHON) -m pytest --cov --cov-report=term-missing --cov-fail-under=80
