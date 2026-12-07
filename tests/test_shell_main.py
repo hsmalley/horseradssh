@@ -133,6 +133,33 @@ def test_main_exits_cleanly_when_the_host_prompt_gets_eof(main_env, monkeypatch,
     assert exc.value.code == 0
 
 
+def test_main_closes_the_cluster_when_shell_raises(main_env, monkeypatch):
+    # Pre-fix: shell()'s playback fail-fast paths re-raise SystemExit and
+    # Exception past its closing tail, and radssh_shell_main never closed on
+    # its own - transports and dispatcher threads lived until interpreter
+    # exit (Cluster.__exit__'s own docstring warns that can crash Python)
+    monkeypatch.setattr(sys, "argv", ["radssh", "box.example.com"])
+    made = []
+    orig_init = _FakeCluster.__init__
+
+    def record(self, *args, **kwargs):
+        orig_init(self, *args, **kwargs)
+        made.append(self)
+
+    monkeypatch.setattr(_FakeCluster, "__init__", record)
+
+    def boom(**kwargs):
+        raise SystemExit(2)  # the playback fail-fast shape
+
+    monkeypatch.setattr(shell_mod, "shell", boom)
+    with pytest.raises(SystemExit):
+        shell_mod.radssh_shell_main()
+    # the session cluster (the one carrying hosts) must be closed despite
+    # the raise; made[0] is jumpbox's empty plugin probe cluster
+    owned = [m for m in made if m.hostlist]
+    assert owned and owned[0].closed, [(m.hostlist, m.closed) for m in made]
+
+
 def test_main_auto_tty_runs_the_single_host_session(main_env, monkeypatch):
     main_env["auto_tty"] = "on"
     _FakeCluster.summary_default = (1, 0, 0, 0, 0)

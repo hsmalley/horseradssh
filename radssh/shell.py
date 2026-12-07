@@ -837,7 +837,14 @@ def radssh_shell_main() -> None:
     )
 
     # With the cluster object, start interactive session
-    shell(cluster=cluster, logdir=logdir, defaults=defaults)
+    try:
+        shell(cluster=cluster, logdir=logdir, defaults=defaults)
+    finally:
+        # shell() closes on its normal exit, but the playback fail-fast paths
+        # re-raise SystemExit/Exception past its closing tail: close here too
+        # (idempotent on an empty connections dict) so no exit path leaves
+        # transports and dispatcher threads until interpreter exit
+        cluster.close_connections()
 
 
 if __name__ == "__main__":
