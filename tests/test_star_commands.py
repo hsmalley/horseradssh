@@ -129,6 +129,20 @@ def test_star_get_suspends_the_byte_cap_for_the_transfer(tmp_path, monkeypatch):
     assert saved.read_bytes() == b"file-bytes"
 
 
+def test_star_get_disambiguates_colliding_basenames(tmp_path, monkeypatch):
+    # Pre-fix: *get /etc/hosts /tmp/hosts wrote both to files/<host>/hosts,
+    # the second silently eating the first - evidence loss in the command
+    # that exists to gather evidence (F-040)
+    host = "node1.example.test"
+    job = SimpleNamespace(
+        completed=True, result=SimpleNamespace(return_code=0, stdout=b"file-bytes")
+    )
+    cluster, seen = _transfer_cluster(monkeypatch, {host: job})
+    star_get(cluster, str(tmp_path), "*get /etc/hosts /tmp/hosts", "/etc/hosts", "/tmp/hosts")
+    assert (tmp_path / "files" / host / "hosts").read_bytes() == b"file-bytes"
+    assert (tmp_path / "files" / host / "hosts.2").read_bytes() == b"file-bytes"
+
+
 def test_tar_suspends_the_byte_cap_for_the_transfer(tmp_path, monkeypatch):
     # Same contract as *get: an archive cut mid-stream is a corrupt archive
     from radssh.plugins.tar import tar_command

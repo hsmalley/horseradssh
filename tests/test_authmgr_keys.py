@@ -147,6 +147,54 @@ def test_main_prints_usage_with_the_flag_documented(capsys):
     assert "Usage: python -m radssh.authmgr [--show-secrets] <authfile> [...]" in out
 
 
+def test_main_dumps_an_authfile_without_a_login_username(tmp_path, capsys):
+    # Pre-fix: main() passed the authfile BASENAME as the login user, so
+    # __str__ reported "AuthManager for <authfile>" - a username-shaped lie.
+    # None lets default_username() fill the real value
+    authfile = tmp_path / "sample.authfile"
+    authfile.write_text("password|secret\n")
+    authfile.chmod(0o600)
+    authmgr.main([str(authfile)])
+    out = capsys.readouterr().out
+    assert "Loaded authfile:" in out and str(authfile) in out
+    dumped = authmgr.AuthManager(None, auth_file=None, default_password="")
+    assert "sample.authfile" not in str(dumped)
+    assert authmgr.default_username() in str(dumped)
+
+
+def test_dump_labels_an_unscoped_password_as_ALL(capsys):
+    # dump_auth prints "(ALL)" when a scoped-password entry carries no
+    # filter - a defensive fallback, since add_password routes unscoped
+    # passwords to default_passwords instead of this table
+    auth = authmgr.AuthManager("tester", auth_file=None)
+    auth.passwords.append((None, "secret"))
+    authmgr.dump_auth(auth)
+    assert "for hosts matching: (ALL)" in capsys.readouterr().out
+
+
+def test_pushkey_quotes_the_comment_for_the_remote_shell(tmp_path, monkeypatch):
+    # Pre-fix: the user@hostname comment was interpolated inside the remote
+    # command's double quotes - a quote, $, or backtick in either would be
+    # evaluated by the REMOTE shell on every host (F-035)
+    import shlex
+
+    import radssh.plugins.ssh_key as ssh_key
+
+    keyfile = tmp_path / "id_rsa"
+    paramiko.RSAKey.generate(1024).write_private_key_file(str(keyfile))
+    monkeypatch.setattr(ssh_key.getpass, "getuser", lambda: "me")
+    monkeypatch.setattr(ssh_key.socket, "gethostname", lambda: 'evil$(id)"host')
+    sent = []
+
+    class _Cluster:
+        def run_command(self, cmd, *args, **kwargs):
+            sent.append(cmd)
+
+    ssh_key.push_key(_Cluster(), None, "*pushkey", str(keyfile))
+    assert len(sent) == 1
+    assert shlex.quote('me@evil$(id)"host') in sent[0]
+
+
 def test_pushkey_reports_a_bad_key_without_crashing(tmp_path, capsys):
     # _importKey returns an exception object on failure: push_key must
     # report it, not call k.get_name() on it (AttributeError)

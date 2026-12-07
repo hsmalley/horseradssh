@@ -775,7 +775,9 @@ def test_try_auth_password_attempt_logs_mask_and_peer(caplog):
     caplog.set_level(logging.DEBUG, logger="radssh.auth")
     auth = AuthManager("tester", auth_file=None, try_auth_none=False)
     auth.try_auth(T(), [("*", secret)], as_password=True, auth_user="bob")
-    expected = f"Trying password ({'*' * len(secret)}) for 198.51.100.5"
+    # Pre-fix: the mask length WAS the password's length - a (weak) oracle
+    # on the secret in the logs; the log shows a constant now (F-012)
+    expected = "Trying password (<hidden>) for 198.51.100.5"
     assert any(r.name == "radssh.auth" and r.getMessage() == expected for r in caplog.records)
 
 

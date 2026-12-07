@@ -289,10 +289,10 @@ class AuthManager:
                     if not stripped or stripped.startswith("#"):
                         continue
                     fields = line.split("|", 2)
-                    filter = fields.pop(1) if len(fields) == 3 else None
+                    host_filter = fields.pop(1) if len(fields) == 3 else None
                     data = fields[-1]
                     if fields[0] == "password" or len(fields) == 1:
-                        self.add_password(PlainText(data), filter)
+                        self.add_password(PlainText(data), host_filter)
                         self.logger.info(
                             "PlainText password loaded from %s (line %d)", auth_file, line_no
                         )
@@ -302,7 +302,7 @@ class AuthManager:
                         oaep_hash = "sha1" if fields[0] == "PKCSOAEP" else "sha256"
                         try:
                             encrypted_password = RSAES_OAEP_Text(data, oaep_hash=oaep_hash)
-                            self.add_password(encrypted_password, filter)
+                            self.add_password(encrypted_password, host_filter)
                             self.logger.info(
                                 "%s encrypted password loaded from %s (line %d)",
                                 fields[0],
@@ -326,7 +326,7 @@ class AuthManager:
                         k = os.path.expanduser(data)
                         if os.path.exists(k):
                             self.deferred_keys[k] = None
-                            self.add_key(k, filter)
+                            self.add_key(k, host_filter)
                             self.logger.info(
                                 "Deferred load of SSH private key [%s] from %s (line %d)",
                                 k,
@@ -379,7 +379,7 @@ class AuthManager:
         Try available ways to authenticate a paramiko Transport.
         Attempts are made in the following progression:
         - Keys listed in ssh_config as IdentityFile
-        - User keys (~/.ssh/id_rsa, id_dsa, id_ecdsa) if loaded
+        - User keys (~/.ssh/id_rsa, id_ed25519, id_dsa, id_ecdsa) if loaded
         - Explicit keys loaded from authfile (for matched hostname/IP)
         - Keys available via SSH Agent (if enabled)
         - Passwords loaded from authfile
@@ -593,11 +593,11 @@ class AuthManager:
     ) -> Any:
         if not auth_user:
             auth_user = self.default_user
-        for filter, value in candidates:
+        for host_filter, value in candidates:
             if not T.is_active():
                 self.logger.error("Remote dropped connection")
                 return None
-            if filter and filter != "*":
+            if host_filter and host_filter != "*":
                 # peer_address, not getpeername: on a tunneled transport
                 # the socket is the jump host, and the filter scopes a
                 # password to the TARGET's network. The peer is not always
@@ -612,19 +612,21 @@ class AuthManager:
                 if remote_ip is None:
                     # Network filters cannot match a name that never parsed:
                     # fail closed on them, match target name or peer string
-                    if not (fnmatch.fnmatch(T.name, filter) or fnmatch.fnmatch(peer, filter)):
+                    if not (
+                        fnmatch.fnmatch(T.name, host_filter) or fnmatch.fnmatch(peer, host_filter)
+                    ):
                         continue
                 else:
                     try:
-                        if not glob_contains(filter, remote_ip):
+                        if not glob_contains(host_filter, remote_ip):
                             continue
                     except ValueError:
                         try:
-                            if remote_ip not in parse_network(filter):
+                            if remote_ip not in parse_network(host_filter):
                                 continue
                         except ValueError:
                             # Not a glob or network - try name based matching (fnmatch style, not regex)
-                            if not fnmatch.fnmatch(T.name, filter):
+                            if not fnmatch.fnmatch(T.name, host_filter):
                                 continue
             try:
                 if as_password:
@@ -634,9 +636,7 @@ class AuthManager:
                         self.logger.debug("Unusable password value (%s): [%s]", str(e), repr(value))
                         continue
 
-                    self.logger.debug(
-                        "Trying password (%s) for %s", "*" * len(key), peer_address(T)[0]
-                    )
+                    self.logger.debug("Trying password (%s) for %s", "<hidden>", peer_address(T)[0])
                     # Quirky Force10 servers request a further password attempt
                     # for a second stage - retry while "password" stays offered,
                     # but BOUNDED: a server that always answers "password" would
@@ -702,7 +702,7 @@ def dump_auth(sample: AuthManager, show_secrets: bool = False) -> None:
     print(sample)
     if sample.keys:
         print(f"Explicit keys ({len(sample.keys):d})")
-        for filter, keyfile in sample.keys:
+        for host_filter, keyfile in sample.keys:
             # Fallback for a key registered without a deferred entry
             # (AuthManager.add_key)
             key_info = str(keyfile)
@@ -722,9 +722,9 @@ def dump_auth(sample: AuthManager, show_secrets: bool = False) -> None:
                     key_info = f"{keyfile} (missing or unreadable)"
                 except Exception:
                     key_info = f"{keyfile} (Passphrase-Protected)"
-            if not filter:
-                filter = "(ALL)"
-            print("\t", key_info, "for hosts matching:", filter)
+            if not host_filter:
+                host_filter = "(ALL)"
+            print("\t", key_info, "for hosts matching:", host_filter)
     else:
         print("No explicit keys loaded")
     if sample.agent_available:
@@ -736,11 +736,11 @@ def dump_auth(sample: AuthManager, show_secrets: bool = False) -> None:
         print("No SSH Agent connection")
     if sample.passwords:
         print(f"Explicit passwords ({len(sample.passwords):d}){hint}")
-        for filter, password in sample.passwords:
-            if not filter:
-                filter = "(ALL)"
+        for host_filter, password in sample.passwords:
+            if not host_filter:
+                host_filter = "(ALL)"
             shown = repr(str(password)) if show_secrets else "<hidden>"
-            print("\t", shown, "for hosts matching:", filter)
+            print("\t", shown, "for hosts matching:", host_filter)
     else:
         print("No explicit passwords loaded")
     if sample.default_passwords:
@@ -768,7 +768,7 @@ def main(argv: list[str] | None = None) -> None:
         authfile = os.path.expanduser(authfile)
         # Bandit B106: empty string by design - this CLI dumps an authfile
         # and holds no credential of its own
-        sample = AuthManager(os.path.basename(authfile), auth_file=authfile, default_password="")  # nosec B106
+        sample = AuthManager(None, auth_file=authfile, default_password="")  # nosec B106
         print("\nLoaded authfile:", authfile)
         dump_auth(sample, show_secrets=show_secrets)
 

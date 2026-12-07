@@ -129,7 +129,7 @@ if __name__ == "__main__":
         print(f"  System is able to run {len(lim):d} concurrent threads")
         print(f"    Attempting to start thread #{len(lim) + 1:d} reported ({repr(e)})")
     else:
-        print(f"  System is able to run {len(lim):d} concurrent threads")
+        print(f"  System is able to run at least {len(lim):d} concurrent threads")
     finally:
         t1 = time.time()
         print("  Thread check completed in %f seconds\n" % (t1 - t0))

@@ -789,7 +789,7 @@ def sftp_thread(
     )
 
 
-def close_connection(t: Any, k: str, signoff: str = "") -> None:
+def close_connection(t: Any, signoff: str = "") -> None:
     """Close Paramiko transport connections"""
     if isinstance(t, paramiko.Transport):
         if t.is_authenticated():
@@ -853,7 +853,9 @@ class Cluster:
         )
         self.dispatcher = Dispatcher(outQ=queue.Queue(), threadpool_size=thread_count)
         self.pending = {}
-        self.uuid = uuid.uuid1()
+        # uuid4: uuid1 embeds the host MAC address, and this is only ever
+        # the %uuid% display token - uniqueness without the hardware address
+        self.uuid = uuid.uuid4()
         # Per-cluster abort switch: run_command's Ctrl-C handler sets it,
         # exec_command checks it. Never shared between Cluster objects.
         self.user_abort = threading.Event()
@@ -1615,11 +1617,15 @@ class Cluster:
     @staticmethod
     def _tagged_lines(host: str, data: bytes, encoding: str) -> list[bytes]:
         """Split output into [host]-prefixed lines with tty attributes stripped"""
-        stripped = data.strip()
-        if not stripped:
+        if not data.strip():
             # b"".strip().split(b"\n") is [b""]: a host with no output
-            # wrote a blank "[host]" line into out.log after the header
+            # (or only blank padding) wrote a blank "[host]" line into
+            # out.log after the header
             return []
+        # Strip only the line delimiters: data.strip() also ate the first
+        # line's leading indentation in out.log/err.log (tree listings, ls -l
+        # continuations), while the per-host logs keep raw bytes
+        stripped = data.strip(b"\r\n")
         return [
             (f"[{host}]" + filter_tty_attrs(line).decode(encoding, "replace") + "\n").encode(
                 encoding
@@ -1842,9 +1848,7 @@ class Cluster:
                 # the reference go (star_add's explicit migration is the
                 # path that TRANSFERS ownership, and does not land here)
                 continue
-            self.dispatcher.submit(
-                close_connection, t, k, self.defaults.get("force_tty.signoff", "")
-            )
+            self.dispatcher.submit(close_connection, t, self.defaults.get("force_tty.signoff", ""))
         # Bound the drain: dispatcher.wait() is inQ.join(), which never
         # returns while one close job is parked on an interactive password
         # prompt or a socket with no timeout. On timeout the stragglers are

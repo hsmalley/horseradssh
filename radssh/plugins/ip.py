@@ -16,10 +16,11 @@ from collections.abc import Iterable, Iterator
 
 from radssh.ipmatch import glob_addresses, parse_address, parse_network
 
-# A network bigger than this is refused instead of expanded. A /16 is already
-# 65,536 hosts — far past a sane session (max_threads defaults to 120) — and
-# expanding 10.0.0.0/8 would build 16M connection tuples before the first
-# connect attempt, hanging the shell on a fat-fingered CIDR.
+# A network bigger than this is refused instead of expanded. The /16 boundary
+# itself (65,536 hosts) still expands - tests/test_ipmatch.py pins that -
+# while past it, 10.0.0.0/8 would build 16M connection tuples before the
+# first connect attempt, hanging the shell on a fat-fingered CIDR (far past
+# a sane session; max_threads defaults to 120).
 MAX_NETWORK_HOSTS = 1 << 16
 
 # Lookup function for plugins

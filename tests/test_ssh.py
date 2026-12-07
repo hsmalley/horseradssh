@@ -1600,6 +1600,13 @@ def test_connection_worker_resolves_connecttimeout(monkeypatch, configured, expe
     assert records["create"] == [(("192.0.2.8", 22), expected_timeout)]
 
 
+def test_tagged_lines_keep_leading_indentation():
+    # Pre-fix: data.strip() ate the first line's leading indentation in the
+    # merged out.log/err.log while the per-host logs kept raw bytes
+    out = ssh.Cluster._tagged_lines("h1", b"  indented\nnext\n", "utf-8")
+    assert out == [b"[h1]  indented\n", b"[h1]next\n"]
+
+
 def test_close_connections_leaves_borrowed_transports_open(monkeypatch):
     # F-024/D3: multiplex() hands the parent's live Transports into a derived
     # Cluster (connection_worker's reuse branch). Closing the derived cluster
@@ -1634,7 +1641,7 @@ def test_close_connections_leaves_borrowed_transports_open(monkeypatch):
     derived = ssh.Cluster([("h1", t)])
     derived.close_connections()
     assert not t.closed  # the giver's session survives the borrower
-    ssh.close_connection(t, "h1")  # the owner's close still works
+    ssh.close_connection(t)  # the owner's close still works
     assert t.closed
 
 
