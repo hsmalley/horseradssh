@@ -174,7 +174,7 @@ def test_jumpbox_reauth_carries_the_typed_password_without_deprecated_kwargs(mon
 
         monkeypatch.setattr(jumpbox.ssh, "connection_worker", always_unauthenticated)
         monkeypatch.setattr("builtins.input", lambda _prompt: "jane")
-        monkeypatch.setattr(jumpbox.getpass, "getpass", lambda _prompt: "typed-pw")
+        monkeypatch.setattr(jumpbox, "user_password", lambda _prompt: "typed-pw")
 
         with warnings.catch_warnings():
             warnings.simplefilter("error", FutureWarning)

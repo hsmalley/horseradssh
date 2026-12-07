@@ -207,3 +207,15 @@ def test_main_masks_decrypted_values_unless_show_is_requested(monkeypatch, capsy
 
     pkcs_mod.main(["-d", "--show", "blob"])
     assert "S3cret-Passw0rd" in capsys.readouterr().out
+
+
+def test_main_reports_failed_operands_without_a_traceback(tmp_path, capsys):
+    # Pre-fix: a missing key surfaced as a bare PKCSError traceback on the
+    # first operand and the CLI died; it is a diagnostic tool and must
+    # report the failure per operand and keep going (the hint is --key=)
+    import radssh.pkcs as pkcs_mod
+
+    pkcs_mod.main(["--key=" + str(tmp_path / "no-such-key"), "-d", "AAAA", "BBBB"])
+    out = capsys.readouterr().out
+    assert "[AAAA] -> [FAILED:" in out
+    assert "[BBBB] -> [FAILED:" in out

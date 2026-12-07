@@ -354,9 +354,10 @@ class AuthManager:
                             auth_file,
                             line_no,
                         )
-        except OSError:
-            # Quietly fail if auth_file cannot be read
-            pass
+        except OSError as e:
+            # Unreadable is as non-fatal as missing, but say so: later auth
+            # failures otherwise give no hint that zero credentials loaded
+            self.logger.error("Auth file %s could not be read: %s", auth_file, e)
         except UnicodeDecodeError as e:
             message = f"Auth file {auth_file} is not valid UTF-8; not loading it ({e})"
             warnings.warn(RuntimeWarning(message), stacklevel=2)

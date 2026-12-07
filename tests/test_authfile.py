@@ -143,3 +143,16 @@ def test_read_auth_file_ignores_indented_comments(tmp_path):
     manager = AuthManager(default_user="u", auth_file=str(authfile), try_auth_none=False)
     assert str(manager.default_passwords[None]) == "real-default"
     assert [(scope, str(pw)) for scope, pw in manager.passwords] == [("neptune", "real-secret")]
+
+
+def test_unreadable_authfile_logs_an_error(tmp_path, caplog):
+    # Pre-fix: read_auth_file swallowed OSError silently (except OSError:
+    # pass), so a permission-broken authfile produced later "auth failed"
+    # symptoms with no hint that zero credentials had loaded
+    blocker = tmp_path / "authdir"
+    # A directory at 0600: stat passes the group/other check and open()
+    # then fails with EISDIR - deterministic even as root, unlike chmod 000
+    blocker.mkdir()
+    blocker.chmod(0o600)
+    AuthManager(default_user="u", auth_file=str(blocker), try_auth_none=False)
+    assert any("could not be read" in r.getMessage() for r in caplog.records)

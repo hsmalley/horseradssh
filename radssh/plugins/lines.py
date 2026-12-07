@@ -45,7 +45,9 @@ def lines(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
         # normal completion contributes to the histogram
         if job and job.completed and normal_completion(job.result):
             res = job.result
-            h.add(res.stdout.split(b"\n"))
+            # splitlines, not split(b"\n"): stdout keeps its trailing newline,
+            # so split() invented a phantom empty final histogram row
+            h.add(res.stdout.splitlines())
     for count, line in h:
         print(f"{int(count):6d} - {line.decode(cluster.defaults['character_encoding'], 'replace')}")
 
@@ -60,7 +62,7 @@ def words(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
         job = cluster.last_result.get(host)
         if job and job.completed and normal_completion(job.result):
             res = job.result
-            for line in res.stdout.split(b"\n"):
+            for line in res.stdout.splitlines():
                 h.add(line.split())
     for count, line in h:
         print(f"{int(count):6d} - {line.decode(cluster.defaults['character_encoding'], 'replace')}")

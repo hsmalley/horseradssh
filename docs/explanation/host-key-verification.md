@@ -40,7 +40,7 @@ This is obsolete. Passing `hostkey.verify=accept_new` prints a warning and is ig
 
 ## Known limitations
 
-The parser in `radssh/known_hosts.py` reads `ssh-rsa`, `ssh-ed25519`, every `ecdsa-sha2-nistp*` curve, and OpenSSH certificate lines (`*-cert-v01@openssh.com`—the embedded key loads, so a cert-pinned host compares on the same name and fingerprint as its plain key).
+The parser in `radssh/known_hosts.py` reads `ssh-rsa`, `ssh-ed25519`, every `ecdsa-sha2-nistp*` curve, and OpenSSH certificate lines (`*-cert-v01@openssh.com`—the embedded key loads, so a cert-pinned host compares on the same name and key blob as its plain key).
 
 ECDSA lines load with paramiko's `validate_point=False`: curve-point validation is skipped as a load-time speed trade-off for local trust files. At the load site, the comment records the same reason.
 

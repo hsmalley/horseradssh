@@ -42,7 +42,14 @@ import paramiko
 
 from . import config, known_hosts, ssh, version
 from .authmgr import AuthManager
-from .console import RadSSHConsole, ansi_supported, monochrome, new_console_queue, user_password
+from .console import (
+    RadSSHConsole,
+    ansi_supported,
+    monochrome,
+    new_console_queue,
+    user_input,
+    user_password,
+)
 from .results import normal_completion
 
 # star is the star_commands module, or a NullStarCommands fallback instance
@@ -184,7 +191,7 @@ def shell(
                     return
             else:
                 try:
-                    cmd = input("{} ".format(defaults["shell.prompt"]))
+                    cmd = user_input("{} ".format(defaults["shell.prompt"]))
                 except KeyboardInterrupt:
                     print("\n<Ctrl-C> during input\nUse EOF (<Ctrl-D>) or *exit to exit shell\n")
                     continue
@@ -226,7 +233,7 @@ def shell(
                     print("and requires explicit confirmation before running.")
                     print("Please double check all parameters, just to be sure...")
                     print("   >>>", cmd)
-                    confirm = input("Enter '100%' if completely sure: ")
+                    confirm = user_input("Enter '100%' if completely sure: ")
                     if confirm != "100%":
                         continue
             args = cmd.split()
@@ -699,7 +706,7 @@ def radssh_shell_main() -> None:
                 except AttributeError:
                     pass
         try:
-            connect_list = input("Enter a list of connection destinations: ").split()
+            connect_list = user_input("Enter a list of connection destinations: ").split()
         except EOFError:
             connect_list = []
     else:
@@ -837,7 +844,14 @@ def radssh_shell_main() -> None:
     )
 
     # With the cluster object, start interactive session
-    shell(cluster=cluster, logdir=logdir, defaults=defaults)
+    try:
+        shell(cluster=cluster, logdir=logdir, defaults=defaults)
+    finally:
+        # shell() closes on its normal exit, but the playback fail-fast paths
+        # re-raise SystemExit/Exception past its closing tail: close here too
+        # (idempotent on an empty connections dict) so no exit path leaves
+        # transports and dispatcher threads until interpreter exit
+        cluster.close_connections()
 
 
 if __name__ == "__main__":

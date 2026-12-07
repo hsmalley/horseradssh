@@ -170,6 +170,21 @@ def test_pushkey_reports_a_bad_key_without_crashing(tmp_path, capsys):
     assert "Cannot use key" in capsys.readouterr().out
 
 
+def test_pushkey_prompts_for_the_keyfile_when_given_none(tmp_path, monkeypatch, capsys):
+    # The no-arg form asks for the key location through the console mutex
+    # (user_input); an unusable answer reports like any other bad key
+    import radssh.plugins.ssh_key as ssh_key
+
+    monkeypatch.setattr("builtins.input", lambda _prompt: str(tmp_path / "missing-key"))
+
+    class _Cluster:
+        def run_command(self, *args, **kwargs):
+            raise AssertionError("must not dispatch for a bad key")
+
+    ssh_key.push_key(_Cluster(), None, "*pushkey")
+    assert "Cannot use key" in capsys.readouterr().out
+
+
 def test_agent_reports_disabled_without_a_socket(monkeypatch, capsys):
     # bool(paramiko.Agent()) is True with SSH_AUTH_SOCK unset: __str__
     # and the dump must report the agent disabled, not "Enabled (0 keys)"

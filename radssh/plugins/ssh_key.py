@@ -17,13 +17,14 @@ import socket
 from typing import Any
 
 from radssh.authmgr import _importKey
+from radssh.console import user_input
 
 
 def push_key(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     """Use RadSSH facility to push out a public key into ~/.ssh/authorized_keys"""
     if not args:
         # prompt for key file
-        keyfile = input("Enter location of PRIVATE key [~/.ssh/id_rsa]: ")
+        keyfile = user_input("Enter location of PRIVATE key [~/.ssh/id_rsa]: ")
         if not keyfile:
             keyfile = "~/.ssh/id_rsa"
     else:

@@ -38,7 +38,7 @@ import paramiko
 
 from . import config, known_hosts
 from .authmgr import AuthManager
-from .console import RadSSHConsole, new_console_queue, user_password
+from .console import RadSSHConsole, new_console_queue, user_input, user_password
 from .dispatcher import Dispatcher, UnfinishedJobs
 from .ipmatch import glob_addresses, parse_address, parse_network, peer_address
 from .keepalive import KeepAlive, ServerNotResponding
@@ -404,7 +404,11 @@ def connection_worker(
             try:
                 timeout = sshconfig.get("connecttimeout")
                 if timeout:
-                    timeout = float(timeout)
+                    # OpenSSH reads ConnectTimeout 0 as "no timeout"; a socket
+                    # timeout of 0.0 is non-blocking and fails every
+                    # non-loopback dial, so 0 must normalize to None
+                    # (create_connection then waits on the OS default)
+                    timeout = float(timeout) or None
             except Exception as e:
                 logging.getLogger("radssh").error(
                     'Invalid ConnectTimeout value "%s" ignored: %s', timeout, e
@@ -860,6 +864,13 @@ class Cluster:
         # submits one connection (two jobs overwrote connections[label] and
         # leaked the transport the first one established)
         self.host_specs: dict[str, Any] = {}
+        # Transports handed to us (multiplex(), external API callers): the
+        # giver owns the socket - close_connections drops the reference, not
+        # the transport (closing here used to kill the parent cluster's
+        # sessions along with the derived cluster's bookkeeping)
+        self._borrowed: set[int] = {
+            id(conn) for _, conn in hostlist if isinstance(conn, paramiko.Transport)
+        }
         self.connect_timings: dict[str, float] = {}
         self.mux = {}
         self.reverse_port: dict[str, int] = {}
@@ -1412,7 +1423,7 @@ class Cluster:
                 cmd = cmd.replace(v, auto_vars[v])
             else:
                 if v not in self.user_vars:
-                    x = input(f"Missing variable setting for {v}\nEnter value : ")
+                    x = user_input(f"Missing variable setting for {v}\nEnter value : ")
                     self.user_vars[v] = x
                 cmd = cmd.replace(v, self.user_vars[v])
 
@@ -1825,6 +1836,12 @@ class Cluster:
         """Disconnect from all remote hosts and stop the dispatcher threads"""
         for k in list(self.connections):
             t = self.connections.pop(k)
+            if id(t) in self._borrowed:
+                # Lent to us: signoff would walk the giver's persistent
+                # sessions and close() would kill its transport - just let
+                # the reference go (star_add's explicit migration is the
+                # path that TRANSFERS ownership, and does not land here)
+                continue
             self.dispatcher.submit(
                 close_connection, t, k, self.defaults.get("force_tty.signoff", "")
             )

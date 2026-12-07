@@ -1454,6 +1454,22 @@ def test_prep_command_substitutes_digit_bearing_user_vars():
         cluster.close_connections()
 
 
+def test_prep_command_prompts_for_a_missing_user_var(monkeypatch):
+    # The %var% prompt goes through console.user_input (holding the console
+    # mutex), so it cannot interleave with console output (F-023)
+    from radssh.console import RadSSHConsole, monochrome
+
+    monkeypatch.setattr("builtins.input", lambda _prompt: "typed")
+    cluster = ssh.Cluster(
+        [], console=RadSSHConsole(formatter=monochrome), defaults={"ssh_config": ""}
+    )
+    try:
+        cluster.connections = {"node1": object()}
+        assert cluster.prep_command("echo %host1%", "node1") == "echo typed"
+    finally:
+        cluster.close_connections()
+
+
 # --- mutation-audit survivors: connection_worker --------------------------
 # 184 survivors: 183 killed by the tests below, 1 equivalent -
 # check_host_key = None for False, consumed by truthiness only (and one
@@ -1565,6 +1581,60 @@ def test_connection_worker_closes_the_transport_when_authentication_raises(monke
     with pytest.raises(RuntimeError):
         ssh.connection_worker("cw-auth", "192.0.2.7", auth, sshconfig={})
     (t,) = records["transport"]
+    assert t.closed
+
+
+@pytest.mark.parametrize(
+    "configured, expected_timeout",
+    [("0", None), ("0.0", None), ("5", 5.0), ("garbage", None), (None, None)],
+)
+def test_connection_worker_resolves_connecttimeout(monkeypatch, configured, expected_timeout):
+    # Pre-fix: "0" passed the truthiness test and reached
+    # create_connection(timeout=0.0) - a NON-blocking connect that fails
+    # every non-loopback dial (EINPROGRESS), while OpenSSH reads
+    # ConnectTimeout 0 as "no timeout". 0/0.0 now normalize to None (the OS
+    # default); garbage keeps the existing warn-and-None fallback
+    records, auth, _ = _worker_env(monkeypatch)
+    config = {"connecttimeout": configured} if configured is not None else {}
+    ssh.connection_worker("cw-to", "192.0.2.8", auth, sshconfig=config)
+    assert records["create"] == [(("192.0.2.8", 22), expected_timeout)]
+
+
+def test_close_connections_leaves_borrowed_transports_open(monkeypatch):
+    # F-024/D3: multiplex() hands the parent's live Transports into a derived
+    # Cluster (connection_worker's reuse branch). Closing the derived cluster
+    # used to close the parent's sessions with it. A Transport passed INTO
+    # Cluster() is borrowed: close drops the reference, the giver closes
+    class _Owned(paramiko.Transport):
+        active = True  # paramiko's repr reads it
+
+        def __init__(self):
+            threading.Thread.__init__(self)
+            self.closed = False
+            self._channels = {}
+            self.remote_version = "SSH-2.0-OpenSSH"
+
+        def is_authenticated(self):
+            return True
+
+        def is_active(self):
+            return True
+
+        def getpeername(self):
+            return ("192.0.2.9", 22)
+
+        def set_keepalive(self, interval, callback=None):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    t = _Owned()
+    monkeypatch.setattr(ssh, "connection_worker", lambda host, conn, auth, sshconfig: conn)
+    derived = ssh.Cluster([("h1", t)])
+    derived.close_connections()
+    assert not t.closed  # the giver's session survives the borrower
+    ssh.close_connection(t, "h1")  # the owner's close still works
     assert t.closed
 
 

@@ -1338,3 +1338,20 @@ def test_load_unreadable_known_hosts_logs_error(tmp_path, caplog):
         for r in caplog.records
         if r.name == "radssh.keys"
     )
+
+
+def test_printable_fingerprint_shows_sha256_and_legacy_md5():
+    # ssh-keygen -lf has shown SHA256 for years: the TOFU prompt must offer
+    # a fingerprint an operator can compare like-for-like out-of-band. The
+    # legacy colon MD5 stays for old docs and muscle memory. (Claims oracle:
+    # OpenSSH's SHA256 fingerprint is unpadded base64 of the SHA-256 of the
+    # key blob)
+    import hashlib
+
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    blob = base64.b64decode(key.get_base64())
+    expected_sha = base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
+    expected_md5 = ":".join(f"{x:02x}" for x in key.get_fingerprint())
+    assert kh.printable_fingerprint(key) == f"SHA256:{expected_sha} {expected_md5}"

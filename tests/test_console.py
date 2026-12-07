@@ -91,6 +91,23 @@ def test_console_thread_survives_a_broken_stdout(monkeypatch):
     assert console.background_thread.is_alive()
 
 
+def test_pre_filled_queue_reaches_recent_history(capsys):
+    # Ordering pin for the F-002 fix: retain_recent/recent_history used to
+    # be assigned AFTER the console thread started, so a queue item consumed
+    # during construction hit a missing attribute (swallowed by the thread's
+    # reporter) and lost its history entry. The ordering itself is verified
+    # by inspection (no seam pauses __init__ mid-construction); this pins the
+    # observable contract instead
+    import queue
+
+    q = queue.Queue()
+    q.put((("h1", False), "early line"))
+    console = RadSSHConsole(q, formatter=monochrome, retain_recent=1)
+    console.join()
+    console.replay_recent("h1")
+    assert "early line" in capsys.readouterr().out
+
+
 def test_colorizer_color_survives_hash_randomization():
     # str.__hash__ is randomized per process (PYTHONHASHSEED): with the
     # old hash(label) the same host drew a different color every session,
