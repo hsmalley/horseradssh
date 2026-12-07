@@ -1355,3 +1355,21 @@ def test_printable_fingerprint_shows_sha256_and_legacy_md5():
     expected_sha = base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
     expected_md5 = ":".join(f"{x:02x}" for x in key.get_fingerprint())
     assert kh.printable_fingerprint(key) == f"SHA256:{expected_sha} {expected_md5}"
+
+
+def test_save_to_another_file_does_not_poison_the_load_cache(tmp_path):
+    # Pre-fix: _save_locked recorded the SAVE TARGET's signature while
+    # _loaded_files[target] kept whatever object was cached, so load(target)
+    # saw "unchanged" and returned the stale object, missing the keys written
+    # moments earlier. No current caller passes a filename (latent trap, F-018)
+    import radssh.known_hosts as kh
+
+    src = _write_kh(tmp_path / "known_hosts", [])
+    other = str(tmp_path / "other")
+    stale = kh.load(other)  # prime the cache with an empty object for the name
+    hosts = kh.load(src)
+    hosts.add("h.test", paramiko.RSAKey.generate(2048))
+    hosts.save(other)
+    reloaded = kh.load(other)
+    assert reloaded is not stale
+    assert [e.key.get_name() for e in reloaded.matching_keys("h.test", 22)] == ["ssh-rsa"]

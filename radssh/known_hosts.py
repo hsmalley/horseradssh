@@ -547,7 +547,16 @@ class KnownHosts:
                 self._loaded_stat = (st.st_mtime_ns, st.st_size)
             except OSError:
                 self._loaded_stat = None
-            _loaded_stats[filename] = self._loaded_stat
+            if filename != self._filename:
+                # Saving to ANOTHER file must not record this instance's
+                # signature there: load(other) would see "unchanged" and
+                # hand back whatever stale object the cache held, missing
+                # what was just written (latent trap with no current caller,
+                # F-018) - leave that name unknown so it reloads
+                _loaded_files.pop(filename, None)
+                _loaded_stats.pop(filename, None)
+            else:
+                _loaded_stats[filename] = self._loaded_stat
         except OSError as e:
             # A failed write must not take the caller (and the connection
             # waiting on the trust update) down with it
