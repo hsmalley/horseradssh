@@ -20,6 +20,7 @@ for duplicates.
 import base64
 import contextlib
 import fnmatch
+import hashlib
 import logging
 import os
 import stat
@@ -45,14 +46,20 @@ unconditional_add = False
 
 
 def printable_fingerprint(k: Any) -> str:
-    """Convert key fingerprint into OpenSSH printable format"""
+    """SHA256 (ssh-keygen default) and legacy MD5 fingerprints of the key"""
+    # ssh-keygen -lf has shown SHA256 for years: an operator confirming a
+    # key out-of-band must be able to compare like-for-like. The legacy
+    # colon MD5 stays for old docs and muscle memory
+    blob = base64.b64decode(k.get_base64())
+    sha256 = base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
     fingerprint = k.get_fingerprint()
     # Handle Python3 bytes or Python2 8-bit string style...
     if isinstance(fingerprint[0], int):
         seq = [int(x) for x in fingerprint]
     else:
         seq = [ord(x) for x in fingerprint]
-    return ":".join([f"{x:02x}" for x in seq])
+    md5 = ":".join([f"{x:02x}" for x in seq])
+    return f"SHA256:{sha256} {md5}"
 
 
 def load(filename: str) -> KnownHosts:
