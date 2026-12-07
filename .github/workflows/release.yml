@@ -49,8 +49,8 @@ jobs:
             reads=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100" --jq '
               [.workflow_runs[] | select(.path == ".github/workflows/ci.yml")]
               | {green: [.[] | select(.status == "completed" and .conclusion == "success")] | length,
-                 pending: [.[] | select(.status != "completed")] | length,
-                 total: length}')
+                pending: [.[] | select(.status != "completed")] | length,
+                total: length}')
             green=$(jq -r .green <<<"$reads")
             pending=$(jq -r .pending <<<"$reads")
             total=$(jq -r .total <<<"$reads")
@@ -62,6 +62,7 @@ jobs:
               echo "::error::Verify ran for $GITHUB_SHA without succeeding - release refused"
               exit 1
             fi
+            echo "waiting for Verify on ${GITHUB_SHA:0:7} ($i/60)"
             sleep 10
           done
           echo "::error::timed out waiting for Verify on $GITHUB_SHA"
