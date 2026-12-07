@@ -104,6 +104,8 @@ Method: three tiers, one rule — one claim, one level. Never assert the same cl
 - Fixtures use RFC 5737/3849 documentation addresses (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`) and RFC 2606 names (`.test`, `.example`, `example.com`/`.net`/`.org`); loopback (`127.0.0.0/8`, `::1`) for local endpoints. Never RFC 1918 private or public values in tests or docs - URLs citing real projects (openssh.com, tools.ietf.org) are references, not fixtures.
 - CI gates new code as it lands: the 80% branch-coverage floor stops the total drifting down, and the `diff-coverage` job fails any change with an uncovered new or changed `radssh/` line (`make diffcov` locally, `DIFF_BASE=...` to pick the branch).
 - Before a release, run `make release-audit` on a Linux machine with podman: lint, the coverage floor, the mutation audit, the real-SSH sweep, and the artifact smoke test. There are no nightly jobs; each stage also runs alone (`make lint`, `make coverage`, `make mutmut`, `make sweep`, `make smoketest`).
+- Definition of done for a change: `make lint` and the suite green (`make quick` for the inner loop, `make diffcov` before pushing), and the real-SSH sweep when a `*command` or its dispatch path changes. The commit body names which gates ran.
+- Missing tooling is named, never silently skipped: `make sweep` and `make release-audit` need podman, `make lint` needs Go (actionlint, vale) and network for `vale sync`. A gate that could not run appears in the commit body with the reason.
 
 ## Commits
 

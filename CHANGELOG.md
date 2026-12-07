@@ -20,6 +20,8 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 - **The open-work list is criteria only:** the Mitogen decision record (measured crossover, N=1000 envelope, per-host footprint) moved to `docs/explanation/migration-and-roadmap.md` (section "Optional transport back end"), and `docs/TODO.md` now carries acceptance criteria and pointers where it carried narration. The closed triage numbers it repeated were already recorded in this file, and its "Feature status" paragraph duplicated them a second time.
 
+- **The developer loop gets its gaps named:** `benchmarks/sshd_fleet.sh` exits up front with a clear message when podman is missing instead of dying mid-setup, and `make quick` offers a fast inner loop (ruff plus `pytest TESTS=...`) beside the full hook suite. The project `AGENTS.md` now carries a definition of done and the rule that a gate that can't run is named in the commit body rather than silently skipped.
+
 ## [2.2.2] - 2026-12-07
 
 The code-review round: the 41 findings from a line-by-line read of 2.2.1 landed across the output quotas, the host-key trust path, the connection lifecycle, and the star commands—40 fixed, one closed as already documented—and two defects the fix work itself found (a seventh bare prompt the review's enumeration missed, and a dropped doc fix caught by re-checking the plan against the tree). The one major was a broken contract: `quota.bytes` documented as bounding stdout and stderr counted stdout alone. Every item is pinned by a regression test, most proven red against the pre-fix code before the fix landed. A simplicity pass closed the round: each comment reduced to its reason, and nothing in the tree references a review document this repository doesn't ship.
