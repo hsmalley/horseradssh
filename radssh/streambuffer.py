@@ -26,7 +26,7 @@ class StreamBuffer:
 
     def __init__(
         self,
-        queue: queue.Queue[tuple[Any, str]] | None = None,
+        out_queue: queue.Queue[tuple[Any, str]] | None = None,
         tag: str | tuple[str, bool] | None = None,
         delimiter: bytes = b"\n",
         blocksize: int = 1024,
@@ -37,7 +37,7 @@ class StreamBuffer:
             self.tag = tag
         else:
             self.tag = f"{id(self):d}"
-        self.queue = queue
+        self.queue = out_queue
         self.delimiter = delimiter
         self.blocksize = blocksize
         # Local data: empty buffer with reset marker position

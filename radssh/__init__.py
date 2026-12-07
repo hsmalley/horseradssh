@@ -18,6 +18,3 @@ version = ".".join([str(x) for x in version_info])
 
 __author__ = "Hugh Smalley"
 __author_email__ = "hsmalley@protonmail.com"
-
-if __name__ == "__main__":
-    print("API module can not be run")
