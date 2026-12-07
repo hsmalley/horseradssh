@@ -458,10 +458,16 @@ def test_conditional_add_fails_loudly_when_stdin_is_not_a_terminal(monkeypatch):
     key = paramiko.RSAKey.generate(2048)
     with pytest.raises(kh.HostKeyError) as exc:
         hosts.conditional_add("newhost.example", key)
-    message = str(exc.value)
-    assert "newhost.example" in message
-    assert kh.printable_fingerprint(key) in message
-    assert "StrictHostKeyChecking=yes" in message
+    # The whole message, fragment by fragment: each string piece is a
+    # mutation site, and a substring assert lets a mangled fragment pass
+    assert str(exc.value) == (
+        f"New {key.get_name()} key for newhost.example "
+        f"(fingerprint [{kh.printable_fingerprint(key)}]) "
+        "needs confirmation, but stdin is not a terminal. Connect once from a "
+        "terminal to accept it, or set StrictHostKeyChecking=yes with this key "
+        "already in known_hosts (StrictHostKeyChecking=no accepts new keys "
+        "without asking)."
+    )
     # The prompt never ran: nothing was added on the way to the failure
     assert hosts._lines == []
 
@@ -1366,3 +1372,86 @@ def test_save_to_another_file_does_not_poison_the_load_cache(tmp_path):
     reloaded = kh.load(other)
     assert reloaded is not stale
     assert [e.key.get_name() for e in reloaded.matching_keys("h.test", 22)] == ["ssh-rsa"]
+
+
+# --- conditional_add: what reaches the table, hashed or plain --------------
+# The TOFU path (verify_transport_key's ask-mode add) calls conditional_add
+# with the default hash_hostname. No test observed that default, so a write
+# that silently hashed — or silently stopped hashing — passed the suite.
+
+
+def _plain_line(key, host="h.test"):
+    return f"{host} {key.get_name()} {key.get_base64()}"
+
+
+def test_conditional_add_default_writes_a_plain_entry(monkeypatch):
+    import radssh.known_hosts as kh
+
+    monkeypatch.setattr(kh, "unconditional_add", True)
+    hosts = KnownHosts()
+    key = paramiko.RSAKey.generate(2048)
+    assert hosts.conditional_add("h.test", key) is True
+    assert hosts._lines == [_plain_line(key)], "the default must write an unhashed line"
+
+
+def test_conditional_add_hash_hostname_writes_a_hashed_entry(monkeypatch):
+    import radssh.known_hosts as kh
+
+    monkeypatch.setattr(kh, "unconditional_add", True)
+    hosts = KnownHosts()
+    key = paramiko.RSAKey.generate(2048)
+    assert hosts.conditional_add("h.test", key, True) is True
+    (line,) = hosts._lines
+    assert line.startswith("|1|"), "hash_hostname=True must hash the written name"
+    # ...and the hashed line must still answer a lookup for the plain host
+    assert [e.key.get_base64() for e in hosts.matching_keys("h.test", 22)] == [key.get_base64()]
+
+
+def test_conditional_add_accepted_prompt_stores_a_plain_entry(monkeypatch):
+    # The y-path (verify_transport_key's ask mode) also carries the default:
+    # accepting at the prompt must store the line exactly as offered
+    import radssh.known_hosts as kh
+
+    monkeypatch.setattr(kh, "unconditional_add", False)
+    prompts = []
+    monkeypatch.setattr(kh, "user_input", lambda prompt: prompts.append(prompt) or "Y")
+    monkeypatch.setattr("sys.stdin", _TtyStub())
+    hosts = KnownHosts()
+    key = paramiko.RSAKey.generate(2048)
+    assert hosts.conditional_add("h.test", key) is True
+    assert hosts._lines == [_plain_line(key)]
+    # "y" accepts once; only "a" arms the unconditional flag
+    assert kh.unconditional_add is False
+    # the operator is asked, with the answer keys spelled out
+    assert prompts and "(y/n/a)" in prompts[0]
+
+
+def test_verify_transport_key_ask_mode_hashes_the_accepted_key(tmp_path, monkeypatch):
+    # ask + hashknownhosts=yes is the TOFU call that carries
+    # hash_hostname=True into conditional_add's prompt path: the accepted
+    # key must land as a hashed line, not the plain default
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    monkeypatch.setattr(kh, "user_input", lambda prompt: "Y")
+    monkeypatch.setattr("sys.stdin", _TtyStub())
+    user_kh = tmp_path / "known_hosts"
+    config = _sshconfig(
+        str(user_kh), str(tmp_path / "no_sys_file"), strict="ask", hashknownhosts="yes"
+    )
+    kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
+    (line,) = user_kh.read_text().splitlines()
+    assert line.startswith("|1|"), "hashknownhosts must survive the accept prompt"
+
+
+def test_conditional_add_accept_all_arms_the_unconditional_flag(monkeypatch):
+    import radssh.known_hosts as kh
+
+    monkeypatch.setattr(kh, "unconditional_add", False)
+    monkeypatch.setattr(kh, "user_input", lambda prompt: "A")
+    monkeypatch.setattr("sys.stdin", _TtyStub())
+    hosts = KnownHosts()
+    key = paramiko.RSAKey.generate(2048)
+    assert hosts.conditional_add("h.test", key) is True
+    assert kh.unconditional_add is True
+    assert hosts._lines == [_plain_line(key)]

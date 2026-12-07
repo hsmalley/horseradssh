@@ -5,7 +5,9 @@ an interrupt during connection setup, or an API caller supplying partial or
 no settings — paths the interactive shell never takes.
 """
 
+import hashlib
 import logging
+import os
 import socket
 import threading
 from types import SimpleNamespace
@@ -222,14 +224,27 @@ def test_zero_max_threads_still_schedules_jobs():
         cluster.close_connections()
 
 
-def test_limit_transport_algorithms_keeps_supported_entries():
-    transport = SimpleNamespace(_preferred_ciphers=("aes256-ctr",))
+def test_limit_transport_algorithms_keeps_supported_entries(caplog):
+    # The preference tuple starts OUTSIDE the config's answer: the original
+    # oracle initialized it to the tuple it then asserted, so "limited to
+    # config" and "left untouched" were the same passing test.
+    transport = SimpleNamespace(_preferred_ciphers=("aes256-ctr", "unpreferred-cipher"))
     arguments = (transport, "ciphers", "_preferred_ciphers", "Ciphers", "cipher")
-    ssh.limit_transport_algorithms({"ciphers": "aes256-ctr,unsupported-cipher"}, *arguments)
-    assert transport._preferred_ciphers == ("aes256-ctr",)
     # an absent setting must not touch the transport's preferences
     ssh.limit_transport_algorithms({}, *arguments)
-    assert transport._preferred_ciphers == ("aes256-ctr",)
+    assert transport._preferred_ciphers == ("aes256-ctr", "unpreferred-cipher")
+    # ...and the config's answer replaces them: only entries Paramiko
+    # supports (the transport's own tuple) that the config names survive,
+    # in config order — a result no "left untouched" can produce
+    caplog.set_level(logging.DEBUG, logger="radssh")
+    ssh.limit_transport_algorithms(
+        {"ciphers": "unpreferred-cipher,unsupported-cipher,aes256-ctr"}, *arguments
+    )
+    assert transport._preferred_ciphers == ("unpreferred-cipher", "aes256-ctr")
+    messages = [r.getMessage() for r in caplog.records]
+    assert "Limit Ciphers to unpreferred-cipher,unsupported-cipher,aes256-ctr" in messages
+    assert "Ignoring cipher unsupported-cipher (not supported by Paramiko)" in messages
+    assert "Setting Paramiko _preferred_ciphers to ('unpreferred-cipher', 'aes256-ctr')" in messages
 
 
 def test_log_result_writes_aggregate_and_per_host_files(tmp_path):
@@ -2689,3 +2704,232 @@ def test_run_command_poll_progress_resets_the_failure_counter(monkeypatch):
     assert len(errors) == 7  # 1 before the drain + 6 after the reset
     assert len(abandoned) == 1
     assert cluster.pending == {}
+
+
+# --- run_local_command: the PermitLocalCommand body ------------------------
+# connection_worker calls this with the socket up but before auth. Every
+# other test stubs it, which left the whole substitution body — the part
+# that builds and launches the operator's own command — untraversed.
+
+
+def _fake_popen(monkeypatch, returncode=0):
+    """Record every subprocess.Popen call instead of spawning a process.
+
+    Returns the list of fake processes; each carries the argv it was built
+    with, and wait() reports the scripted return code the log line must show.
+    """
+    calls = []
+
+    class _Proc:
+        def __init__(self, argv):
+            self.argv = argv
+
+        def wait(self):
+            return returncode
+
+    def factory(argv, *args, **kwargs):
+        calls.append(_Proc(argv))
+        return calls[-1]
+
+    monkeypatch.setattr(ssh.subprocess, "Popen", factory)
+    return calls
+
+
+def test_run_local_command_needs_permit_and_a_command(monkeypatch):
+    calls = _fake_popen(monkeypatch)
+    target = ("alias.test", "198.51.100.7", "22", "alice")
+    ssh.run_local_command(*target, {"localcommand": "true"})  # no permit
+    ssh.run_local_command(*target, {"permitlocalcommand": "no", "localcommand": "true"})
+    ssh.run_local_command(*target, {"permitlocalcommand": "yes"})  # no command
+    ssh.run_local_command(*target, {"permitlocalcommand": "yes", "localcommand": ""})
+    assert calls == [], "nothing may run without both permit and a command"
+
+
+def test_run_local_command_splits_runs_and_reports_the_command(monkeypatch, caplog):
+    calls = _fake_popen(monkeypatch, returncode=7)
+    caplog.set_level(logging.DEBUG, logger="radssh")
+    ssh.run_local_command(
+        "alias.test",
+        "198.51.100.7",
+        "2222",
+        "alice",
+        {"permitlocalcommand": "yes", "localcommand": "echo done"},
+    )
+    assert [c.argv for c in calls] == [["echo", "done"]], "command must be split, not shelled"
+    # Exact messages, not substrings: a mutated format string still contains
+    # the old text inside its markers unless the whole message is compared
+    messages = [r.getMessage() for r in caplog.records]
+    assert 'Executing LocalCommand "echo done" for connection to alias.test' in messages
+    # the return code is p.wait()'s own argument: seeing it proves the child
+    # was reaped before run_local_command returned
+    assert 'LocalCommand "echo done" completed with return code 7' in messages
+
+
+def test_run_local_command_substitutes_every_token(monkeypatch):
+    calls = _fake_popen(monkeypatch)
+    monkeypatch.setattr(ssh.socket, "gethostname", lambda: "bastion.test")
+    monkeypatch.setattr(ssh.getpass, "getuser", lambda: "alice")
+    ssh.run_local_command(
+        "alias.test",
+        "198.51.100.7",
+        2200,
+        "bob",
+        {
+            "permitlocalcommand": "yes",
+            "localcommand": "%d %h %l %n %p %r %u %C",
+            "user": "svc",
+        },
+    )
+    # %C hashes hostname+target+port+user: the digest is pinned here so a
+    # change to any input is a test failure, not a new accepted baseline
+    digest = hashlib.sha1(
+        b"bastion.test" + b"198.51.100.7" + b"2200" + b"svc", usedforsecurity=False
+    ).hexdigest()
+    assert [c.argv for c in calls] == [
+        [
+            os.path.expanduser("~"),  # %d
+            "198.51.100.7",  # %h
+            "bastion.test",  # %l
+            "alias.test",  # %n
+            "2200",  # %p
+            "svc",  # %r: the ssh_config user wins
+            "alice",  # %u
+            digest,  # %C
+        ]
+    ]
+
+
+def test_run_local_command_falls_back_to_the_remote_user(monkeypatch):
+    # No "user" in ssh_config: %r and the %C hash input must both fall back
+    # to the connection's username argument
+    calls = _fake_popen(monkeypatch)
+    ssh.run_local_command(
+        "alias.test",
+        "host.test",
+        "22",
+        "bob",
+        {"permitlocalcommand": "yes", "localcommand": "%r %C"},
+    )
+    digest = hashlib.sha1(
+        (socket.gethostname() + "host.test" + "22" + "bob").encode("UTF8"),
+        usedforsecurity=False,
+    ).hexdigest()
+    assert [c.argv for c in calls] == [["bob", digest]]
+
+
+# --- _resolve_hostname: the domain-search fallback -------------------------
+
+
+def _resolve(monkeypatch, hostname, domains="", resolving=()):
+    """Resolve one name against scripted DNS: returns (answer, messages, queries).
+
+    The method reads only self.defaults and self.console, so a two-attribute
+    stub stands in for the Cluster — constructing one would start up to 120
+    dispatcher threads to read those same two attributes. Every getaddrinfo
+    call is recorded, so a test sees WHICH names were tried, not just the
+    answer. An empty `domains` omits the key entirely: that is the shape a
+    config without a search list has.
+    """
+    messages, queries = [], []
+
+    def fake_getaddrinfo(host, port):
+        queries.append(host)
+        if host in resolving:
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("198.51.100.7", 22))]
+        raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+
+    monkeypatch.setattr(ssh.socket, "getaddrinfo", fake_getaddrinfo)
+    stub = SimpleNamespace(
+        defaults={"domains": domains} if domains else {},
+        console=SimpleNamespace(message=lambda text, label="": messages.append((text, label))),
+    )
+    answer = ssh.Cluster._resolve_hostname(stub, hostname)
+    return answer, messages, queries
+
+
+def test_resolve_hostname_returns_the_name_when_dns_answers(monkeypatch):
+    answer, messages, queries = _resolve(monkeypatch, "alpha.test", resolving=("alpha.test",))
+    assert (answer, messages, queries) == ("alpha.test", [], ["alpha.test"])
+
+
+def test_resolve_hostname_leaves_a_dotted_name_alone(monkeypatch):
+    # A name with a dot is already an FQDN: one DNS question, no suffix
+    # attempts, no announcement
+    answer, messages, queries = _resolve(monkeypatch, "alpha.test", domains="missing.example")
+    assert (answer, messages, queries) == ("alpha.test", [], ["alpha.test"])
+
+
+def test_resolve_hostname_appends_the_first_search_domain_that_resolves(monkeypatch):
+    answer, messages, queries = _resolve(
+        monkeypatch,
+        "alpha",
+        domains="missing.example found.example",
+        resolving=("alpha.found.example",),
+    )
+    assert answer == "alpha.found.example"
+    assert messages == [("alpha -> alpha.found.example", "FQDN")]
+    assert queries == ["alpha", "alpha.missing.example", "alpha.found.example"]
+
+
+def test_resolve_hostname_gives_up_on_the_original_name(monkeypatch):
+    answer, messages, queries = _resolve(
+        monkeypatch, "alpha", domains="missing.example other.example"
+    )
+    assert (answer, messages) == ("alpha", [])
+    assert queries == ["alpha", "alpha.missing.example", "alpha.other.example"]
+
+
+def test_resolve_hostname_without_search_domains_returns_the_bare_name(monkeypatch):
+    # defaults carries no "domains" key at all: the empty search list is the
+    # method's own default to supply, and one DNS question is still asked
+    answer, messages, queries = _resolve(monkeypatch, "alpha")
+    assert (answer, messages, queries) == ("alpha", [], ["alpha"])
+
+
+# --- Cluster.status: one row per connection state --------------------------
+
+
+class _StatusTransport(_FakeTransport):
+    """isinstance-compatible Transport (status() type-checks) with scripted state."""
+
+    def __init__(self, active=True, authenticated=True, username="alice", peer="198.51.100.7"):
+        super().__init__(authenticated=authenticated)
+        self._active = active
+        self._username = username
+        self._peer = peer
+
+    def is_active(self):
+        return self._active
+
+    def get_username(self):
+        return self._username
+
+    def getpeername(self):
+        return (self._peer, 22)
+
+
+def test_status_rows_cover_every_connection_state():
+    # One exact row per state, good before bad: the timing column width, the
+    # peer, the (Disabled) marker, and the stringified failure are all
+    # operator-facing text a mutated format would change silently
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    try:
+        cluster.connections = {
+            "auth": _StatusTransport(),
+            "down": _StatusTransport(active=False),
+            "failed": OSError("connect refused"),
+            "noauth": _StatusTransport(authenticated=False),
+            "off": _StatusTransport(),
+        }
+        # "failed" carries no timing: the -1 default is the row it must print
+        cluster.connect_timings = {k: 0.5 for k in cluster.connections if k != "failed"}
+        cluster.disabled = {"off"}
+        assert cluster.status() == [
+            ("auth", "(  0.500s) Authenticated as alice to 198.51.100.7"),
+            ("off", "(  0.500s) Authenticated as alice to 198.51.100.7 (Disabled)"),
+            ("down", "(  0.500s) Not connected"),
+            ("failed", "( -1.000s) connect refused"),
+            ("noauth", "(  0.500s) Connected to 198.51.100.7 / not authenticated"),
+        ]
+    finally:
+        cluster.close_connections()
