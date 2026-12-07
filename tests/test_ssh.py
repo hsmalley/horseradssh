@@ -553,6 +553,34 @@ def test_exec_command_enforces_the_byte_quota():
     assert channel.closed
 
 
+def test_exec_command_byte_quota_counts_stderr_too():
+    # Pre-fix: only len(stdout) counted while docs/reference/config-settings.md
+    # promises the cap bounds stdout AND stderr - a stderr-only flood grew the
+    # buffer past quota.bytes with no marker (the exact runaway the cap exists
+    # to prevent)
+    ssh.user_abort.clear()
+    channel = _FakeChannel(stderr_script=[b"e" * 100])
+    quota = ssh.Quota({"quota.bytes": 10})
+
+    result = ssh.exec_command("node1", _FakeTransport(channel), "yes", quota, None)
+
+    assert result.status == "*** Byte Limit (10) Reached ***"
+    assert result.return_code is None  # killed by quota, not by the command
+
+
+def test_exec_command_line_quota_counts_stderr_lines_too():
+    # Same documented contract for quota.lines ("Abort after this many lines
+    # of output"): an stderr-only line flood must trip the cap
+    ssh.user_abort.clear()
+    channel = _FakeChannel(stderr_script=[b"a\nb\nc\n"])
+    quota = ssh.Quota({"quota.lines": 2})
+
+    result = ssh.exec_command("node1", _FakeTransport(channel), "yes", quota, None)
+
+    assert result.status == "*** Line Limit (2) Reached ***"
+    assert result.return_code is None  # killed by quota, not by the command
+
+
 def test_exec_command_skips_unauthenticated_connections():
     ssh.user_abort.clear()
     # Failed connections live in cluster.connections as plain objects
