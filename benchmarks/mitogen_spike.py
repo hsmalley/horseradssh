@@ -1,4 +1,4 @@
-"""Mitogen back-end spike harness (docs/planning/06-mitogen-spike.md).
+"""Mitogen back-end spike harness for the optional back end (docs/TODO.md).
 
 Three modes, one per spike phase:
 
@@ -8,12 +8,12 @@ Three modes, one per spike phase:
             (integrity of a large stream).
   fanout    Phase B criteria 1-2: connect wall time and one-command fan-out
             at N, the Mitogen half of the comparison against
-            docs/planning/baseline.md (Paramiko).
+            the Paramiko scale baseline (benchmarks/scale_baseline.py).
   remediate Criterion 3 (the kill criterion): a scripted remediation on
             both back ends against the same fleet — total wall time plus
             per-step walls, so a margin that grows with step count is
             visible. Barrier semantics: a step completes on every host
-            before the next starts, as in a runbook (05-runbook-format.md).
+            before the next starts, as in a runbook.
 
 Usage:
     WITH_PYTHON=1 ./benchmarks/sshd_fleet.sh up 1000 22000

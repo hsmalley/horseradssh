@@ -2,21 +2,19 @@
 # Launch the sshd fleet for the RadSSH scale baseline (Phase 2.4).
 #
 # One container, N sshd listeners on distinct ports, published on
-# 127.0.0.1:BASE_PORT..BASE_PORT+N-1. Same loopback semantics as the
-# plan's per-container fleet, without N-fold container overhead.
+# 127.0.0.1:BASE_PORT..BASE_PORT+N-1. Same loopback semantics as one
+# container per host, without N-fold container overhead.
 #
 # Usage:
 #   ./benchmarks/sshd_fleet.sh up    [count] [base_port]   # default 1000 22000
 #   ./benchmarks/sshd_fleet.sh down
 #
 # WITH_PYTHON=1 adds python3 to the image (Mitogen's bootstrap needs a Python
-# on the target; docs/planning/06-mitogen-spike.md). The default image keeps
-# python3 out on purpose: a target with no Python is the degraded-host
-# fixture the transport evaluation calls for, and it must stay pristine.
+# on the target). The default image keeps python3 out on purpose: a target
+# with no Python is the degraded-host fixture, and it must stay pristine.
 #
 # FLEET_NAME runs a second fleet alongside the first (distinct ports too).
-# EXTRA_MOUNTS adds podman run flags for the degraded fixtures from the same
-# doc, e.g. EXTRA_MOUNTS="-v /path/rotmp:/tmp:ro" or
+# EXTRA_MOUNTS adds podman run flags for the degraded fixtures, e.g. EXTRA_MOUNTS="-v /path/rotmp:/tmp:ro" or
 # EXTRA_MOUNTS="--tmpfs /tmp:size=4096".
 #
 # TEST HARNESS ONLY. The container sshd runs StrictModes=no, the harness
