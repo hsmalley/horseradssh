@@ -9,7 +9,7 @@ DIFF_COVER ?= .venv/bin/diff-cover
 # The branch diffcov measures against; CI passes the merge base instead
 DIFF_BASE ?= origin/main
 
-.PHONY: help python setup lint format fix update-hooks sweep coverage diffcov docs mutmut release-audit offline binary
+.PHONY: help python setup lint format fix update-hooks sweep coverage diffcov docs mutmut release-audit offline binary smoketest
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -30,17 +30,18 @@ diffcov: ## Fail if any line changed vs DIFF_BASE (default origin/main) is uncov
 	$(PYTHON) -m pytest --cov --cov-report=xml
 	$(DIFF_COVER) coverage.xml --compare-branch=$(DIFF_BASE) --fail-under=100
 
-mutmut: ## Mutation audit: run mutmut, then list the mutants the suite did not kill (slow)
+mutmut: ## Mutation audit: run mutmut, list the survivors, then the per-function histogram (slow)
 	# ulimit -c 0: hung mutants die by SIGXCPU (mutmut's hang detection) and
 	# would otherwise write a ~80MB core file each
 	ulimit -c 0 && $(PYTHON) -m mutmut run
 	$(PYTHON) -m mutmut results
+	$(PYTHON) scripts/mutant_histogram.py
 
-release-audit: lint ## Pre-release gate on a Linux host with podman: coverage floor, mutation audit, real-SSH sweep
+release-audit: lint ## Pre-release gate on a Linux host with podman: coverage floor, mutation audit, real-SSH sweep, artifact smoke test
 	$(PYTHON) -m pytest --cov --cov-report=term-missing --cov-fail-under=80
-	ulimit -c 0 && $(PYTHON) -m mutmut run
-	$(PYTHON) -m mutmut results
+	$(MAKE) mutmut
 	$(PYTHON) benchmarks/star_sweep.py
+	$(MAKE) smoketest
 
 docs: ## Serve the docs site locally at http://127.0.0.1:8000
 	uv run --group docs mkdocs serve
@@ -51,6 +52,12 @@ binary: ## Build dist/horseradssh, a standalone binary that needs no Python at r
 
 offline: ## Build an air-gapped pip-install tarball (override with PLAT=, PYVER=)
 	PLAT="$(PLAT)" PYVER="$(PYVER)" scripts/offline_bundle.sh
+
+smoketest: ## Build the release artifacts and smoke-test each (wheel, binary, offline)
+	uv build
+	$(MAKE) binary
+	$(MAKE) offline
+	scripts/smoketest.sh
 
 sweep: ## Run the *command suite against a live podman fleet (real-SSH evidence)
 	$(PYTHON) benchmarks/star_sweep.py
