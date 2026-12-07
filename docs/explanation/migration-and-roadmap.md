@@ -34,6 +34,10 @@ HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this
 - ~~Remaining modernization items~~ Delivered: `*sh` runs `subprocess.run` on an explicit argument list (`$SHELL`, falling back to `bash`), and `KnownHosts.save()` writes 0600. `AuthManager.read_auth_file` refuses a group- or world-accessible authfile on Portable Operating System Interface (POSIX) systems—warning, then the non-fatal skip a missing file gets.
 - All modernization items are closed; `CHANGELOG.md` carries the itemized record and `RELEASE_NOTES.md` the release highlights.
 
+## Optional transport back end (decided 2026-12-07)
+
+Paramiko stays the default and the floor. Mitogen becomes an explicit per-session opt-in for workloads past the measured crossover: ~21-22 commands per session, flat from N=1000 to N=2000, with per-host fallback by pre-flight `command -v python3`. What it costs and buys per host on the spike: ~6 PID and ~18.4 MB. The envelope stays N=1000—where the 4 MiB `quota.bytes` default bounds a session at 4 GiB—so this path claims nothing above N=2000, and the spike's N=5000 target-memory run is retired with that claim. Scope lands as exec + streaming first, both measured and gated; file transfer and the `sudo`/`via`/`kubectl` methods ride only with their own tests. The seam is `TransportBackend` in `radssh/ssh.py`; the acceptance criteria live with the open item in `docs/TODO.md`, and `benchmarks/mitogen_spike.py` is the harness behind every number here.
+
 ## Deferred work and known gaps
 
 The open-work list (`docs/TODO.md`) holds work in flight. Items that are neither open nor closed live here instead, so a reader sent by a reference page finds a record rather than a dead end.
