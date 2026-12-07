@@ -553,6 +553,34 @@ def test_exec_command_enforces_the_byte_quota():
     assert channel.closed
 
 
+def test_exec_command_byte_quota_counts_stderr_too():
+    # Pre-fix: only len(stdout) counted while docs/reference/config-settings.md
+    # promises the cap bounds stdout AND stderr - a stderr-only flood grew the
+    # buffer past quota.bytes with no marker (the exact runaway the cap exists
+    # to prevent)
+    ssh.user_abort.clear()
+    channel = _FakeChannel(stderr_script=[b"e" * 100])
+    quota = ssh.Quota({"quota.bytes": 10})
+
+    result = ssh.exec_command("node1", _FakeTransport(channel), "yes", quota, None)
+
+    assert result.status == "*** Byte Limit (10) Reached ***"
+    assert result.return_code is None  # killed by quota, not by the command
+
+
+def test_exec_command_line_quota_counts_stderr_lines_too():
+    # Same documented contract for quota.lines ("Abort after this many lines
+    # of output"): an stderr-only line flood must trip the cap
+    ssh.user_abort.clear()
+    channel = _FakeChannel(stderr_script=[b"a\nb\nc\n"])
+    quota = ssh.Quota({"quota.lines": 2})
+
+    result = ssh.exec_command("node1", _FakeTransport(channel), "yes", quota, None)
+
+    assert result.status == "*** Line Limit (2) Reached ***"
+    assert result.return_code is None  # killed by quota, not by the command
+
+
 def test_exec_command_skips_unauthenticated_connections():
     ssh.user_abort.clear()
     # Failed connections live in cluster.connections as plain objects
@@ -1521,6 +1549,23 @@ def _worker_env(monkeypatch, config=None, verify=None, kh=None):
         authenticate=lambda t, cfg: records["authenticate"].append((t, cfg)),
     )
     return records, auth, kh
+
+
+def test_connection_worker_closes_the_transport_when_authentication_raises(monkeypatch):
+    # Pre-fix: only the handshake/host-key phase was guarded, so anything
+    # auth raised (socket reset mid-auth, TimeoutError, Ctrl-C) propagated
+    # with t still open - a leaked socket + transport thread per host,
+    # unreachable from cluster.connections for close_connections() to reap
+    records, auth, _ = _worker_env(monkeypatch)
+
+    def boom(t, cfg):
+        raise RuntimeError("auth exploded")
+
+    auth.authenticate = boom
+    with pytest.raises(RuntimeError):
+        ssh.connection_worker("cw-auth", "192.0.2.7", auth, sshconfig={})
+    (t,) = records["transport"]
+    assert t.closed
 
 
 def test_connection_worker_tunnel_defaults_pin_peer_channel_and_wiring(monkeypatch):

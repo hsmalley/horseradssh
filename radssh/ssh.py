@@ -487,7 +487,14 @@ def connection_worker(
             logger.error("SSH handshake with %s failed: %r", host, e)
         raise
     # After connection and passing host key verification, now try to authenticate
-    auth.authenticate(t, sshconfig)
+    try:
+        auth.authenticate(t, sshconfig)
+    except BaseException:
+        # Same contract as the handshake block above: nobody else holds a
+        # reference to t yet, so close here or the socket + transport thread
+        # leak past close_connections() with no owner left to reap them
+        t.close()
+        raise
     return t
 
 
@@ -671,10 +678,14 @@ def exec_command(
                 if quota.time_exceeded(quiet_time):
                     process_completion = f"*** Time Limit ({quota.time_limit:g}) Reached ***"
                     break
-                if quota.bytes_exceeded(len(stdout)):
+                # Both streams count: quota.bytes and quota.lines bound the
+                # host's total captured output (docs/reference/config-settings.md
+                # promises stdout AND stderr), so a stderr-only flood cannot
+                # dodge the caps
+                if quota.bytes_exceeded(len(stdout) + len(stderr)):
                     process_completion = f"*** Byte Limit ({int(quota.byte_limit):d}) Reached ***"
                     break
-                if quota.lines_exceeded(stdout.line_count):
+                if quota.lines_exceeded(stdout.line_count + stderr.line_count):
                     process_completion = f"*** Line Limit ({int(quota.line_limit):d}) Reached ***"
                     break
                 if abort.is_set():

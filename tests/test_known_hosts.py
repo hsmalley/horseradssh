@@ -5,6 +5,7 @@ matching_keys.
 """
 
 import base64
+import logging
 import os
 import shutil
 import stat
@@ -202,6 +203,28 @@ def test_verify_transport_key_rejects_a_conflicting_record(tmp_path):
     assert "conflicting entry" in str(excinfo.value)
 
 
+def test_verify_transport_key_messages_show_one_based_line_numbers(tmp_path):
+    # Pre-fix: the four operator-facing refusals printed the 0-based _lines
+    # index, sending the operator to the wrong known_hosts line (off by one)
+    # during a possible-spoofing incident. load()'s skip messages always
+    # printed lineno + 1; the refusals must match
+    import radssh.known_hosts as kh
+
+    recorded_key = paramiko.RSAKey.generate(2048)
+    offered = paramiko.RSAKey.generate(2048)
+    recorded = _write_kh(
+        tmp_path / "known_hosts",
+        [
+            "# first line is a comment",
+            f"h.test {recorded_key.get_name()} {recorded_key.get_base64()}",
+        ],
+    )
+    config = _sshconfig(recorded, str(tmp_path / "no_sys_file"))
+    with pytest.raises(kh.HostKeyError) as excinfo:
+        kh.verify_transport_key(_fake_transport(offered), "h.test", 22, config)
+    assert f"{recorded}:2]" in str(excinfo.value)
+
+
 def test_verify_transport_key_refuses_a_revoked_key(tmp_path):
     # Security review FIND-01: an @revoked line names a key that must never
     # be accepted again, however perfect its fingerprint match is. Before
@@ -218,6 +241,29 @@ def test_verify_transport_key_refuses_a_revoked_key(tmp_path):
     with pytest.raises(kh.HostKeyError) as excinfo:
         kh.verify_transport_key(_fake_transport(key), "h.test", 22, config)
     assert "@revoked" in str(excinfo.value)
+
+
+def test_verify_transport_key_revocation_names_exactly_one_key(tmp_path):
+    # Pins the key-equality oracle: @revoked names ONE key. paramiko's
+    # get_fingerprint() is the MD5 of the key blob and must not be the
+    # identity of a trust decision - a distinct key of the same type falls
+    # through to normal handling ("no record" under strict), never swallowed
+    # by an over-broad revocation match. Passes before and after the blob-
+    # equality change; it exists so a future "match on type/fingerprint"
+    # shortcut fails here
+    import radssh.known_hosts as kh
+
+    revoked = paramiko.RSAKey.generate(2048)
+    offered = paramiko.RSAKey.generate(2048)
+    recorded = _write_kh(
+        tmp_path / "known_hosts",
+        [f"@revoked h.test {revoked.get_name()} {revoked.get_base64()}"],
+    )
+    config = _sshconfig(recorded, str(tmp_path / "no_sys_file"))
+    with pytest.raises(kh.HostKeyError) as excinfo:
+        kh.verify_transport_key(_fake_transport(offered), "h.test", 22, config)
+    assert "@revoked" not in str(excinfo.value)
+    assert "Missing known_hosts entry" in str(excinfo.value)
 
 
 def test_revocation_beats_permissive_strict_mode(tmp_path):
@@ -1134,8 +1180,9 @@ def test_from_line_returns_none_for_absent_blank_and_comment_lines():
 
 def test_from_line_pins_every_field_of_a_parsed_line():
     # The parser's whole output contract: comma names split, key loaded,
-    # marker None (not ""), and lineno/filename carried through - they
-    # appear verbatim in verification messages as "[{filename}:{lineno}]"
+    # marker None (not ""), and lineno/filename carried through - operator
+    # messages print them as "[{filename}:{lineno + 1}]" (1-based; lineno
+    # itself stays the 0-based index used for _lines lookups)
     rsa = paramiko.RSAKey.generate(2048)
     line = f"a.example.org,b.example.org ssh-rsa {rsa.get_base64()}"
     entry = HostKeyEntry.from_line(line, 42, "kh-file")
@@ -1245,3 +1292,49 @@ def test_from_line_wraps_a_malformed_key_keeping_the_context():
     reason, got_line, got_lineno, got_file = excinfo.value.args
     assert reason.startswith("Invalid known_hosts line (")
     assert (got_line, got_lineno, got_file) == (line, 11, "kh-file")
+
+
+def test_load_survives_a_non_utf8_known_hosts(tmp_path):
+    # Pre-fix: a Latin-1 byte in a comment raised UnicodeDecodeError during
+    # line iteration, escaped the OSError-only handler in module load(), and
+    # failed the connect with a traceback unrelated to the host key. OpenSSH
+    # reads known_hosts byte-oriented: a garbage comment must not poison the
+    # trust store
+    import radssh.known_hosts as kh
+
+    path = tmp_path / "known_hosts"
+    path.write_bytes(b"# caf\xe9 comment\n")
+    store = kh.load(str(path))
+    assert list(store.matching_keys("h.test", 22)) == []
+
+
+def test_load_missing_known_hosts_stays_quiet(tmp_path, caplog):
+    # A missing trust store is routine (fresh accounts; /etc/ssh/ssh_known_hosts
+    # is optional): it must not shout ERROR at first contact, while still
+    # yielding a usable empty store
+    import radssh.known_hosts as kh
+
+    with caplog.at_level(logging.DEBUG, logger="radssh.keys"):
+        store = kh.load(str(tmp_path / "absent"))
+    assert list(store.matching_keys("h.test", 22)) == []
+    keys_records = [r for r in caplog.records if r.name == "radssh.keys"]
+    assert not any(r.levelno >= logging.ERROR for r in keys_records)
+
+
+def test_load_unreadable_known_hosts_logs_error(tmp_path, caplog):
+    # Pre-fix: a known_hosts that exists but cannot be loaded degraded the
+    # session to an empty trust store with one info line - with
+    # StrictHostKeyChecking=accept-new every host then looks brand-new and is
+    # accepted automatically, fleet-wide TOFU on a permission-broken file.
+    # A trust-store load failure must log at error (decision D2: log-only)
+    import radssh.known_hosts as kh
+
+    with caplog.at_level(logging.DEBUG, logger="radssh.keys"):
+        # a directory: stat succeeds, reading it as a file cannot
+        store = kh.load(str(tmp_path))
+    assert list(store.matching_keys("h.test", 22)) == []
+    assert any(
+        r.levelno == logging.ERROR and "Unable to load" in r.getMessage()
+        for r in caplog.records
+        if r.name == "radssh.keys"
+    )

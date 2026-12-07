@@ -76,10 +76,23 @@ def load(filename: str) -> KnownHosts:
         if cached is None or _loaded_stats.get(filename) != stat_key:
             try:
                 _loaded_files[filename] = KnownHosts(filename)
-            except OSError as e:
-                logging.getLogger("radssh.keys").info(
-                    f"Unable to load known_hosts from {filename}: {str(e)}"
-                )
+            except (OSError, UnicodeDecodeError) as e:
+                # A non-UTF-8 byte raised UnicodeDecodeError DURING line
+                # iteration and escaped the OSError-only handler, failing the
+                # connect with a traceback unrelated to the host key; OpenSSH
+                # reads known_hosts byte-oriented and would see a garbage
+                # comment only
+                logger = logging.getLogger("radssh.keys")
+                if stat_key is None:
+                    # Routine: the file simply is not there (fresh account;
+                    # /etc/ssh/ssh_known_hosts is optional). Missing is not
+                    # a trust event - keep it at info
+                    logger.info(f"Unable to load known_hosts from {filename}: {str(e)}")
+                else:
+                    # The file EXISTS but could not be loaded: the trust
+                    # store is silently empty, so accept-new would TOFU every
+                    # host in the fleet - a trust event, not a routine skip
+                    logger.error(f"Unable to load known_hosts from {filename}: {str(e)}")
                 _loaded_files[filename] = KnownHosts()
                 _loaded_files[filename]._filename = filename
             _loaded_stats[filename] = stat_key
@@ -104,11 +117,24 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
         or when accept-new meets a host pinned under a different key type.
         """
         context = f" (IP {name})" if is_ip else ""
+        # Operator messages print 1-based line numbers below: entry.lineno is
+        # the 0-based _lines index, and a wrong number sends the operator to
+        # the wrong known_hosts line during a possible-spoofing incident
         keys = list(sys_known_hosts.matching_keys(name, int(port)))
         keys.extend(user_known_hosts.matching_keys(name, int(port)))
 
         def same_type(entry: Any) -> bool:
             return bool(entry.key.get_name() == hostkey.get_name())
+
+        def same_key(entry: Any) -> bool:
+            # Full blob equality: paramiko's get_fingerprint() is the MD5 of
+            # the key blob and must not be the identity of a trust decision -
+            # a revoked or accepted key is exactly THIS key, not whatever
+            # shares its digest
+            return bool(
+                entry.key.get_name() == hostkey.get_name()
+                and entry.key.get_base64() == hostkey.get_base64()
+            )
 
         # Pass 1: markers are security decisions and beat everything else.
         # @revoked refuses the key it names even though the line is an exact
@@ -121,12 +147,10 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
         for entry in keys:
             if not same_type(entry):
                 continue
-            if entry.marker == "@revoked" and (
-                entry.key.get_fingerprint() == hostkey.get_fingerprint()
-            ):
+            if entry.marker == "@revoked" and same_key(entry):
                 message = (
                     f"Host {hostname}{context} key is marked @revoked - "
-                    f"refusing connection [{entry.filename}:{int(entry.lineno):d}]"
+                    f"refusing connection [{entry.filename}:{int(entry.lineno) + 1:d}]"
                 )
                 logging.getLogger("radssh.keys").error(message)
                 raise HostKeyError(message)
@@ -134,7 +158,7 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
                 message = (
                     f"Host {hostname}{context} offered a {hostkey.get_name()} key, but "
                     f"@cert-authority validation is unsupported - refusing connection "
-                    f"[{entry.filename}:{int(entry.lineno):d}]"
+                    f"[{entry.filename}:{int(entry.lineno) + 1:d}]"
                 )
                 logging.getLogger("radssh.keys").error(message)
                 raise HostKeyError(message)
@@ -148,13 +172,13 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
         # only "no line matches" is a conflict.
         plain = [entry for entry in keys if same_type(entry) and not entry.marker]
         for entry in plain:
-            if entry.key.get_fingerprint() == hostkey.get_fingerprint():
+            if same_key(entry):
                 return False
         if plain:
             entry = plain[0]
             message = (
                 f"Host {hostname}{context} failed SSH key validation - "
-                f"conflicting entry [{entry.filename}:{int(entry.lineno):d}]"
+                f"conflicting entry [{entry.filename}:{int(entry.lineno) + 1:d}]"
             )
             logging.getLogger("radssh.keys").warning(message)
             raise HostKeyError(message)
@@ -182,7 +206,7 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
                     f"{entry.key.get_name()} key, but the server offered a "
                     f"{hostkey.get_name()} key - refusing a new key type for a "
                     f"known host (StrictHostKeyChecking=accept-new) "
-                    f"[{entry.filename}:{int(entry.lineno):d}]"
+                    f"[{entry.filename}:{int(entry.lineno) + 1:d}]"
                 )
                 logging.getLogger("radssh.keys").warning(message)
                 raise HostKeyError(message)

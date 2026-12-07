@@ -66,3 +66,16 @@ def test_restore_removes_the_slot_keepalive_added():
     assert "completion_event" in t.__dict__
     ka.restore()
     assert "completion_event" not in t.__dict__
+
+
+def test_ping_ignores_a_stale_ack_from_a_previous_ping():
+    # Pre-fix: the event was cleared only AFTER being observed, so a late ACK
+    # from ping N sat in the slot and ping N+1 counted it as its own reply -
+    # one free detection cycle per late reply, delaying ServerNotResponding
+    # on a dead connection
+    t = _Transport(respond=False)
+    ka = KeepAlive(t, threshold=5)
+    t.completion_event.set()  # the stale ACK arrives before this ping
+    assert ka.ping() is False
+    assert ka.pending_count == 1
+    assert not t.completion_event.is_set()
