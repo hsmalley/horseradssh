@@ -221,6 +221,29 @@ def test_verify_transport_key_refuses_a_revoked_key(tmp_path):
     assert "@revoked" in str(excinfo.value)
 
 
+def test_verify_transport_key_revocation_names_exactly_one_key(tmp_path):
+    # Pins the key-equality oracle: @revoked names ONE key. paramiko's
+    # get_fingerprint() is the MD5 of the key blob and must not be the
+    # identity of a trust decision - a distinct key of the same type falls
+    # through to normal handling ("no record" under strict), never swallowed
+    # by an over-broad revocation match. Passes before and after the blob-
+    # equality change; it exists so a future "match on type/fingerprint"
+    # shortcut fails here
+    import radssh.known_hosts as kh
+
+    revoked = paramiko.RSAKey.generate(2048)
+    offered = paramiko.RSAKey.generate(2048)
+    recorded = _write_kh(
+        tmp_path / "known_hosts",
+        [f"@revoked h.test {revoked.get_name()} {revoked.get_base64()}"],
+    )
+    config = _sshconfig(recorded, str(tmp_path / "no_sys_file"))
+    with pytest.raises(kh.HostKeyError) as excinfo:
+        kh.verify_transport_key(_fake_transport(offered), "h.test", 22, config)
+    assert "@revoked" not in str(excinfo.value)
+    assert "Missing known_hosts entry" in str(excinfo.value)
+
+
 def test_revocation_beats_permissive_strict_mode(tmp_path):
     # OpenSSH rejects revoked keys under any StrictHostKeyChecking, including
     # "no": revocation is not a strict-mode feature

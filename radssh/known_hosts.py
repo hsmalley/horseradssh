@@ -123,6 +123,16 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
         def same_type(entry: Any) -> bool:
             return bool(entry.key.get_name() == hostkey.get_name())
 
+        def same_key(entry: Any) -> bool:
+            # Full blob equality: paramiko's get_fingerprint() is the MD5 of
+            # the key blob and must not be the identity of a trust decision -
+            # a revoked or accepted key is exactly THIS key, not whatever
+            # shares its digest
+            return bool(
+                entry.key.get_name() == hostkey.get_name()
+                and entry.key.get_base64() == hostkey.get_base64()
+            )
+
         # Pass 1: markers are security decisions and beat everything else.
         # @revoked refuses the key it names even though the line is an exact
         # match - OpenSSH rejects revoked keys under any StrictHostKeyChecking,
@@ -134,9 +144,7 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
         for entry in keys:
             if not same_type(entry):
                 continue
-            if entry.marker == "@revoked" and (
-                entry.key.get_fingerprint() == hostkey.get_fingerprint()
-            ):
+            if entry.marker == "@revoked" and same_key(entry):
                 message = (
                     f"Host {hostname}{context} key is marked @revoked - "
                     f"refusing connection [{entry.filename}:{int(entry.lineno):d}]"
@@ -161,7 +169,7 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
         # only "no line matches" is a conflict.
         plain = [entry for entry in keys if same_type(entry) and not entry.marker]
         for entry in plain:
-            if entry.key.get_fingerprint() == hostkey.get_fingerprint():
+            if same_key(entry):
                 return False
         if plain:
             entry = plain[0]
