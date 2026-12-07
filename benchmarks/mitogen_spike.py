@@ -1,28 +1,34 @@
 """Mitogen back-end spike harness (docs/planning/06-mitogen-spike.md).
 
-Two modes, one per spike phase:
+Three modes, one per spike phase:
 
-  stream   Phase A gate: prove stdout/stderr arrive incrementally while a
-           command still runs, not just at exit. One host, two probes:
-           a paced command (a line per second) and a bulk command
-           (integrity of a large stream).
-  fanout   Phase B criteria 1-2: connect wall time and one-command fan-out
-           at N, the Mitogen half of the comparison against
-           docs/planning/baseline.md (Paramiko).
+  stream    Phase A gate: prove stdout/stderr arrive incrementally while a
+            command still runs, not just at exit. One host, two probes:
+            a paced command (a line per second) and a bulk command
+            (integrity of a large stream).
+  fanout    Phase B criteria 1-2: connect wall time and one-command fan-out
+            at N, the Mitogen half of the comparison against
+            docs/planning/baseline.md (Paramiko).
+  remediate Criterion 3 (the kill criterion): a scripted remediation on
+            both back ends against the same fleet — total wall time plus
+            per-step walls, so a margin that grows with step count is
+            visible. Barrier semantics: a step completes on every host
+            before the next starts, as in a runbook (05-runbook-format.md).
 
 Usage:
-    WITH_PYTHON=1 ./benchmarks/sshd_fleet.sh up 100 22000
+    WITH_PYTHON=1 ./benchmarks/sshd_fleet.sh up 1000 22000
     uv run python benchmarks/mitogen_spike.py --mode stream
     uv run python benchmarks/mitogen_spike.py --mode fanout --counts 10 100
+    uv run python benchmarks/mitogen_spike.py --mode remediate --steps 10
 
-Emits one JSON document on stdout (fanout: one row per N). Linux-only
-(reads /proc). Timing lives here, never in tests/ — see the testing rules
-in AGENTS.md.
+Emits one JSON document on stdout (fanout/remediate: one row per N).
+Linux-only (reads /proc). Timing lives here, never in tests/ — see the
+testing rules in AGENTS.md.
 
 Imports stay lean at module scope on purpose: when a function defined below
 is pickled for the target, Mitogen transfers this file as `__main__`, so
 everything at top level runs on the target too. Master-side imports
-(mitogen.master, scale_baseline) happen inside the measure functions.
+(mitogen.master, scale_baseline, radssh) happen inside the measure functions.
 """
 
 import argparse
@@ -58,6 +64,24 @@ PACED_COMMAND = (
     'i=0; while [ $i -lt 5 ]; do echo "tick $i"; i=$((i+1)); sleep 1; done; echo warn >&2'
 )
 BULK_COMMAND = "seq 1 300000"
+
+# Criterion 3: a scripted remediation. Every step is a cheap, idempotent
+# shell command that exits 0 on a healthy host — deliberately near-free on
+# the target so the measurement isolates per-step dispatch cost, which is
+# what the persistent-interpreter hypothesis is about. One step applies to
+# the whole fleet before the next begins (barrier, as in a runbook).
+REMEDIATION_STEPS = (
+    "test -r /etc/passwd",
+    "mkdir -p /tmp/remed.d",
+    "grep -q '^root:' /etc/passwd",
+    "date -u +%s > /tmp/remed.d/stamp",
+    "test -w /tmp/remed.d",
+    "echo ok > /tmp/remed.d/state",
+    "cat /tmp/remed.d/state >/dev/null",
+    "test -f /tmp/remed.d/state",
+    "wc -l /etc/passwd",
+    "echo done",
+)
 
 
 def remote_exec(cmd, sender=None):
@@ -219,6 +243,23 @@ def measure_stream(opts):
     return row
 
 
+def _connect_all(router, count, opts):
+    """Connect to N fleet ports concurrently: (contexts, error_class_counts)."""
+    contexts = []
+    errors = {}
+    with ThreadPoolExecutor(max_workers=opts.connect_workers) as pool:
+        futures = [
+            pool.submit(router.ssh, **ssh_options(opts.base_port + i, opts)) for i in range(count)
+        ]
+        for future in futures:
+            try:
+                contexts.append(future.result())
+            except Exception as error:
+                name = type(error).__name__
+                errors[name] = errors.get(name, 0) + 1
+    return contexts, errors
+
+
 def measure_fanout(count, opts):
     """Phase B criteria 1-2 at N: connect wall, then one command on all hosts."""
     import mitogen.master
@@ -233,19 +274,7 @@ def measure_fanout(count, opts):
 
     try:
         t0 = time.perf_counter()
-        contexts = []
-        errors = {}
-        with ThreadPoolExecutor(max_workers=opts.connect_workers) as pool:
-            futures = [
-                pool.submit(router.ssh, **ssh_options(opts.base_port + i, opts))
-                for i in range(count)
-            ]
-            for future in futures:
-                try:
-                    contexts.append(future.result())
-                except Exception as error:
-                    name = type(error).__name__
-                    errors[name] = errors.get(name, 0) + 1
+        contexts, errors = _connect_all(router, count, opts)
         row["t_connect_s"] = round(time.perf_counter() - t0, 3)
         sampler.sample()  # phase-boundary peak, even when the phase beats the interval
         row["conn"] = {"ready": len(contexts), "failed": sum(errors.values())}
@@ -291,9 +320,175 @@ def measure_fanout(count, opts):
     return row
 
 
+def _remediate_mitogen(count, steps, opts):
+    """Criterion 3, Mitogen half: connect once, then barrier-stepped calls."""
+    import mitogen.master
+    from scale_baseline import PeakSampler
+
+    logging.basicConfig(level=logging.CRITICAL)
+    broker = mitogen.master.Broker()
+    router = mitogen.master.Router(broker)
+    sampler = PeakSampler()
+    sampler.start()
+    row = {}
+    try:
+        t0 = time.perf_counter()
+        contexts, errors = _connect_all(router, count, opts)
+        row["t_connect_s"] = round(time.perf_counter() - t0, 3)
+        row["conn"] = {"ready": len(contexts), "failed": sum(errors.values())}
+        row["conn_error_classes"] = errors
+        sampler.sample()
+
+        walls = []
+        ok = nonzero = failed = 0
+        step_errors = {}
+        for cmd in steps:
+            t1 = time.perf_counter()
+            replies = [ctx.call_async(remote_exec, cmd) for ctx in contexts]
+            for reply in replies:
+                result, error = drain(reply, opts.timeout)
+                if error:
+                    failed += 1
+                    step_errors[error] = step_errors.get(error, 0) + 1
+                elif result[0] != 0:
+                    nonzero += 1
+                else:
+                    ok += 1
+            walls.append(round(time.perf_counter() - t1, 4))
+        row["t_steps_s"] = round(sum(walls), 4)
+        row["step_walls_s"] = walls
+        row["steps_result"] = {
+            "ok": ok,
+            "nonzero_rc": nonzero,
+            "failed": failed,
+            "error_classes": step_errors,
+        }
+        sampler.sample()
+    finally:
+        sampler.stop()
+        broker.shutdown()
+        broker.join()
+        row["peaks"] = {
+            "threads": sampler.peak_threads,
+            "fds": sampler.peak_fds,
+            "rss_kb": sampler.peak_rss_kb,
+        }
+    return row
+
+
+def _remediate_paramiko(count, steps, opts):
+    """Criterion 3, Paramiko half: RadSSH's own Cluster, product defaults."""
+    import shutil
+    import tempfile
+
+    from scale_baseline import PeakSampler
+
+    from radssh import config, ssh
+    from radssh.authmgr import AuthManager
+
+    logging.basicConfig(level=logging.CRITICAL)
+    work = Path(tempfile.mkdtemp(prefix="remediate-"))  # nosec B108
+    try:
+        ssh_config = work / "ssh_config"
+        ssh_config.write_text(
+            "Host *\n"
+            "    StrictHostKeyChecking no\n"
+            "    UserKnownHostsFile /dev/null\n"
+            "    BatchMode yes\n"
+        )
+        authfile = work / "authfile"
+        authfile.write_text(f"keyfile|{Path(opts.key_dir) / 'id_ed25519'}\n")
+        # read_auth_file refuses group/other-accessible authfiles, and
+        # write_text leaves 0644 under a normal umask — chmod or the benchmark's
+        # only credential is silently skipped and every host fails.
+        authfile.chmod(0o600)
+        defaults = config.load_default_settings()
+        defaults.update(
+            {
+                "ssh_config": str(ssh_config),
+                "logdir": "",
+                "loglevel": "CRITICAL",
+                "log_out": "",
+                "log_err": "",
+            }
+        )
+        hosts = [(f"{opts.user}@127.0.0.1:{opts.base_port + i}", None) for i in range(count)]
+        auth = AuthManager(opts.user, auth_file=str(authfile))
+
+        sampler = PeakSampler()
+        sampler.start()
+        row = {}
+        try:
+            t0 = time.perf_counter()
+            cluster = ssh.Cluster(hosts, auth=auth, defaults=defaults)
+            row["t_connect_s"] = round(time.perf_counter() - t0, 3)
+            summary = cluster.connection_summary()
+            row["conn"] = {
+                "ready": summary[0],
+                "failed": sum(summary[2:]),
+                "summary": list(summary),
+            }
+            sampler.sample()
+
+            walls = []
+            ok = nonzero = failed = 0
+            step_errors = {}
+            for cmd in steps:
+                t1 = time.perf_counter()
+                results = cluster.run_command(cmd)
+                walls.append(round(time.perf_counter() - t1, 4))
+                for result in results.values():
+                    if not result.completed:
+                        failed += 1
+                        name = type(result.result).__name__
+                        step_errors[name] = step_errors.get(name, 0) + 1
+                    elif getattr(result.result, "return_code", 0) != 0:
+                        nonzero += 1
+                    else:
+                        ok += 1
+            row["t_steps_s"] = round(sum(walls), 4)
+            row["step_walls_s"] = walls
+            row["steps_result"] = {
+                "ok": ok,
+                "nonzero_rc": nonzero,
+                "failed": failed,
+                "error_classes": step_errors,
+            }
+            sampler.sample()
+        finally:
+            cluster.close_connections()
+            sampler.stop()
+            row["peaks"] = {
+                "threads": sampler.peak_threads,
+                "fds": sampler.peak_fds,
+                "rss_kb": sampler.peak_rss_kb,
+            }
+        return row
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def measure_remediate(count, opts):
+    """Criterion 3: both back ends, same fleet, same steps, barrier semantics."""
+    steps = REMEDIATION_STEPS[: opts.steps]
+    return {
+        "mode": "remediate",
+        "n": count,
+        "steps": len(steps),
+        "step_commands": list(steps),
+        "mitogen": _remediate_mitogen(count, steps, opts),
+        "paramiko": _remediate_paramiko(count, steps, opts),
+    }
+
+
 def worker_main(opts):
     try:
-        row = measure_stream(opts) if opts.mode == "stream" else measure_fanout(opts.count, opts)
+        if opts.mode == "stream":
+            row = measure_stream(opts)
+        elif opts.mode == "remediate":
+            row = measure_remediate(opts.count, opts)
+        else:
+            row = measure_fanout(opts.count, opts)
     except Exception as error:  # surface worker failures as JSON, not tracebacks
         row = {"mode": opts.mode, "fatal": type(error).__name__, "detail": str(error)}
     print(json.dumps(row))
@@ -319,6 +514,8 @@ def spawn_worker(opts, count):
         opts.check_host_keys,
         "--connect-workers",
         str(opts.connect_workers),
+        "--steps",
+        str(opts.steps),
         "--timeout",
         str(opts.timeout),
     ]
@@ -357,8 +554,14 @@ def orchestrator_main(opts):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=["stream", "fanout"], default="stream")
+    parser.add_argument("--mode", choices=["stream", "fanout", "remediate"], default="stream")
     parser.add_argument("--counts", type=int, nargs="+", default=[10, 100, 500, 1000])
+    parser.add_argument(
+        "--steps",
+        type=int,
+        default=10,
+        help=f"remediation steps to run (capped at {len(REMEDIATION_STEPS)})",
+    )
     parser.add_argument("--worker", type=int, default=None, help=argparse.SUPPRESS)
     parser.add_argument("--worker-mode", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--base-port", type=int, default=22000)
