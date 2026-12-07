@@ -106,8 +106,9 @@ exclude_also = [
 # release; nothing here runs in CI.
 source_paths = ["radssh"]
 # tests/ is copied by default; tests that read repo files beside themselves
-# (benchmark harness sources, the docs settings table) need them too
-also_copy = ["benchmarks", "docs"]
+# (benchmark harness sources, the docs settings table, the histogram script)
+# need them too
+also_copy = ["benchmarks", "docs", "scripts"]
 
 [tool.setuptools]
 packages = ["radssh", "radssh.plugins", "radssh.extra_plugins"]
