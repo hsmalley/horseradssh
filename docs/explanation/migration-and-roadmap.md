@@ -1,6 +1,6 @@
 # Migration and roadmap
 
-HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this page records the 1.3.0 baseline the fork was built on, what's deprecated, and where HorseradSSH is headed. The current release is 2.2.2: [CHANGELOG.md](../CHANGELOG.md) carries the itemized record and [RELEASE_NOTES.md](../RELEASE_NOTES.md) the highlights.
+HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this page records the 1.3.0 baseline the fork was built on, what's deprecated, and where HorseradSSH is headed. The current release is 2.2.2: `CHANGELOG.md` carries the itemized record and `RELEASE_NOTES.md` the highlights.
 
 ## 1.3.0 baseline (never released)
 
