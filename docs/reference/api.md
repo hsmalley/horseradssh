@@ -11,16 +11,17 @@ Container for one command's outcome; `run_command` jobs return it as `job.result
 Main entry point for programmatic use.
 
 ```python
-Cluster(hostlist, auth=None, console=None, mux=None, defaults=None)
+Cluster(hostlist, auth=None, console=None, mux=None, defaults=None, backend=None)
 ```
 
-| Argument   | Description                                                                                                                                                                                                             |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hostlist` | List of `(label, hostname_or_socket)` pairs. Socket may be `None` (connect by hostname).                                                                                                                                |
-| `auth`     | An `AuthManager` for authentication. If omitted, `Cluster` creates one from environment defaults (`config.default_username()`: `$SSH_USER`, `$USER`, `$USERNAME`, then the OS-reported login) and `./.radssh_authfile`. |
-| `console`  | A `RadSSHConsole`. If omitted, RadSSH builds a console with default colors.                                                                                                                                             |
-| `mux`      | Multiplexing configuration dict, populated by `Cluster.multiplex()`. Each mux value is addressable as `<label>:<index>` in command templates.                                                                           |
-| `defaults` | Optional settings dict. Any key you omit is filled from the built-in defaults, so a partial dict works; keys you supply win. The dict you pass is copied—RadSSH never writes into it.                                   |
+| Argument   | Description                                                                                                                                                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `hostlist` | List of `(label, hostname_or_socket)` pairs. Socket may be `None` (connect by hostname).                                                                                                                                                                                                   |
+| `auth`     | An `AuthManager` for authentication. If omitted, `Cluster` creates one from environment defaults (`config.default_username()`: `$SSH_USER`, `$USER`, `$USERNAME`, then the OS-reported login) and `./.radssh_authfile`.                                                                    |
+| `console`  | A `RadSSHConsole`. If omitted, RadSSH builds a console with default colors.                                                                                                                                                                                                                |
+| `mux`      | Multiplexing configuration dict, populated by `Cluster.multiplex()`. Each mux value is addressable as `<label>:<index>` in command templates.                                                                                                                                              |
+| `defaults` | Optional settings dict. Any key you omit is filled from the built-in defaults, so a partial dict works; keys you supply win. The dict you pass is copied—RadSSH never writes into it.                                                                                                      |
+| `backend`  | A `TransportBackend`. Omit it to use `ParamikoBackend`, the default; pass another to route connect, exec, persistent-session query, and close elsewhere. Decision record: [Migration and roadmap](../explanation/migration-and-roadmap.md#optional-transport-back-end-decided-2026-12-07). |
 
 > **Concurrency:** Run one `Cluster` execution call at a time. `run_command`, `sftp`, and star commands such as `*get` and `*push` share the cluster's pending-job table; overlapping calls steal each other's results and corrupt the ordered-output bookkeeping. Thread-safe as documented today: `Dispatcher.submit`, `AuthManager.authenticate` and its key/password tables, `known_hosts.load`, and the console queue. `close_connections` ends the cluster—don't race it against new work.
 
@@ -45,6 +46,18 @@ with cluster.settings(output_mode="off"):
 
 Pull completed transport creations into the connections dict.
 
+### `unhealthy_connections(transient_only=False)`
+
+Return the labels whose connection isn't established, or isn't live. `transient_only=True` narrows the set to failures another attempt could fix, so a caller doesn't hammer a host that rejected our credentials or whose host key conflicts—those need a human, not a retry.
+
+### `retry()`
+
+Reconnect the hosts `unhealthy_connections(transient_only=True)` names, using the cluster's existing `AuthManager`, and return counts: `attempted`, `recovered`, `still_down`, and `blocked`. `blocked` holds the unhealthy hosts a retry can't fix; they're reported, not dialed. Credentials and host keys are untouched by design—the API equivalent of the shell's `*retry`.
+
+### `failure_reasons()`
+
+Return `{reason class: count}` for hosts that never came up: `NotAuthenticated`, `ConnectionClosed`, or the exception type name. At fleet size "12 nodes failed to connect" isn't actionable; whether they're end-of-file errors or refusals says whether the fleet is still booting or actually down. The shell prints this as its `Reasons:` connect line.
+
 ### `reauth(user)`
 
 Reconnect and reauthenticate to hosts in the cluster that aren't already established.
@@ -52,6 +65,10 @@ Reconnect and reauthenticate to hosts in the cluster that aren't already establi
 ### `prep_command(cmd, target)`
 
 Preprocess the command line for one target host: expands `%host%`, `%ip%`, and other `%var%` constructs.
+
+### `get_ssh_config(label, connection_spec=None)`
+
+Return the SSH config dict for one host: the `~/.ssh/config` lookup for `label` (or `connection_spec`), with an explicit `user@host:port` overriding the file's `user` and `port`. This is the dict `Cluster` passes to the transport on connect and on reconnect.
 
 ### `log_result(logdir=None, command_header=True, encoding='UTF-8')`
 
@@ -64,6 +81,10 @@ Enable exactly the hosts matching the name/wildcard/network/IP-glob patterns; al
 ### `locate(s)`
 
 Look up a cluster entry by connection key (keys may be an IP address object, not a string); returns the key or `None`.
+
+### `tunnel_connections(hostlist, jumpbox=None)`
+
+Build a new `Cluster` whose connections run through an already-connected jump host, opening a `direct-tcpip` channel per target. `jumpbox` names the jump host's label; with no argument it uses the cluster's first connection. Returns `None` when that jump host has no live transport, so check the result before you use it. See [How-to → Connect through a jump host](../how-to/connect-through-a-jump-host.md).
 
 ### `multiplex(mux_command='echo /mnt/gluster-brick*')`
 
@@ -92,7 +113,7 @@ AuthManager(
 )
 ```
 
-> **Note:** The API default `auth_file='./.radssh_authfile'` differs from the shell's `authfile` setting, which defaults to `~/.radssh_auth`. Agent and user-key inclusion are configured via `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`) instead—the removed `include_agent`/`include_userkeys` parameters never controlled them.
+> **Note:** The API default `auth_file='./.radssh_authfile'` differs from the shell's `authfile` setting, which defaults to `~/.radssh_auth`. Agent and user-key inclusion are configured via `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`) instead—the removed `include_agent`/`include_userkeys` parameters never controlled them. The same split applies to `try_auth_none`: the API default is `True`, while the shell's `try_auth_none` setting ships `off`, so a shell session skips the auth-none probe an API `Cluster` sends unless you change one of them.
 
 ### `authenticate(T, sshconfig=None)`
 

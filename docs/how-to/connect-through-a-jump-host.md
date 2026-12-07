@@ -61,7 +61,11 @@ routes = jumpbox.lookup("jump:bastion.example.com/web1,web2")
 
 # or build a whole tunneled cluster through one jump label
 cluster = base.tunnel_connections(["web1", "web2"], jumpbox="bastion.example.com")
+if cluster is None:
+    raise SystemExit("jump host is not connected")
 ```
+
+`tunnel_connections` returns `Cluster | None`: it returns `None` when the jump host has no live transport, so check the result before you use it.
 
 Targets may carry a port (`web1:2200`); a bare IPv6 literal uses the default port.
 
