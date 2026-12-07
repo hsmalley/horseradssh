@@ -1,8 +1,7 @@
 """*lines/*words histograms: what counts as a row.
 
-stdout keeps its trailing newline (StreamBuffer.close contract), so a
-split(b"\\n") invented a phantom empty final row - the same trap the
-*grep variant had already fixed with splitlines().
+stdout keeps its trailing newline, so split(b"\n") invented a phantom
+empty final row - the *grep variant's splitlines() fix, applied here too.
 """
 
 from types import SimpleNamespace
@@ -32,10 +31,9 @@ def test_lines_counts_real_lines_only(capsys):
     assert not any(row.endswith("- ") for row in rows)
 
 
-def test_words_counts_real_words_only(capsys):
-    # Characterization pin (green before and after: the phantom final line
-    # contributed no words, only *lines rendered it as a row): *words walks
-    # the same splitlines() contract now
+def test_words_counts_repeated_words(capsys):
+    # The count contract, pinned by value: the phantom final line added no
+    # words here, so this asserts what *words exists to report
     words(_cluster(b"a b\na\n"), None, "*words")
     rows = capsys.readouterr().out.strip().splitlines()
-    assert len(rows) == 2
+    assert [row.strip() for row in rows] == ["2 - a", "1 - b"]

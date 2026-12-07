@@ -116,9 +116,8 @@ class RadSSHConsole:
         def limit_deque() -> deque[str]:
             return deque[str]([], retain_recent)
 
-        # The state console_thread reads must exist before it runs: a queue
-        # item consumed during construction used to hit a missing attribute
-        # (swallowed by the thread's reporter) and lose its history entry
+        # State console_thread reads must exist before it runs: an item
+        # consumed during construction lost its history entry
         self.retain_recent = retain_recent
         self.recent_history: defaultdict[str, deque[str]] = defaultdict(limit_deque)
         self.background_thread = threading.Thread(

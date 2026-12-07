@@ -92,12 +92,10 @@ def test_console_thread_survives_a_broken_stdout(monkeypatch):
 
 
 def test_pre_filled_queue_reaches_recent_history(capsys):
-    # Ordering pin for the F-002 fix: retain_recent/recent_history used to
-    # be assigned AFTER the console thread started, so a queue item consumed
-    # during construction hit a missing attribute (swallowed by the thread's
-    # reporter) and lost its history entry. The ordering itself is verified
-    # by inspection (no seam pauses __init__ mid-construction); this pins the
-    # observable contract instead
+    # Pre-fix: retain_recent/recent_history were assigned AFTER the thread
+    # started, so an item consumed during construction lost its history
+    # entry. The ordering is verified by inspection (no seam pauses __init__
+    # mid-construction); this pins the observable contract
     import queue
 
     q = queue.Queue()

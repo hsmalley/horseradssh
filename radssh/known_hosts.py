@@ -47,9 +47,8 @@ unconditional_add = False
 
 def printable_fingerprint(k: Any) -> str:
     """SHA256 (ssh-keygen default) and legacy MD5 fingerprints of the key"""
-    # ssh-keygen -lf has shown SHA256 for years: an operator confirming a
-    # key out-of-band must be able to compare like-for-like. The legacy
-    # colon MD5 stays for old docs and muscle memory
+    # ssh-keygen -lf has shown SHA256 for years, so out-of-band comparison
+    # works; the legacy colon MD5 stays for old docs
     blob = base64.b64decode(k.get_base64())
     sha256 = base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
     fingerprint = k.get_fingerprint()
@@ -84,21 +83,16 @@ def load(filename: str) -> KnownHosts:
             try:
                 _loaded_files[filename] = KnownHosts(filename)
             except (OSError, UnicodeDecodeError) as e:
-                # A non-UTF-8 byte raised UnicodeDecodeError DURING line
-                # iteration and escaped the OSError-only handler, failing the
-                # connect with a traceback unrelated to the host key; OpenSSH
-                # reads known_hosts byte-oriented and would see a garbage
-                # comment only
+                # A non-UTF-8 byte raises UnicodeDecodeError mid-iteration;
+                # OpenSSH reads known_hosts byte-oriented and would see a
+                # garbage comment only, so it takes the same fallback
                 logger = logging.getLogger("radssh.keys")
                 if stat_key is None:
-                    # Routine: the file simply is not there (fresh account;
-                    # /etc/ssh/ssh_known_hosts is optional). Missing is not
-                    # a trust event - keep it at info
+                    # Missing is routine (fresh account) - not a trust event
                     logger.info(f"Unable to load known_hosts from {filename}: {str(e)}")
                 else:
-                    # The file EXISTS but could not be loaded: the trust
-                    # store is silently empty, so accept-new would TOFU every
-                    # host in the fleet - a trust event, not a routine skip
+                    # EXISTS but unreadable: the trust store silently degrades
+                    # to empty and accept-new would TOFU the fleet
                     logger.error(f"Unable to load known_hosts from {filename}: {str(e)}")
                 _loaded_files[filename] = KnownHosts()
                 _loaded_files[filename]._filename = filename
@@ -124,9 +118,8 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
         or when accept-new meets a host pinned under a different key type.
         """
         context = f" (IP {name})" if is_ip else ""
-        # Operator messages print 1-based line numbers below: entry.lineno is
-        # the 0-based _lines index, and a wrong number sends the operator to
-        # the wrong known_hosts line during a possible-spoofing incident
+        # Messages below print 1-based lines: entry.lineno is the 0-based
+        # _lines index, and a wrong number misdirects a spoofing investigation
         keys = list(sys_known_hosts.matching_keys(name, int(port)))
         keys.extend(user_known_hosts.matching_keys(name, int(port)))
 
@@ -134,10 +127,8 @@ def verify_transport_key(t: Any, hostname: str, port: int | str, sshconfig: dict
             return bool(entry.key.get_name() == hostkey.get_name())
 
         def same_key(entry: Any) -> bool:
-            # Full blob equality: paramiko's get_fingerprint() is the MD5 of
-            # the key blob and must not be the identity of a trust decision -
-            # a revoked or accepted key is exactly THIS key, not whatever
-            # shares its digest
+            # Full blob equality: get_fingerprint() is MD5 and must not be
+            # the identity of a trust decision
             return bool(
                 entry.key.get_name() == hostkey.get_name()
                 and entry.key.get_base64() == hostkey.get_base64()
@@ -548,11 +539,9 @@ class KnownHosts:
             except OSError:
                 self._loaded_stat = None
             if filename != self._filename:
-                # Saving to ANOTHER file must not record this instance's
-                # signature there: load(other) would see "unchanged" and
-                # hand back whatever stale object the cache held, missing
-                # what was just written (latent trap with no current caller,
-                # F-018) - leave that name unknown so it reloads
+                # Saving elsewhere must not record this instance's signature
+                # under that name: load(other) would see "unchanged" and hand
+                # back a stale cached object (no current caller)
                 _loaded_files.pop(filename, None)
                 _loaded_stats.pop(filename, None)
             else:

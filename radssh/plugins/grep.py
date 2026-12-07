@@ -108,8 +108,7 @@ def star_error(cluster: Any, logdir: str | None, cmdline: str, *args: str) -> No
             job = cluster.last_result[host]
             if job.completed:
                 # A result without a return_code is not CommandResult-shaped
-                # (a plugin parked something else); count it as suspect
-                # instead of raising AttributeError at the star dispatcher
+                # (a plugin parked something else) - count it as suspect
                 rc = getattr(job.result, "return_code", None)
                 if not specific_codes and rc != 0:
                     # Match any non-zero return code

@@ -71,9 +71,8 @@ def posix_shell(chan: Any, encoding: str = "UTF-8") -> None:
                 data = os.read(sys.stdin.fileno(), 1024)
                 if not data:
                     break  # stdin EOF (pipe/redirect): the session is over
-                # sendall: Channel.send() may write fewer bytes than given
-                # and the return count was discarded - a paste or fast typing
-                # burst silently lost its tail bytes
+                # sendall: send() may write fewer bytes than given, and the
+                # count was discarded - keystrokes could truncate mid-paste
                 chan.sendall(data)
     except Exception as e:
         print(f"Exception in TTY session\n{e!r}\n")

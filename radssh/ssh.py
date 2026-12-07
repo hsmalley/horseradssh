@@ -495,8 +495,7 @@ def connection_worker(
         auth.authenticate(t, sshconfig)
     except BaseException:
         # Same contract as the handshake block above: nobody else holds a
-        # reference to t yet, so close here or the socket + transport thread
-        # leak past close_connections() with no owner left to reap them
+        # reference to t yet - close here or the socket + thread leak
         t.close()
         raise
     return t
@@ -682,10 +681,8 @@ def exec_command(
                 if quota.time_exceeded(quiet_time):
                     process_completion = f"*** Time Limit ({quota.time_limit:g}) Reached ***"
                     break
-                # Both streams count: quota.bytes and quota.lines bound the
-                # host's total captured output (docs/reference/config-settings.md
-                # promises stdout AND stderr), so a stderr-only flood cannot
-                # dodge the caps
+                # Both streams count: the config-settings doc promises the
+                # caps bound stdout AND stderr
                 if quota.bytes_exceeded(len(stdout) + len(stderr)):
                     process_completion = f"*** Byte Limit ({int(quota.byte_limit):d}) Reached ***"
                     break
@@ -853,8 +850,7 @@ class Cluster:
         )
         self.dispatcher = Dispatcher(outQ=queue.Queue(), threadpool_size=thread_count)
         self.pending = {}
-        # uuid4: uuid1 embeds the host MAC address, and this is only ever
-        # the %uuid% display token - uniqueness without the hardware address
+        # uuid4: uuid1 embeds the host MAC, and this is only the %uuid% token
         self.uuid = uuid.uuid4()
         # Per-cluster abort switch: run_command's Ctrl-C handler sets it,
         # exec_command checks it. Never shared between Cluster objects.
@@ -867,9 +863,8 @@ class Cluster:
         # leaked the transport the first one established)
         self.host_specs: dict[str, Any] = {}
         # Transports handed to us (multiplex(), external API callers): the
-        # giver owns the socket - close_connections drops the reference, not
-        # the transport (closing here used to kill the parent cluster's
-        # sessions along with the derived cluster's bookkeeping)
+        # giver owns the socket. Closing here used to kill the parent
+        # cluster's sessions with the derived cluster's bookkeeping
         self._borrowed: set[int] = {
             id(conn) for _, conn in hostlist if isinstance(conn, paramiko.Transport)
         }
@@ -1622,9 +1617,8 @@ class Cluster:
             # (or only blank padding) wrote a blank "[host]" line into
             # out.log after the header
             return []
-        # Strip only the line delimiters: data.strip() also ate the first
-        # line's leading indentation in out.log/err.log (tree listings, ls -l
-        # continuations), while the per-host logs keep raw bytes
+        # Strip only delimiters: data.strip() also ate the first line's
+        # indentation, while the per-host logs keep raw bytes
         stripped = data.strip(b"\r\n")
         return [
             (f"[{host}]" + filter_tty_attrs(line).decode(encoding, "replace") + "\n").encode(
@@ -1843,10 +1837,8 @@ class Cluster:
         for k in list(self.connections):
             t = self.connections.pop(k)
             if id(t) in self._borrowed:
-                # Lent to us: signoff would walk the giver's persistent
-                # sessions and close() would kill its transport - just let
-                # the reference go (star_add's explicit migration is the
-                # path that TRANSFERS ownership, and does not land here)
+                # Lent to us: signoff/close would hit the giver's sessions.
+                # star_add's explicit migration transfers ownership instead
                 continue
             self.dispatcher.submit(close_connection, t, self.defaults.get("force_tty.signoff", ""))
         # Bound the drain: dispatcher.wait() is inQ.join(), which never

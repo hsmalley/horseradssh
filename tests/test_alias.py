@@ -88,10 +88,9 @@ def test_init_without_any_shell_file_loads_nothing(tmp_path, monkeypatch, alias_
 
 
 def test_history_expansion_scope_matches_substitution():
-    # F-037: detection and replacement must agree - replace() rewrites every
-    # occurrence anywhere in the line (bash-like), so "x!!" expands too. The
-    # old word-based detection tested whole words but still rewrote the
-    # substring
+    # Detection and replacement must agree - replace() hits every
+    # occurrence in the line (bash-like), so "x!!" expands too. The old
+    # word-based test let it through and rewrote it anyway
     alias_plugin.last_command = "ls -l"
     assert alias_plugin.command_listener("echo x!!") == "echo xls -l"
 

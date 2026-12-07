@@ -55,9 +55,8 @@ def push_key(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
     # options-prefixed entry ("from=... ssh-rsa AAAA...") as well, so a key
     # installed with options is not appended twice.
     key_id = f"{k.get_name()} {k.get_base64()}"
-    # shlex.quote: the comment embeds the local user and hostname, and a
-    # quote, $, or backtick in either would be evaluated by the REMOTE shell
-    # inside the command's double quotes
+    # shlex.quote: the comment embeds local user+hostname, and a quote, $, or
+    # backtick would be evaluated by the remote shell
     comment = shlex.quote(f"{getpass.getuser()}@{socket.gethostname()}")
     cluster.run_command(
         f"mkdir -p .ssh && chmod 700 .ssh && "

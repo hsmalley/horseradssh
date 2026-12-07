@@ -304,7 +304,7 @@ def test_auth_delegates_to_reauth_with_the_supplied_user(cluster, monkeypatch):
 def test_err_counts_a_non_commandresult_without_crashing(cluster):
     # Pre-fix: a completed job whose result was not CommandResult-shaped
     # raised AttributeError out of *err, surfacing as "Invoking *command
-    # failed" (F-038). A result without a return_code counts as suspect
+    # failed"). A result without a return_code counts as suspect
     _add_hosts(cluster, "odd")
     cluster.last_result = {"odd": SimpleNamespace(completed=True, result=object())}
     star_error(cluster, None, "*err")

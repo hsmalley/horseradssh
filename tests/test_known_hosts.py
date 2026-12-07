@@ -244,13 +244,10 @@ def test_verify_transport_key_refuses_a_revoked_key(tmp_path):
 
 
 def test_verify_transport_key_revocation_names_exactly_one_key(tmp_path):
-    # Pins the key-equality oracle: @revoked names ONE key. paramiko's
-    # get_fingerprint() is the MD5 of the key blob and must not be the
-    # identity of a trust decision - a distinct key of the same type falls
-    # through to normal handling ("no record" under strict), never swallowed
-    # by an over-broad revocation match. Passes before and after the blob-
-    # equality change; it exists so a future "match on type/fingerprint"
-    # shortcut fails here
+    # Pins the key-equality oracle: @revoked names ONE key, so a
+    # distinct key of the same type falls through to "no record", never an
+    # over-broad revocation. Passes before and after the blob-equality
+    # change - it exists so a future fingerprint/type shortcut fails here
     import radssh.known_hosts as kh
 
     revoked = paramiko.RSAKey.generate(2048)
@@ -536,12 +533,9 @@ def test_checkhostip_checks_the_configured_target_not_the_jump_host(tmp_path):
         kh.verify_transport_key(t, "web1.example.org", 22, sshconfig)
 
 
-# The next two tests pin EFFICIENCY through private state (the _index size,
-# the from_line parse count). AGENTS.md says never assert private
-# implementation and puts efficiency claims in benchmarks/ - accepted here
-# deliberately (F-042): unbounded memory growth on lookup misses has no
-# behavioral oracle, and each test's correctness half (a new key after add()
-# is found) is plain behavior.
+# The next two pin EFFICIENCY through private state - AGENTS.md forbids
+# that and gives efficiency to benchmarks/. Accepted deliberately:
+# unbounded memory growth on misses has no behavioral oracle
 def test_repeated_misses_do_not_grow_the_index(tmp_path):
     # _index is a defaultdict - READING it for a missing host creates the
     # key, so distinct misses must not grow the table for the session's life
@@ -1301,11 +1295,9 @@ def test_from_line_wraps_a_malformed_key_keeping_the_context():
 
 
 def test_load_survives_a_non_utf8_known_hosts(tmp_path):
-    # Pre-fix: a Latin-1 byte in a comment raised UnicodeDecodeError during
-    # line iteration, escaped the OSError-only handler in module load(), and
+    # Pre-fix: a Latin-1 byte raised UnicodeDecodeError mid-iteration and
     # failed the connect with a traceback unrelated to the host key. OpenSSH
-    # reads known_hosts byte-oriented: a garbage comment must not poison the
-    # trust store
+    # reads known_hosts byte-oriented: a garbage comment must not poison it
     import radssh.known_hosts as kh
 
     path = tmp_path / "known_hosts"
@@ -1328,11 +1320,9 @@ def test_load_missing_known_hosts_stays_quiet(tmp_path, caplog):
 
 
 def test_load_unreadable_known_hosts_logs_error(tmp_path, caplog):
-    # Pre-fix: a known_hosts that exists but cannot be loaded degraded the
-    # session to an empty trust store with one info line - with
-    # StrictHostKeyChecking=accept-new every host then looks brand-new and is
-    # accepted automatically, fleet-wide TOFU on a permission-broken file.
-    # A trust-store load failure must log at error (decision D2: log-only)
+    # Pre-fix: a known_hosts that EXISTS but cannot load degraded to an
+    # empty trust store with one info line - accept-new then TOFU'd the
+    # fleet on a permission-broken file. Must log at error (log-only fix)
     import radssh.known_hosts as kh
 
     with caplog.at_level(logging.DEBUG, logger="radssh.keys"):
@@ -1347,11 +1337,9 @@ def test_load_unreadable_known_hosts_logs_error(tmp_path, caplog):
 
 
 def test_printable_fingerprint_shows_sha256_and_legacy_md5():
-    # ssh-keygen -lf has shown SHA256 for years: the TOFU prompt must offer
-    # a fingerprint an operator can compare like-for-like out-of-band. The
-    # legacy colon MD5 stays for old docs and muscle memory. (Claims oracle:
-    # OpenSSH's SHA256 fingerprint is unpadded base64 of the SHA-256 of the
-    # key blob)
+    # The TOFU prompt must offer a fingerprint comparable out-of-band
+    # (Claims oracle: OpenSSH SHA256 = unpadded base64 of the SHA-256 of the
+    # key blob; legacy colon MD5 stays for old docs)
     import hashlib
 
     import radssh.known_hosts as kh
@@ -1364,10 +1352,9 @@ def test_printable_fingerprint_shows_sha256_and_legacy_md5():
 
 
 def test_save_to_another_file_does_not_poison_the_load_cache(tmp_path):
-    # Pre-fix: _save_locked recorded the SAVE TARGET's signature while
-    # _loaded_files[target] kept whatever object was cached, so load(target)
-    # saw "unchanged" and returned the stale object, missing the keys written
-    # moments earlier. No current caller passes a filename (latent trap, F-018)
+    # Pre-fix: saving to another name recorded its signature while the cache
+    # kept the stale object - load(other) returned it, missing the keys just
+    # written.
     import radssh.known_hosts as kh
 
     src = _write_kh(tmp_path / "known_hosts", [])

@@ -110,9 +110,8 @@ def command_listener(cmd: str) -> str | None:
     words = cmd.split()
     if not words:
         return None
-    # Detection matches the substitution below: replace() rewrites every
-    # occurrence anywhere in the line (bash-like), so the tests must not be
-    # word-based - "x!!" expands too, and the two must agree (F-037)
+    # Detection matches the substitution scope: replace() hits every
+    # occurrence in the line (bash-like), so the tests must agree
     if "!!" in cmd:
         new_cmd = new_cmd.replace("!!", last_command)
     if "!$" in cmd:

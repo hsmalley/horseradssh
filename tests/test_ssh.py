@@ -1456,7 +1456,7 @@ def test_prep_command_substitutes_digit_bearing_user_vars():
 
 def test_prep_command_prompts_for_a_missing_user_var(monkeypatch):
     # The %var% prompt goes through console.user_input (holding the console
-    # mutex), so it cannot interleave with console output (F-023)
+    # mutex), so it cannot interleave with console output
     from radssh.console import RadSSHConsole, monochrome
 
     monkeypatch.setattr("builtins.input", lambda _prompt: "typed")
@@ -1589,11 +1589,10 @@ def test_connection_worker_closes_the_transport_when_authentication_raises(monke
     [("0", None), ("0.0", None), ("5", 5.0), ("garbage", None), (None, None)],
 )
 def test_connection_worker_resolves_connecttimeout(monkeypatch, configured, expected_timeout):
-    # Pre-fix: "0" passed the truthiness test and reached
-    # create_connection(timeout=0.0) - a NON-blocking connect that fails
-    # every non-loopback dial (EINPROGRESS), while OpenSSH reads
-    # ConnectTimeout 0 as "no timeout". 0/0.0 now normalize to None (the OS
-    # default); garbage keeps the existing warn-and-None fallback
+    # Pre-fix: "0" reached create_connection(timeout=0.0) - a NON-blocking
+    # connect that fails every non-loopback dial, while OpenSSH reads
+    # ConnectTimeout 0 as "no timeout". Garbage keeps the warn-and-None
+    # fallback
     records, auth, _ = _worker_env(monkeypatch)
     config = {"connecttimeout": configured} if configured is not None else {}
     ssh.connection_worker("cw-to", "192.0.2.8", auth, sshconfig=config)
@@ -1608,10 +1607,9 @@ def test_tagged_lines_keep_leading_indentation():
 
 
 def test_close_connections_leaves_borrowed_transports_open(monkeypatch):
-    # F-024/D3: multiplex() hands the parent's live Transports into a derived
-    # Cluster (connection_worker's reuse branch). Closing the derived cluster
-    # used to close the parent's sessions with it. A Transport passed INTO
-    # Cluster() is borrowed: close drops the reference, the giver closes
+    # multiplex() hands the parent's live Transports to a derived Cluster.
+    # Pre-fix: closing the derived cluster closed the parent's sessions
+    # with it. A Transport passed IN is borrowed; the giver closes
     class _Owned(paramiko.Transport):
         active = True  # paramiko's repr reads it
 

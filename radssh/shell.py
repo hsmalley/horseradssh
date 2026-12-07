@@ -849,9 +849,7 @@ def radssh_shell_main() -> None:
         shell(cluster=cluster, logdir=logdir, defaults=defaults)
     finally:
         # shell() closes on its normal exit, but the playback fail-fast paths
-        # re-raise SystemExit/Exception past its closing tail: close here too
-        # (idempotent on an empty connections dict) so no exit path leaves
-        # transports and dispatcher threads until interpreter exit
+        # re-raise past its closing tail; close_connections is idempotent
         cluster.close_connections()
 
 

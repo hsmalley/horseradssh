@@ -252,8 +252,8 @@ def main(args: list[str]) -> None:
             try:
                 result = pkcs.encrypt(x) if encoding_mode else pkcs.decrypt(x)
             except PKCSError as e:
-                # One bad operand must not end this diagnostic CLI with a
-                # bare traceback: report it and keep going (the hint is --key=)
+                # Report and keep going - one bad operand must not end this
+                # diagnostic CLI with a bare traceback (the hint is --key=)
                 print(f"[{x}] -> [FAILED: {e}]")
                 continue
             if encoding_mode or show_plaintext:

@@ -132,7 +132,7 @@ def test_star_get_suspends_the_byte_cap_for_the_transfer(tmp_path, monkeypatch):
 def test_star_get_disambiguates_colliding_basenames(tmp_path, monkeypatch):
     # Pre-fix: *get /etc/hosts /tmp/hosts wrote both to files/<host>/hosts,
     # the second silently eating the first - evidence loss in the command
-    # that exists to gather evidence (F-040)
+    # that exists to gather evidence.
     host = "node1.example.test"
     job = SimpleNamespace(
         completed=True, result=SimpleNamespace(return_code=0, stdout=b"file-bytes")

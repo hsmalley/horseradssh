@@ -31,16 +31,15 @@ if len(sys.argv) < 2:
     sys.exit(1)
 
 # Setup stuff that the shell module would
-# Password precedence: RADSSH_PASSWORD (kept out of `ps` and shell history),
-# then the --password= argv convenience (visible in `ps`, shell history, and
-# CI logs - avoid it), else prompt without echo
+# Password precedence: RADSSH_PASSWORD (kept out of `ps` and history), then
+# the --password= argv convenience (leaks to `ps`, history, and CI logs),
+# else prompt without echo
 password = os.environ.get("RADSSH_PASSWORD", "")
 socket.setdefaulttimeout(10)
 
 hosts = sys.argv[1:]
 
 if hosts[0].startswith("--password="):
-    # Convenience only: argv leaks to `ps`, shell history, and CI logs
     password = hosts[0][11:]
     hosts = hosts[1:]
 

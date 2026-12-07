@@ -175,7 +175,7 @@ def test_dump_labels_an_unscoped_password_as_ALL(capsys):
 def test_pushkey_quotes_the_comment_for_the_remote_shell(tmp_path, monkeypatch):
     # Pre-fix: the user@hostname comment was interpolated inside the remote
     # command's double quotes - a quote, $, or backtick in either would be
-    # evaluated by the REMOTE shell on every host (F-035)
+    # evaluated by the REMOTE shell on every host
     import shlex
 
     import radssh.plugins.ssh_key as ssh_key
