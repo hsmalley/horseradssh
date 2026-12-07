@@ -9,7 +9,7 @@ DIFF_COVER ?= .venv/bin/diff-cover
 # The branch diffcov measures against; CI passes the merge base instead
 DIFF_BASE ?= origin/main
 
-.PHONY: help python setup lint format fix update-hooks sweep coverage diffcov docs mutmut release-audit offline binary smoketest
+.PHONY: help python setup lint format fix update-hooks sweep coverage diffcov docs mutmut release-audit offline binary smoketest clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -75,3 +75,11 @@ fix: format ## Alias for format
 
 update-hooks: ## Bump hook revisions to the newest tags (usually done by Renovate)
 	$(PRE_COMMIT) autoupdate
+
+clean: ## Remove generated artifacts (build, coverage, caches, mutants, site)
+	# RadSSH session logs (session_*/) are left alone: they are user data,
+	# not build output
+	rm -rf build dist site mutants horseradssh.egg-info htmlcov
+	rm -f .coverage .coverage.* coverage.xml
+	find . -type d -name __pycache__ -prune -exec rm -rf {} +
+	rm -rf .mypy_cache .pytest_cache .ruff_cache
