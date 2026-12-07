@@ -10,8 +10,9 @@ dependency. The base layer must run against hosts with no Python at all.
 
 ## Scope of this round
 
-Four of the five exit criteria in [02](02-transport-evaluation.md) run
-here, through `benchmarks/mitogen_spike.py` plus the Paramiko
+All five exit criteria in [02](02-transport-evaluation.md) run here,
+through `benchmarks/mitogen_spike.py`,
+`benchmarks/hostkey_agent_spike.py`, and the Paramiko
 `benchmarks/scale_baseline.py` against the same fleet:
 
 - **Phase A—streaming gate (precondition for everything else):** output
@@ -23,9 +24,11 @@ here, through `benchmarks/mitogen_spike.py` plus the Paramiko
   Python, and confirm the base layer still executes there.
 - **Criterion 3—the kill criterion:** a scripted 10-step remediation on
   both back ends, total wall time compared.
+- **Criterion 5—host keys and `ssh-agent`:** does the OpenSSH-binary
+  path trust and authenticate differently from the in-process transport?
 
-Still open: criterion 5 (host-key and `ssh-agent` behavior on the
-OpenSSH-binary path).
+Still open inside criterion 4: only the no-Python fixture has run;
+`read-only /tmp` and full disk remain.
 
 ## Phase A—streaming gate: Pass
 
@@ -102,6 +105,61 @@ future back end:
 - **Opinion:** the fallback must be per-host, not per-run—a mixed fleet
   (some hosts with Python, some without) should run the runbook natively on
   the degraded hosts and through the interpreter on the rest.
+
+## Criterion 5—host keys and ssh-agent: Parity, different diagnostics
+
+Method: `benchmarks/hostkey_agent_spike.py` runs 16 checks against one
+fleet listener. Every acceptance check is paired with a negative
+control, so a check that never fails can't pass. Mitogen side drives
+`router.ssh` with `check_host_keys` enforce/accept; RadSSH side drives
+`Cluster` with `ssh_config` `StrictHostKeyChecking` yes/accept-new,
+as [host-key-verification.md](../explanation/host-key-verification.md)
+documents.
+
+| Check                                  | Mitogen (OpenSSH binary) | Paramiko (RadSSH)                        |
+| -------------------------------------- | ------------------------ | ---------------------------------------- |
+| enforce/yes + correct entry            | connect                  | connect                                  |
+| enforce/yes + wrong same-type entry    | refuse, `HostKeyError`   | refuse, `conflicting entry [file:line]`  |
+| enforce/yes + no entry                 | refuse, `HostKeyError`   | refuse, `Missing known_hosts entry for:` |
+| enforce/yes + hashed (`ssh-keygen -H`) | connect                  | connect                                  |
+| accept/accept-new, empty file          | connect, key recorded    | connect, key recorded                    |
+| then enforce/yes on that same file     | connect                  | connect                                  |
+| agent only, no identity file           | connect                  | connect                                  |
+| no agent, no key (control)             | refuse                   | refuse                                   |
+
+**Verified facts:**
+
+- **16/16 checks pass.** Both back ends refuse a changed key and an
+  unknown host, both record a first-seen key and honor it on the next
+  enforcing connect (TOFU round-trip), both read hashed known_hosts
+  lines, and both authenticate from an agent alone.
+- The negative controls bite: with no credential anywhere, neither
+  back end runs a command—so the agent-only rows prove the agent was the
+  credential, not a leftover identity file.
+- **No trust divergence.** The OpenSSH-binary path neither weakens
+  host-key checking nor broadens trust relative to the in-process
+  transport. The plan's worry for criterion 5 didn't materialize in
+  behavior.
+
+**Differences that are real (verified):**
+
+- **Diagnostics.** RadSSH names the case: `conflicting entry
+[file:line]` versus `Missing known hosts entry for: host`. Mitogen
+  reports one generic sentence for both—an operator can't tell a changed
+  key (possible MITM) from a merely unknown host.
+- **Every `Permission denied` becomes `PasswordError`** with the text
+  "SSH authentication is incorrect." Seen directly when our own
+  `IdentitiesOnly=yes` excluded the agent: a configuration problem
+  reported as a bad password.
+- **Caller `ssh_args` override Mitogen's care.** ssh args land after
+  Mitogen's own bits, so a caller's `BatchMode=yes` silently converts
+  `accept` into a refusal (fail-closed, safe, but surprising). Mitogen
+  drops BatchMode itself when it needs a PTY to answer the prompt.
+
+**Fixture note (verified):** the first run passed 12/15, and all three
+failures were the harness's shared `SSH_ARGS`—`BatchMode` killing
+`accept`, `IdentitiesOnly` killing the agent—not either back end. The
+ssh args are now built per scenario and the matrix is clean.
 
 ## Harness defect: The fleet PID ceiling capped Mitogen at ~727/1000
 
@@ -278,6 +336,7 @@ WITH_PYTHON=1 ./benchmarks/sshd_fleet.sh up 1000
 uv run python benchmarks/mitogen_spike.py --mode stream
 uv run python benchmarks/mitogen_spike.py --mode fanout --counts 10 100 500 1000
 uv run python benchmarks/mitogen_spike.py --mode remediate --steps 30  # pins the crossover
+uv run python benchmarks/hostkey_agent_spike.py                        # criterion 5, 16 checks
 ./benchmarks/sshd_fleet.sh down
 
 # Criterion 4: the default image ships no python3 on purpose.
@@ -292,14 +351,14 @@ worker process so broker state never leaks between rows.
 
 ## Open (next)
 
-1. Criterion 5: host-key and `ssh-agent` behavior against a real
-   `known_hosts`, since Mitogen drives the OpenSSH binary rather than
-   Paramiko's in-process transport.
-2. The rest of criterion 4: `read-only /tmp` and full-disk fixtures—the
+1. The rest of criterion 4: `read-only /tmp` and full-disk fixtures—the
    plan names three degraded targets and only no-Python has run.
-3. N=5000: the flat thread count makes Mitogen the plausible candidate for
+2. N=5000: the flat thread count makes Mitogen the plausible candidate for
    the size the Paramiko thread ceiling blocked. The 2000 row above is the
    first step on that ladder; target memory (36.9 GB at 2000) extrapolates
    to ~92 GB at 5000 on this host's 62 GB, so the target interpreter
    footprint—not the control node—becomes the wall before the thread
    count does (**Inference:** linear extrapolation, never measured).
+3. Real-network run: every number here is loopback. The baseline's own
+   open list calls for one real-cluster run; no inventory exists in this
+   environment, so it stays yours to schedule.
