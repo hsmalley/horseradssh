@@ -1,6 +1,6 @@
 """
-NetTest Module
-==============
+RadSSH API Sample
+=================
 
 Use RadSSH API to connect to several hosts, run 'hostname',
 and report on any issues via syslog and stdout.

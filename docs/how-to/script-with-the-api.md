@@ -20,6 +20,8 @@ finally:
     cluster.close_connections()
 ```
 
+`api_sample/hostname.py` in the repository is a fuller template. It reports connection status and per-host results, logs failures to syslog, and reads the password from `RADSSH_PASSWORD` or a no-echo prompt.
+
 The `Cluster` object is the main entry point. It owns:
 
 - SSH connections (one per host)
