@@ -169,17 +169,22 @@ cost. Three runs; ranges below.
 - End-to-end for a fresh session (connect + 10 steps): Paramiko
   8.2-8.3 s against Mitogen 13.0-13.3 s. **Paramiko still wins the one
   remediation that starts by connecting.**
+- **The crossover is measured, not extrapolated** (30-step run, same
+  fleet, two runs): Mitogen's cumulative wall crosses Paramiko's at
+  **step 21-22** and stays ahead—15.008 against 19.156 s, and 15.099
+  against 18.846 s by step 30. Both sides returned 30000/30000.
+- The slopes hold flat through 30 steps: steps 11-30 average
+  0.0908-0.0931 s for Mitogen against 0.5293-0.5447 s for Paramiko—no
+  drift as the session acts longer (verified to 30 steps; past that,
+  unmeasured).
 
 **Inference, labeled:**
 
-- Break-even on a held connection lands near **18 steps**: Mitogen pays
-  8.0 s more to connect and saves ~0.45 s per warm step (8.0 / 0.45 ≈
-  18). Linear extrapolation from the measured slopes; never run past 10
-  steps.
 - The plan's hypothesis holds in direction—Mitogen wins the remediation
-  and the margin grows with step count—but only if the connection
-  outlives one runbook. A workflow where every action opens a fresh
-  connection never reaches the crossover.
+  and the margin grows with step count—but the win only starts at step
+  ~21, so it needs a session that keeps acting on the same hosts. A
+  workflow where every action opens a fresh connection never reaches the
+  crossover.
 - **Opinion:** the kill criterion doesn't fire—step 3 shows a material
   win on its own terms. What it rules out is Mitogen as a drop-in
   replacement for the parallel shell: its case is a persistent control
@@ -256,8 +261,9 @@ of that buys anything yet—criterion 3 still has to.
   scalability. If the workload is one command per host per session,
   Paramiko wins on both axes measured here. Criterion 3 has since run
   (below): on a held connection the per-step cost flips to 0.096 s
-  against Paramiko's 0.548 s, so the workload question—how many steps a
-  session actually runs—is the whole decision.
+  against Paramiko's 0.548 s (measured crossover at step 21-22), so the
+  workload question—how many steps a session actually runs—is the whole
+  decision.
 - **Inference:** the flat ~36-thread ceiling is the strongest signal so far
   for very large fleets, since the Paramiko baseline's 10000-host attempt
   was blocked by its thread count. Never measured with Mitogen above 1000.
@@ -271,7 +277,7 @@ of that buys anything yet—criterion 3 still has to.
 WITH_PYTHON=1 ./benchmarks/sshd_fleet.sh up 1000
 uv run python benchmarks/mitogen_spike.py --mode stream
 uv run python benchmarks/mitogen_spike.py --mode fanout --counts 10 100 500 1000
-uv run python benchmarks/mitogen_spike.py --mode remediate --steps 10
+uv run python benchmarks/mitogen_spike.py --mode remediate --steps 30  # pins the crossover
 ./benchmarks/sshd_fleet.sh down
 
 # Criterion 4: the default image ships no python3 on purpose.
@@ -289,9 +295,8 @@ worker process so broker state never leaks between rows.
 1. Criterion 5: host-key and `ssh-agent` behavior against a real
    `known_hosts`, since Mitogen drives the OpenSSH binary rather than
    Paramiko's in-process transport.
-2. Past 10 steps: the ~18-step crossover is extrapolated, not measured.
-   The harness caps at `REMEDIATION_STEPS` (10); a longer scripted run
-   would pin the number the session-length decision needs.
+2. The rest of criterion 4: `read-only /tmp` and full-disk fixtures—the
+   plan names three degraded targets and only no-Python has run.
 3. N=5000: the flat thread count makes Mitogen the plausible candidate for
    the size the Paramiko thread ceiling blocked. The 2000 row above is the
    first step on that ladder; target memory (36.9 GB at 2000) extrapolates

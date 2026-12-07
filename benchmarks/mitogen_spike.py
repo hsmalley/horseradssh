@@ -470,7 +470,9 @@ def _remediate_paramiko(count, steps, opts):
 
 def measure_remediate(count, opts):
     """Criterion 3: both back ends, same fleet, same steps, barrier semantics."""
-    steps = REMEDIATION_STEPS[: opts.steps]
+    # Past 10 the idempotent script cycles (re-running a runbook), so --steps
+    # 30 measures one session that acts three times over, not 30 new actions.
+    steps = tuple(REMEDIATION_STEPS[i % len(REMEDIATION_STEPS)] for i in range(opts.steps))
     return {
         "mode": "remediate",
         "n": count,
@@ -560,7 +562,7 @@ def main():
         "--steps",
         type=int,
         default=10,
-        help=f"remediation steps to run (capped at {len(REMEDIATION_STEPS)})",
+        help=f"remediation steps to run; past {len(REMEDIATION_STEPS)} the idempotent script cycles",
     )
     parser.add_argument("--worker", type=int, default=None, help=argparse.SUPPRESS)
     parser.add_argument("--worker-mode", default=None, help=argparse.SUPPRESS)
