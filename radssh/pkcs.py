@@ -249,7 +249,13 @@ def main(args: list[str]) -> None:
             keypath = x[6:]
             pkcs = PKCS_OAEP(keypath, oaep_hash=oaep_hash)
         else:
-            result = pkcs.encrypt(x) if encoding_mode else pkcs.decrypt(x)
+            try:
+                result = pkcs.encrypt(x) if encoding_mode else pkcs.decrypt(x)
+            except PKCSError as e:
+                # One bad operand must not end this diagnostic CLI with a
+                # bare traceback: report it and keep going (the hint is --key=)
+                print(f"[{x}] -> [FAILED: {e}]")
+                continue
             if encoding_mode or show_plaintext:
                 print(f"[{x}] -> [{result}]")
             else:
