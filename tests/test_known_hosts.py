@@ -1455,3 +1455,27 @@ def test_conditional_add_accept_all_arms_the_unconditional_flag(monkeypatch):
     assert hosts.conditional_add("h.test", key) is True
     assert kh.unconditional_add is True
     assert hosts._lines == [_plain_line(key)]
+
+
+def test_add_returns_an_entry_holding_what_it_added():
+    # Purpose oracle: add() hands the new entry back for callers to compare
+    # or store; a return that drops the key would poison later host-key checks.
+    key = paramiko.RSAKey.generate(2048)
+    entry = KnownHosts().add("added.test", key)
+    assert entry.hostnames == ["added.test"]
+    assert entry.key.get_base64() == key.get_base64()
+
+
+def test_wildcard_match_treats_brackets_as_literal_characters():
+    # Claims oracle: the docstring promises '*' and '?' patterns, so brackets
+    # in a pattern are literal name characters, not a character class.
+    assert HostKeyEntry.wildcard_match("db[1].example.org", "db[1].example.org")
+    assert not HostKeyEntry.wildcard_match("db1.example.org", "db[1].example.org")
+    assert HostKeyEntry.wildcard_match("x]y.example.org", "x]y.example.org")
+
+
+def test_wildcard_match_star_and_question_are_wildcards():
+    # Claims oracle: the docstring names '*' and '?' as the wildcards.
+    assert HostKeyEntry.wildcard_match("web1.example.org", "*.example.org")
+    assert HostKeyEntry.wildcard_match("web1.example.org", "web?.example.org")
+    assert not HostKeyEntry.wildcard_match("web10.example.org", "web?.example.org")

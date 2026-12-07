@@ -219,3 +219,36 @@ def test_main_reports_failed_operands_without_a_traceback(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "[AAAA] -> [FAILED:" in out
     assert "[BBBB] -> [FAILED:" in out
+
+
+def test_main_roundtrips_a_value_through_the_selected_key(pem_keys, capsys):
+    # History oracle: main() takes operands as plaintext in encrypt mode and
+    # base64 ciphertext after -d, per its docstring. Purpose oracle: the CLI
+    # round-trips a value through the selected key and OAEP hash.
+    import radssh.pkcs as pkcs_mod
+
+    private_pem, _public = pem_keys
+    pkcs_mod.main([f"--key={private_pem}", "--sha256", PLAINTEXTS[0]])
+    encrypted = capsys.readouterr().out.rsplit("] -> [", 1)[-1].rstrip("]\n")
+    pkcs_mod.main([f"--key={private_pem}", "--sha256", "-d", "--show", encrypted])
+    assert f"-> [{PLAINTEXTS[0]}]" in capsys.readouterr().out
+
+
+def test_main_uses_the_default_key_under_home(monkeypatch, capsys, tmp_path):
+    # History oracle: main() documents ~/.ssh/id_rsa as the default key.
+    # Purpose oracle: that default resolves through HOME to a usable key.
+    import radssh.pkcs as pkcs_mod
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # expanduser on Windows
+    (tmp_path / ".ssh").mkdir()
+    private, _public = _write_keys(
+        tmp_path / ".ssh",
+        encryption=serialization.NoEncryption(),
+        priv_format=serialization.PrivateFormat.TraditionalOpenSSL,
+    )
+    pkcs_mod.main([PLAINTEXTS[1]])
+    out = capsys.readouterr().out
+    assert f"Using RSA keyfile: [{private}]" in out
+    assert f"[{PLAINTEXTS[1]}] -> [" in out
+    assert "FAILED" not in out
