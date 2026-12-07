@@ -841,6 +841,82 @@ def _sftp_result():
     return ssh.sftp_thread("alpha", _FakeSFTPTransport(), "/tmp/thing", attrs=attrs)
 
 
+def test_cluster_sftp_routes_each_session_type_to_its_transfer_path(monkeypatch):
+    # Purpose: file transfer crosses back ends. A live paramiko transport
+    # transfers in place; a live session without SFTP (the mitogen back
+    # end) dials paramiko per host - paramiko stays the transfer floor
+    # regardless of transport_backend - and a parked failure stays
+    # silently skipped. History: the isinstance check skipped every
+    # non-paramiko session with no message, so *sftp/*push on a mitogen
+    # cluster moved zero files and said nothing.
+    class _LiveSession:
+        def is_active(self):
+            return True
+
+        def is_authenticated(self):
+            return True
+
+    live = _FakeTransport()
+    dials = []
+    session = _LiveSession()
+    transfers = []
+    closes = []
+
+    def dial(host, conn, auth, sshconfig):
+        dials.append((host, conn))
+        return session
+
+    monkeypatch.setattr(ssh, "connection_worker", dial)
+
+    def transfer(host, t, src, dst, attrs):
+        transfers.append((host, t))
+        return ssh.CommandResult(
+            command=src, return_code=0, status="*** Complete ***", stdout=b"", stderr=b""
+        )
+
+    monkeypatch.setattr(ssh, "sftp_thread", transfer)
+    monkeypatch.setattr(ssh, "close_connection", closes.append)
+
+    cluster = ssh.Cluster([], defaults={"ssh_config": ""})
+    cluster.connections = {
+        "alpha.test": live,
+        "beta.test": _LiveSession(),
+        "gamma.test": Exception("Failed to connect/Ctrl-C"),
+    }
+    cluster.host_specs = {
+        "alpha.test": "192.0.2.10",
+        "beta.test": "192.0.2.11",
+        "gamma.test": "192.0.2.12",
+    }
+
+    result = cluster.sftp("/tmp/src", "/tmp/dst")
+
+    # Only the non-paramiko session dialed, with its original spec
+    assert dials == [("beta.test", "192.0.2.11")]
+    by_host = dict(transfers)
+    assert set(by_host) == {"alpha.test", "beta.test"}  # gamma skipped, not attempted
+    assert by_host["alpha.test"] is live  # the live transport transferred in place
+    assert by_host["beta.test"] is session
+    assert closes == [session]  # the one-shot dial closed after the put
+    assert sorted(result) == ["alpha.test", "beta.test"]
+
+
+def test_a_failed_transfer_dial_reports_instead_of_silencing_the_host(monkeypatch):
+    # Purpose: the dial is a full connect, and its failure becomes this
+    # host's job failure - shown by sftp's existing EXCEPTION path - not a
+    # silent skip. With nothing dialed, there is nothing to close.
+    def boom(host, conn, auth, sshconfig):
+        raise OSError("connection refused")
+
+    closes = []
+    monkeypatch.setattr(ssh, "connection_worker", boom)
+    monkeypatch.setattr(ssh, "close_connection", closes.append)
+
+    with pytest.raises(OSError, match="connection refused"):
+        ssh.sftp_dial_thread("huey.test", "192.0.2.10", None, {}, "/tmp/src")
+    assert closes == []
+
+
 def test_sftp_thread_reports_bytes():
     # sftp_thread returns str in a bytes field: the str crashes
     # log_result (_tagged_lines splits on b"\n") and every output-scanning

@@ -39,6 +39,26 @@ def test_remote_completion_survives_a_missing_parent_directory():
     assert handler.complete_remote_path("/no/such/dir/ab", "", 0) is None
 
 
+def test_remote_path_completion_names_a_live_session_without_sftp(capsys):
+    # Purpose: on the mitogen back end every session is live but none is
+    # paramiko - "No authenticated connections" named the wrong condition
+    # for a cluster that was fully connected.
+    class _Live:
+        def is_active(self):
+            return True
+
+        def is_authenticated(self):
+            return True
+
+    handler = _handler(cluster=SimpleNamespace(connections={"h1": _Live()}))
+
+    assert handler.complete_remote_path("", "", 0) is None
+
+    out = capsys.readouterr().out
+    assert "needs a paramiko session" in out
+    assert "No authenticated connections" not in out
+
+
 def test_local_completion_survives_a_missing_parent_directory():
     handler = _handler()
     # Pre-fix: os.listdir raised the same way as the remote path

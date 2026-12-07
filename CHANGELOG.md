@@ -4,6 +4,42 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+- **File transfer crosses to a `mitogen` session:** `Cluster.sftp` used to
+  skip every non-paramiko session silently, so `*sftp`/`*push`/`*tar` on a
+  `mitogen` cluster moved zero files and said nothing (the characterization
+  test even called those hosts unreachable). A live session without SFTP now
+  dials paramiko per host - the same per-host fallback a tunneled socket
+  takes - through the normal connect path (host keys, `ssh_config`,
+  authfile), closing the one-shot transport after the put, and a failed dial
+  lands as that host's job failure in the report instead of silence; parked
+  failures and sockets keep skipping. `*propagate`'s source fetch takes the
+  same dial (its old guard called a live `mitogen` host "has no authenticated
+  connection" - the wrong condition) and closes what it dialed, never what
+  it borrowed. Remote path completion names the real condition too:
+  "needs a paramiko session (`transport_backend=mitogen`)" instead of "No
+  authenticated connections" against a fully connected cluster. The config
+  comment and the settings row now say what happens: transfer dials paramiko
+  per host. The design went to the System One classifier (`clef:cloud`): the
+  per-host dial beat building Mitogen's FileService transfer at 0.96, reuse
+  over new surface with no measured case for bulk bytes. Six tests pin the
+  three session shapes, the dial failure, the completion message, and the
+  three `*propagate` paths. Live evidence: a `transport_backend=mitogen`
+  shell against a 2-host `WITH_PYTHON` fleet landed identical content on
+  both hosts through `*sftp` and `*propagate`, with the exec marker after;
+  the one EXCEPTION was the fixture's documented shared-filesystem
+  confirm-stat race (one container behind every port), which plain paramiko
+  hits too. `star_sweep`: 45 passed, 0 failed, 1 skipped. Suite: 830 passed.
+
+- **The optional Mitogen back end item closes:** exec + streaming, the
+  session-introspection seam, the exit-path teardown with all four
+  acceptance criteria ticked, and now file transfer. The last open scope
+  retires instead of queues: Mitogen's own `sudo`/`via`/`kubectl` Router
+  methods stay unused - local `sudo` doesn't apply to remote fleet targets,
+  jumping is RadSSH's own jumpbox, and kubectl was the retired planning
+  tree's deferred Kubernetes item (the classifier agreed at 0.97).
+  `docs/TODO.md` keeps only the second-round mutation survivors; the
+  decision record stays on the migration and roadmap page.
+
 - **The session-introspection seam opens at its one paramiko-shaped step:**
   the sixth `TransportBackend` operation is `apply_force_tty`.
   `update_connections` used to run the force_tty arm inline against every

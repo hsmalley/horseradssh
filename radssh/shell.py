@@ -410,7 +410,18 @@ class radssh_tab_handler:
             else:
                 # Leave the choice list empty: readline ends the completion
                 # round on IndexError/None instead of a completer traceback
-                print("No authenticated connections")
+                if any(
+                    ssh.is_session(t) and not isinstance(t, paramiko.Transport)
+                    for t in self.cluster.connections.values()
+                ):
+                    # A live session without SFTP (the mitogen back end):
+                    # dialing paramiko per Tab would cost a handshake per
+                    # keystroke
+                    print(
+                        "Remote path completion needs a paramiko session (transport_backend=mitogen)"
+                    )
+                else:
+                    print("No authenticated connections")
                 return None
             s = t.open_sftp_client()
             try:

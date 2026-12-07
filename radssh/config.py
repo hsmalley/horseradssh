@@ -107,8 +107,9 @@ keepalive=180
 # Transport back end for this session: paramiko (the default and the floor
 # for everything) or mitogen (the optional, measured opt-in: exec +
 # streaming past the command crossover, needs pip install
-# 'horseradssh[mitogen]' and a python3 on each target). File transfer,
-# *tty shells, and the sudo/via/kubectl methods stay on paramiko either way.
+# 'horseradssh[mitogen]' and a python3 on each target). File transfer dials
+# paramiko per host, *tty shells stay paramiko's, and mitogen's own
+# sudo/via/kubectl connection methods are unused either way.
 transport_backend=paramiko
 # Suffix search list for *auth re-dials when a hostname doesn't resolve
 domains=

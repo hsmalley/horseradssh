@@ -13,8 +13,9 @@
 Paramiko (radssh.ssh.ParamikoBackend) stays the default and the floor for
 everything. This back end is the per-session opt-in for workloads past the
 measured crossover (see docs/explanation/migration-and-roadmap.md), scoped
-to exec + streaming: file transfer, *tunnel's own channels, force_tty
-shells, and the sudo/via/kubectl methods stay paramiko's.
+to exec + streaming: file transfer dials paramiko per host, *tunnel's
+own channels and force_tty shells stay paramiko's, and Mitogen's own
+sudo/via/kubectl connection methods are unused.
 
 Opt in with `transport_backend=mitogen` (config) or
 `Cluster(backend=MitogenBackend())` (API). It needs the optional dependency

@@ -8,12 +8,15 @@ clobber the script run's last_result.
 """
 
 import hashlib
+import threading
 from contextlib import contextmanager
 from types import SimpleNamespace
 
+import paramiko
 import pytest
 
 import radssh.plugins.sftp as sftp_plugin
+import radssh.ssh as ssh
 from radssh.dispatcher import JobSummary
 from radssh.ssh import CommandResult
 
@@ -147,6 +150,115 @@ def test_host_skipped_by_put_is_unreachable(script, capsys):
     out = capsys.readouterr().out
     assert "h2: unreachable" in out
     assert "1 ok, 0 failed, 1 unreachable" in out
+
+
+class _LiveSession:
+    """Live non-paramiko session: the mitogen back end's shape."""
+
+    def is_active(self):
+        return True
+
+    def is_authenticated(self):
+        return True
+
+
+class _SFTPClient:
+    def __init__(self):
+        self.closed = False
+
+    def get(self, path, local):
+        pass
+
+    def stat(self, path):
+        return SimpleNamespace(st_mode=0o644, st_uid=0, st_gid=0, st_size=4)
+
+    def close(self):
+        self.closed = True
+
+
+def test_propagate_fetch_dials_paramiko_for_a_live_non_paramiko_source(monkeypatch, capsys):
+    # Purpose: *propagate's source fetch takes the same per-host fallback
+    # cluster.sftp does. History: the isinstance guard printed "has no
+    # authenticated connection" for a live mitogen session - the wrong
+    # condition on a host that was up and reachable.
+    client = _SFTPClient()
+    dials = []
+    closes = []
+    dialed_transport = SimpleNamespace(open_sftp_client=lambda: client)
+
+    def dial(host, conn, auth, sshconfig):
+        dials.append((host, conn))
+        return dialed_transport
+
+    monkeypatch.setattr(ssh, "connection_worker", dial)
+    monkeypatch.setattr(ssh, "close_connection", closes.append)
+
+    put = []
+    cluster = SimpleNamespace(
+        connections={"h1": _LiveSession()},
+        host_specs={"h1": "192.0.2.10"},
+        auth=object(),
+        get_ssh_config=lambda label, spec=None: {},
+        locate=lambda name: "h1",
+        sftp=lambda src, dst, attrs=None: put.append((dst, attrs)),
+    )
+
+    sftp_plugin.propagate_file(cluster, None, "*propagate", "h1:/etc/motd")
+
+    out = capsys.readouterr().out
+    assert "Fetching master copy" in out and "Pushing master copy" in out
+    assert dials == [("h1", "192.0.2.10")]
+    assert put and put[0][0] == "/etc/motd"
+    assert closes == [dialed_transport]  # the one-shot dial closed
+    assert client.closed
+
+
+def test_propagate_fetches_from_a_live_paramiko_source_without_dialing(monkeypatch):
+    # Purpose: the reworked close path must not change the original one -
+    # a live paramiko source transfers in place, borrowed, never dialed.
+    client = _SFTPClient()
+    dials = []
+    monkeypatch.setattr(ssh, "connection_worker", lambda *args: dials.append(args))
+
+    class _Live(paramiko.Transport):
+        def __init__(self):
+            threading.Thread.__init__(self)
+
+        def is_authenticated(self):
+            return True
+
+        def open_sftp_client(self):
+            return client
+
+    put = []
+    cluster = SimpleNamespace(
+        connections={"h1": _Live()},
+        locate=lambda name: "h1",
+        sftp=lambda src, dst, attrs=None: put.append(dst),
+    )
+
+    sftp_plugin.propagate_file(cluster, None, "*propagate", "h1:/etc/motd")
+
+    assert dials == []  # the live transport was borrowed, not redialed
+    assert put == ["/etc/motd"]
+    assert client.closed
+
+
+def test_propagate_refuses_a_parked_failure_by_name(monkeypatch, capsys):
+    # Purpose: a failed connect parks an Exception - refuse by name rather
+    # than raising AttributeError out of open_sftp_client(), and never
+    # dial for a host the cluster already failed to reach.
+    monkeypatch.setattr(
+        ssh, "connection_worker", lambda *args: pytest.fail("must not dial a parked failure")
+    )
+    cluster = SimpleNamespace(
+        connections={"h1": Exception("Failed to connect/Ctrl-C")},
+        locate=lambda name: "h1",
+    )
+
+    sftp_plugin.propagate_file(cluster, None, "*propagate", "h1:/etc/motd")
+
+    assert "has no authenticated connection" in capsys.readouterr().out
 
 
 def test_disabled_hosts_are_never_targeted(script, capsys):

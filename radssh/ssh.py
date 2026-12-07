@@ -797,6 +797,30 @@ def sftp_thread(
     )
 
 
+def sftp_dial_thread(
+    host: str,
+    conn: Any,
+    auth: AuthManager,
+    sshconfig: dict[str, Any],
+    srcfile: str,
+    dstfile: str | None = None,
+    attrs: Any = None,
+) -> CommandResult:
+    """sftp_thread over a one-shot paramiko dial.
+
+    For a host whose live session is a back end without SFTP (the mitogen
+    path): paramiko stays the transfer floor regardless of
+    transport_backend, so the transfer takes the normal connect path -
+    host keys, ssh_config, authfile - and closes it on every path after
+    the put. A failed dial reports as this job's failure, not silence.
+    """
+    t = connection_worker(host, conn, auth, sshconfig)
+    try:
+        return sftp_thread(host, t, srcfile, dstfile, attrs)
+    finally:
+        close_connection(t)
+
+
 def close_connection(t: Any, signoff: str = "") -> None:
     """Close Paramiko transport connections"""
     if isinstance(t, paramiko.Transport):
@@ -1889,9 +1913,28 @@ class Cluster:
             t = self.connections[k]
             if k in self.disabled:
                 continue
-            if not isinstance(t, paramiko.Transport) or not t.is_authenticated():
+            if isinstance(t, paramiko.Transport) and t.is_authenticated():
+                job = self.dispatcher.submit(sftp_thread, k, t, src, dst, attrs)
+            elif is_session(t) and not isinstance(t, paramiko.Transport):
+                # A live session without SFTP (the mitogen back end):
+                # transfer dials paramiko per host - the same per-host
+                # fallback a tunneled socket already takes
+                spec = self.host_specs.get(k)
+                job = self.dispatcher.submit(
+                    sftp_dial_thread,
+                    k,
+                    spec,
+                    self.auth,
+                    self.get_ssh_config(k, spec),
+                    src,
+                    dst,
+                    attrs,
+                )
+            else:
+                # Parked failure, tunnel socket, or a transport that never
+                # authenticated: unreachable, skipped as before
                 continue
-            self.pending[self.dispatcher.submit(sftp_thread, k, t, src, dst, attrs)] = k
+            self.pending[job] = k
         total = len(self.pending)
 
         result = {}

@@ -50,6 +50,7 @@ from typing import Any
 
 import paramiko
 
+from radssh import ssh
 from radssh.plugins import StarCommand
 from radssh.results import HostResult
 
@@ -221,17 +222,34 @@ def propagate_file(cluster: Any, logdir: str | None, cmd: str, *args: str) -> No
         print(f"Fetching master copy of {path} from [{source_host}]")
         # Here, we don't care if the source node is enabled or not, grab the file content regardless
         t = cluster.connections[source_host]
+        one_shot = False
         if not (isinstance(t, paramiko.Transport) and t.is_authenticated()):
-            # A failed connect parks an Exception here: refuse by name
-            # instead of raising AttributeError out of open_sftp_client()
-            print(f"Host [{source_host}] has no authenticated connection - nothing to propagate")
-            return
-        s = t.open_sftp_client()
+            if ssh.is_session(t) and not isinstance(t, paramiko.Transport):
+                # Live session without SFTP (the mitogen back end): the
+                # source fetch dials paramiko once, the same per-host
+                # fallback cluster.sftp takes for its targets
+                spec = cluster.host_specs.get(source_host)
+                t = ssh.connection_worker(
+                    source_host, spec, cluster.auth, cluster.get_ssh_config(source_host, spec)
+                )
+                one_shot = True
+            else:
+                # A failed connect parks an Exception here: refuse by name
+                # instead of raising AttributeError out of open_sftp_client()
+                print(
+                    f"Host [{source_host}] has no authenticated connection - nothing to propagate"
+                )
+                return
+        s = None
         try:
+            s = t.open_sftp_client()
             s.get(path, tempname)
             attrs = s.stat(path)
         finally:
-            s.close()
+            if s is not None:
+                s.close()
+            if one_shot:
+                ssh.close_connection(t)
         # Now use cluster.sftp directly to push out the file, including the saved attrs
         print("Pushing master copy to remote hosts...")
         cluster.sftp(tempname, path, attrs)
