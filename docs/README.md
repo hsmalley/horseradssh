@@ -42,9 +42,3 @@ The checkable parts of that guide run as a linter on every commit. `.vale.ini` w
 [PlainLanguage](https://github.com/vale-cli/PlainLanguage) runs last as the fallback for the plain-language checks no other style makes: noun stacks, jargon, simple words. Every rule it ships is suggestion- or warning-tier, so it can never block a commit. The rules that would double-report a style already in the list are off, and so is the one that rejects FAQ pages—`docs/reference/faq.md` is a deliberate, indexed page. Each reason is in `.vale.ini`.
 
 Domain terms the spell checker must accept live in `styles/config/vocabularies/RadSSH/accept.txt`. The filler this page bans lives beside it in `reject.txt`, where Vale reports every occurrence as an error—that rule gates `make lint` too. Deviations from the guide need a stated reason in `.vale.ini`.
-
-## Legacy material: The Sphinx tree (removed)
-
-The legacy Sphinx tree was removed in the HorseradSSH fork. The Markdown under
-`docs/tutorials/`, `docs/how-to/`, `docs/reference/`, and `docs/explanation/`
-is the primary source of truth.
