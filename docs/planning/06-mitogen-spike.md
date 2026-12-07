@@ -27,8 +27,8 @@ through `benchmarks/mitogen_spike.py`,
 - **Criterion 5—host keys and `ssh-agent`:** does the OpenSSH-binary
   path trust and authenticate differently from the in-process transport?
 
-Still open inside criterion 4: only the no-Python fixture has run;
-`read-only /tmp` and full disk remain.
+Still open: nothing inside the five criteria—see the open list at the
+bottom for what runs beyond them.
 
 ## Phase A—streaming gate: Pass
 
@@ -105,6 +105,36 @@ future back end:
 - **Opinion:** the fallback must be per-host, not per-run—a mixed fleet
   (some hosts with Python, some without) should run the runbook natively on
   the degraded hosts and through the interpreter on the rest.
+
+### Criterion 4's other fixtures: Read-only /tmp, full disk
+
+`benchmarks/degraded_spike.py` against two fleets built from the Python
+image with `EXTRA_MOUNTS` (the harness gained `FLEET_NAME` and
+`EXTRA_MOUNTS` for this):
+
+| Fixture                                   | Mitogen                          | Paramiko  |
+| ----------------------------------------- | -------------------------------- | --------- |
+| read-only `/tmp` (bind, `ro`)             | `true` rc=0; write rc=1 (EROFS)  | identical |
+| 4 KB tmpfs on `/tmp` (full-disk stand-in) | `true` rc=0; write rc=1 (ENOSPC) | identical |
+
+**Verified facts:**
+
+- 5/5 checks per fixture: python3 present (sanity), both back ends
+  connect and run `true` with rc 0, and the 100 KB write probe
+  _executes_ and fails at the filesystem with rc 1—the transport is
+  unaffected, the filesystem is what's degraded.
+- **Mitogen's bootstrap needs no writable `/tmp`:** it connects and
+  runs with `/tmp` read-only and with it 100% full (ENOSPC confirmed
+  from inside the container before each run).
+- Across all three fixtures, the only condition that removes a back end
+  is a missing Python, and it removes only Mitogen's.
+
+**Honesty note (verified fixture properties):** "full disk" is a 4 KB
+tmpfs mounted on `/tmp`. A completely full root filesystem was never
+simulated—rootless podman's container overlay sits on this host's disk,
+and filling it would fill the machine. Each fixture was confirmed
+degraded from inside before the checks ran (`touch` → "Read-only file
+system"; 100 KB write → "No space left on device").
 
 ## Criterion 5—host keys and ssh-agent: Parity, different diagnostics
 
@@ -337,6 +367,14 @@ uv run python benchmarks/mitogen_spike.py --mode stream
 uv run python benchmarks/mitogen_spike.py --mode fanout --counts 10 100 500 1000
 uv run python benchmarks/mitogen_spike.py --mode remediate --steps 30  # pins the crossover
 uv run python benchmarks/hostkey_agent_spike.py                        # criterion 5, 16 checks
+
+# Criterion 4's other fixtures (full commands in degraded_spike.py):
+FLEET_NAME=horseradssh-tmp-ro WITH_PYTHON=1 \
+  EXTRA_MOUNTS="-v /tmp/horseradssh-bench/rotmp:/tmp:ro" \
+  ./benchmarks/sshd_fleet.sh up 5 23000
+uv run python benchmarks/degraded_spike.py --port 23000 --fixture tmp-ro
+FLEET_NAME=horseradssh-tmp-ro ./benchmarks/sshd_fleet.sh down   # same for
+# tmp-full with EXTRA_MOUNTS="--tmpfs /tmp:size=4096"
 ./benchmarks/sshd_fleet.sh down
 
 # Criterion 4: the default image ships no python3 on purpose.
@@ -351,14 +389,12 @@ worker process so broker state never leaks between rows.
 
 ## Open (next)
 
-1. The rest of criterion 4: `read-only /tmp` and full-disk fixtures—the
-   plan names three degraded targets and only no-Python has run.
-2. N=5000: the flat thread count makes Mitogen the plausible candidate for
+1. N=5000: the flat thread count makes Mitogen the plausible candidate for
    the size the Paramiko thread ceiling blocked. The 2000 row above is the
    first step on that ladder; target memory (36.9 GB at 2000) extrapolates
    to ~92 GB at 5000 on this host's 62 GB, so the target interpreter
    footprint—not the control node—becomes the wall before the thread
    count does (**Inference:** linear extrapolation, never measured).
-3. Real-network run: every number here is loopback. The baseline's own
+2. Real-network run: every number here is loopback. The baseline's own
    open list calls for one real-cluster run; no inventory exists in this
    environment, so it stays yours to schedule.

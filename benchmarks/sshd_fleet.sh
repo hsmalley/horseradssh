@@ -14,6 +14,11 @@
 # python3 out on purpose: a target with no Python is the degraded-host
 # fixture the transport evaluation calls for, and it must stay pristine.
 #
+# FLEET_NAME runs a second fleet alongside the first (distinct ports too).
+# EXTRA_MOUNTS adds podman run flags for the degraded fixtures from the same
+# doc, e.g. EXTRA_MOUNTS="-v /path/rotmp:/tmp:ro" or
+# EXTRA_MOUNTS="--tmpfs /tmp:size=4096".
+#
 # TEST HARNESS ONLY. The container sshd runs StrictModes=no, the harness
 # connects with StrictHostKeyChecking=no and PasswordAuthentication=no, and
 # every key is a throwaway created on first "up" (private key 0600, never in
@@ -21,7 +26,7 @@
 # None of this configuration belongs anywhere outside a local benchmark.
 set -euo pipefail
 
-NAME="horseradssh-fleet"
+NAME="${FLEET_NAME:-horseradssh-fleet}"
 WITH_PYTHON="${WITH_PYTHON:-0}"
 if [ "$WITH_PYTHON" = "1" ]; then
     # Separate tag so the no-Python image stays cached and uncontaminated;
@@ -107,6 +112,9 @@ podman rm -f "$NAME" >/dev/null 2>&1 || true
 # sshd refusing `exec` at the ceiling. 5*count + headroom covers listeners
 # plus either back end, plus in-flight handshakes; pid_max on the host is
 # 4194304, so the ceiling is a safety net, not a budget).
+# Unquoted on purpose: EXTRA_MOUNTS is a flag list this shell must split
+# (like $PKGS in the Containerfile above), not one container-side argument.
+# shellcheck disable=SC2086
 podman run -d --name "$NAME" \
     --pids-limit="$((count * 5 + 1024))" \
     --security-opt label=disable \
@@ -114,6 +122,7 @@ podman run -d --name "$NAME" \
     -e BASE_PORT="$base_port" \
     -e COUNT="$count" \
     -p "127.0.0.1:$base_port-$last_port:$base_port-$last_port" \
+    ${EXTRA_MOUNTS:-} \
     "$IMAGE" >/dev/null
 
 echo "waiting for ssh handshakes on $base_port-$last_port ..."

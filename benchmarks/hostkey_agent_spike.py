@@ -87,8 +87,14 @@ def start_agent(workdir):
     return cleanup
 
 
-def mitogen_try(port, check_mode, known_hosts_file=None, identity_file=None):
-    """One connect attempt on the OpenSSH-binary path: (ok, class, detail)."""
+def mitogen_try(port, check_mode, known_hosts_file=None, identity_file=None, command="true"):
+    """One attempt on the OpenSSH-binary path: (ran, class, detail, rc).
+
+    ran=True means the channel came up and the command executed; rc is its
+    return code (nonzero still counts as executed — the degraded-fs probes
+    run commands that are *supposed* to fail). ran=False means refused
+    before any command ran.
+    """
     import mitogen.master
 
     logging.basicConfig(level=logging.CRITICAL)
@@ -124,17 +130,17 @@ def mitogen_try(port, check_mode, known_hosts_file=None, identity_file=None):
         ctx = router.ssh(**kwargs)
         # A connected context is not proof of a working channel: run one
         # command so an auth/bootstrap failure cannot read as success.
-        rc, _ = ctx.call(remote_exec, "true")
-        return (True, None, None) if rc == 0 else (False, "RemoteRc", str(rc))
+        rc, _ = ctx.call(remote_exec, command)
+        return (True, None, None, rc)
     except Exception as error:
-        return (False, type(error).__name__, str(error)[:300])
+        return (False, type(error).__name__, str(error)[:300], None)
     finally:
         broker.shutdown()
         broker.join()
 
 
-def radssh_try(port, strict_mode, known_hosts_file, agent=False):
-    """One connect on RadSSH's own path: (ok, class, detail)."""
+def radssh_try(port, strict_mode, known_hosts_file, agent=False, command="true"):
+    """One attempt on RadSSH's own path: (ran, class, detail, rc)."""
     from radssh import config, ssh
     from radssh.authmgr import AuthManager
 
@@ -167,20 +173,27 @@ def radssh_try(port, strict_mode, known_hosts_file, agent=False):
         try:
             cluster = ssh.Cluster([(label, None)], auth=auth, defaults=defaults)
         except Exception as error:
-            return (False, type(error).__name__, str(error)[:300])
+            return (False, type(error).__name__, str(error)[:300], None)
         try:
             value = cluster.connections.get(label)
             if value is None or not hasattr(value, "is_active"):
                 detail = "" if value is None else f"{type(value).__name__}: {value}"
-                return (False, type(value).__name__ if value is not None else "NoConnection", detail[:300])
+                cls = type(value).__name__ if value is not None else "NoConnection"
+                return (False, cls, detail[:300], None)
             if not value.is_active():
-                return (False, "InactiveConnection", "")
-            results = cluster.run_command("true")
+                return (False, "InactiveConnection", "", None)
+            results = cluster.run_command(command)
             summary = results.get(label)
             if summary is not None and summary.completed:
                 rc = getattr(summary.result, "return_code", 0)
-                return (True, None, None) if rc == 0 else (False, "RemoteRc", str(rc))
-            return (False, "NoResult", "")
+                if rc is None:
+                    # run_command leaves return_code None when the transport
+                    # was never authenticated: the dispatch completed but the
+                    # command never ran remotely. Not an execution.
+                    status = getattr(summary.result, "status", "")
+                    return (False, "NotExecuted", str(status)[:200], None)
+                return (True, None, None, rc)
+            return (False, "NoResult", "", None)
         finally:
             cluster.close_connections()
     finally:
@@ -188,13 +201,14 @@ def radssh_try(port, strict_mode, known_hosts_file, agent=False):
 
 
 def check(check_id, backend, expected, outcome):
-    ok, cls, detail = outcome
-    passed = ok if expected == "connect" else not ok
+    ran, cls, detail, rc = outcome
+    passed = bool(ran and rc == 0) if expected == "connect" else not ran
     return {
         "check": check_id,
         "backend": backend,
         "expected": expected,
-        "connected": ok,
+        "connected": ran,
+        "rc": rc,
         "error_class": cls,
         "detail": detail,
         "pass": passed,
@@ -228,20 +242,36 @@ def main():
 
         # --- host keys, mitogen (OpenSSH binary) -------------------------
         rows.append(
-            check("enforce+correct", "mitogen", "connect",
-                  mitogen_try(opts.port, "enforce", correct_file, identity))
+            check(
+                "enforce+correct",
+                "mitogen",
+                "connect",
+                mitogen_try(opts.port, "enforce", correct_file, identity),
+            )
         )
         rows.append(
-            check("enforce+wrong", "mitogen", "refuse",
-                  mitogen_try(opts.port, "enforce", wrong_file, identity))
+            check(
+                "enforce+wrong",
+                "mitogen",
+                "refuse",
+                mitogen_try(opts.port, "enforce", wrong_file, identity),
+            )
         )
         rows.append(
-            check("enforce+empty", "mitogen", "refuse",
-                  mitogen_try(opts.port, "enforce", empty_file, identity))
+            check(
+                "enforce+empty",
+                "mitogen",
+                "refuse",
+                mitogen_try(opts.port, "enforce", empty_file, identity),
+            )
         )
         rows.append(
-            check("enforce+hashed entry", "mitogen", "connect",
-                  mitogen_try(opts.port, "enforce", hashed_file, identity))
+            check(
+                "enforce+hashed entry",
+                "mitogen",
+                "connect",
+                mitogen_try(opts.port, "enforce", hashed_file, identity),
+            )
         )
         tofu_file = workdir / "known_tofu"
         tofu_file.write_text("")
@@ -260,22 +290,23 @@ def main():
             }
         )
         rows.append(
-            check("accept then enforce", "mitogen", "connect",
-                  mitogen_try(opts.port, "enforce", tofu_file, identity))
+            check(
+                "accept then enforce",
+                "mitogen",
+                "connect",
+                mitogen_try(opts.port, "enforce", tofu_file, identity),
+            )
         )
 
         # --- host keys, radssh (paramiko path) ---------------------------
         rows.append(
-            check("yes+correct", "paramiko", "connect",
-                  radssh_try(opts.port, "yes", correct_file))
+            check("yes+correct", "paramiko", "connect", radssh_try(opts.port, "yes", correct_file))
         )
         rows.append(
-            check("yes+wrong", "paramiko", "refuse",
-                  radssh_try(opts.port, "yes", wrong_file))
+            check("yes+wrong", "paramiko", "refuse", radssh_try(opts.port, "yes", wrong_file))
         )
         rows.append(
-            check("yes+empty", "paramiko", "refuse",
-                  radssh_try(opts.port, "yes", empty_file))
+            check("yes+empty", "paramiko", "refuse", radssh_try(opts.port, "yes", empty_file))
         )
         tofu_p = workdir / "known_tofu_p"
         tofu_p.write_text("")
@@ -294,36 +325,54 @@ def main():
             }
         )
         rows.append(
-            check("accept-new then yes", "paramiko", "connect",
-                  radssh_try(opts.port, "yes", tofu_p))
+            check(
+                "accept-new then yes", "paramiko", "connect", radssh_try(opts.port, "yes", tofu_p)
+            )
         )
         rows.append(
-            check("yes+hashed entry", "paramiko", "connect",
-                  radssh_try(opts.port, "yes", hashed_file))
+            check(
+                "yes+hashed entry", "paramiko", "connect", radssh_try(opts.port, "yes", hashed_file)
+            )
         )
 
         # --- ssh-agent ---------------------------------------------------
         cleanup = start_agent(workdir)
         try:
             rows.append(
-                check("agent-only, no identity file", "mitogen", "connect",
-                      mitogen_try(opts.port, "enforce", correct_file, identity_file=None))
+                check(
+                    "agent-only, no identity file",
+                    "mitogen",
+                    "connect",
+                    mitogen_try(opts.port, "enforce", correct_file, identity_file=None),
+                )
             )
             rows.append(
-                check("agent-only, no identity file", "paramiko", "connect",
-                      radssh_try(opts.port, "yes", correct_file, agent=True))
+                check(
+                    "agent-only, no identity file",
+                    "paramiko",
+                    "connect",
+                    radssh_try(opts.port, "yes", correct_file, agent=True),
+                )
             )
         finally:
             cleanup()
         # Negative control: no agent, no key file. If these "connect", the
         # positive rows above prove nothing.
         rows.append(
-            check("no agent, no key", "mitogen", "refuse",
-                  mitogen_try(opts.port, "enforce", correct_file, identity_file=None))
+            check(
+                "no agent, no key",
+                "mitogen",
+                "refuse",
+                mitogen_try(opts.port, "enforce", correct_file, identity_file=None),
+            )
         )
         rows.append(
-            check("no agent, no key", "paramiko", "refuse",
-                  radssh_try(opts.port, "yes", correct_file, agent=True))
+            check(
+                "no agent, no key",
+                "paramiko",
+                "refuse",
+                radssh_try(opts.port, "yes", correct_file, agent=True),
+            )
         )
 
     document = {
