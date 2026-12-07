@@ -1,4 +1,4 @@
-"""Jumpbox route targets (review M4): a destination written host:2200 must
+"""Jumpbox route targets: a destination written host:2200 must
 dial port 2200 through the jump, not lose the port to a hardcoded 22."""
 
 import socket

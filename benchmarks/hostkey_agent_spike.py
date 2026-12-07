@@ -1,4 +1,4 @@
-"""Criterion 5 spike: host-key and ssh-agent behavior (06-mitogen-spike.md).
+"""Host-key and ssh-agent behavior spike.
 
 Behavior checks, not timing: every row asserts one expectation against one
 oracle (the OpenSSH client semantics RadSSH documents, and mitogen.ssh's own

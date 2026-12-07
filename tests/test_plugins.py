@@ -62,7 +62,7 @@ def test_load_plugin_rejects_non_python_file(tmp_path):
 
 
 def test_genders_plugin_loads_without_the_optional_package(capsys):
-    # F13: module-scope `import genders` failed load_plugin with
+    # A module-scope `import genders` failed load_plugin with
     # ModuleNotFoundError, logged at ERROR on every startup of a default
     # install. The package is not a dependency, so gp.genders is None here;
     # the plugin must import, no-op, and keep its star command registered.

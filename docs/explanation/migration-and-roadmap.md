@@ -19,7 +19,7 @@ HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this
 - ~~`radssh.hostkey` module will be removed.~~ Removed in the HorseradSSH fork. Use `radssh.known_hosts` (already the default).
 - ~~`include_agent` and `include_userkeys` parameters to `AuthManager` will be removed.~~ Removed after 2.0.0. Use `~/.ssh/config` (`IdentitiesOnly`, `IdentityFile`).
 - ~~Sphinx documentation tree will be removed (legacy reStructuredText pages).~~ Removed in the HorseradSSH fork.
-- ~~`install` script will be removed.~~ Removed in Phase 1.
+- ~~`install` script will be removed.~~ Removed in the HorseradSSH fork.
 
 ## 1.1.x and earlier
 
@@ -31,7 +31,7 @@ HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this
 - ~~`netaddr` → `ipaddress`~~ Replaced by the stdlib `ipaddress` module.
 - ~~CI pipeline~~ Delivered: GitHub Actions runs ruff, mypy, and the pytest suite across a Python 3.14/3.15 x Paramiko 4/5 matrix. A packaging check and the full pre-commit hook suite run on every pull request.
 - ~~Mark `hostkey.py` deprecated~~ Warned since 1.1, removed in the fork.
-- ~~Rest of Phase 2~~ Delivered: `*sh` runs `subprocess.run` on an explicit argument list (`$SHELL`, falling back to `bash`), and `KnownHosts.save()` writes 0600. `AuthManager.read_auth_file` refuses a group- or world-accessible authfile on Portable Operating System Interface (POSIX) systems—warning, then the non-fatal skip a missing file gets.
+- ~~Remaining modernization items~~ Delivered: `*sh` runs `subprocess.run` on an explicit argument list (`$SHELL`, falling back to `bash`), and `KnownHosts.save()` writes 0600. `AuthManager.read_auth_file` refuses a group- or world-accessible authfile on Portable Operating System Interface (POSIX) systems—warning, then the non-fatal skip a missing file gets.
 - All modernization items are closed; `CHANGELOG.md` carries the itemized record and `RELEASE_NOTES.md` the release highlights.
 
 ## Deferred work and known gaps
@@ -39,7 +39,7 @@ HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this
 The open-work list (`docs/TODO.md`) holds work in flight. Items that are neither open nor closed live here instead, so a reader sent by a reference page finds a record rather than a dead end.
 
 - **Missing host-key types.** `sk-ecdsa-*` and `sk-ssh-ed25519@openssh.com` lines stay unreadable, and an `@cert-authority` line can't be validated: paramiko ships no key classes for the security-key variants and no CA-signature API. Support waits on paramiko, so nothing is scheduled. [Host key verification](host-key-verification.md) records what each mode does with such a line today.
-- **MCP server.** Wish-listed and deferred (decision D8, recorded 2026-12-02 in the planning tree, retired 2026-12-07 with its history in git): it carries no phase, and whether it ships in-tree or as a separate package stays undecided. `radssh.results.HostResult` is the result model such an agent front end would read.
+- **MCP server.** Wish-listed and deferred (recorded 2026-12-02; the planning page that carried it left the tree 2026-12-07, history in git): it isn't scheduled, and whether it ships in-tree or as a separate package stays undecided. `radssh.results.HostResult` is the result model such an agent front end would read.
 
 ## Compatibility notes
 

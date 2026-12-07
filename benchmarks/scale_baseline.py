@@ -1,4 +1,4 @@
-"""Scale baseline harness for the Paramiko path (Phase 2.4).
+"""Scale baseline harness for the Paramiko path.
 
 Measures, for each N: wall time to establish all connections, wall time for
 one short command to complete on all hosts, peak threads/file descriptors/

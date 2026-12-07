@@ -1,4 +1,4 @@
-"""Criterion 4 fixtures: read-only /tmp and no writable space (06-mitogen-spike.md).
+"""Degraded-target fixtures: read-only /tmp and no writable space.
 
 Records which back ends still execute a command on a degraded target, beyond
 the no-Python fixture the default fleet image already covers. Two checks per

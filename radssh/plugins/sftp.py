@@ -259,7 +259,7 @@ def custom_completer(completer: Any, buffer: str, lead_in: str, text: str, state
 
 star_commands = {
     "*sftp": StarCommand(sftp, min_args=1, tab_completion=custom_completer),
-    # *push is the primary name (feature plan, sequencing step 2); *run keeps working
+    # *push is the primary name; *run keeps working
     "*push": StarCommand(script_file_runner, min_args=1, tab_completion=custom_completer),
     "*run": StarCommand(script_file_runner, min_args=1, tab_completion=custom_completer),
     "*propagate": propagate_file,
