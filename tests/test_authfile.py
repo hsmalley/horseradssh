@@ -1,4 +1,4 @@
-"""AuthFile loading: path handling and permission checks."""
+"""AuthFile loading: path handling, permission checks, and line parsing."""
 
 import getpass
 import os
@@ -12,6 +12,25 @@ from radssh.authmgr import AuthManager, RSAES_OAEP_Text
 from radssh.pkcs import PKCS_OAEP
 
 posix_only = pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+
+
+def _home_with_rsa_key(tmp_path, monkeypatch):
+    """HOME override with a generated ~/.ssh/id_rsa and an empty decoder-ring
+    cache, so PKCS lines decrypt through a key the test owns."""
+    home = tmp_path / "home"
+    (home / ".ssh").mkdir(parents=True)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    keyfile = home / ".ssh" / "id_rsa"
+    keyfile.write_bytes(
+        key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.TraditionalOpenSSL,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+    )
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(RSAES_OAEP_Text, "_decoder_rings", {})
+    return keyfile
 
 
 def _clear_login_env(monkeypatch):
@@ -44,22 +63,8 @@ def test_default_user_keeps_the_documented_env_precedence(monkeypatch):
 def test_pkcs_password_lines_decrypt_with_their_own_hash(tmp_path, monkeypatch):
     # PKCSOAEP256 is the writing type (radssh.pkcs default: SHA-256 OAEP);
     # PKCSOAEP stays decode-only for existing lines (SHA-1, PyCrypto-era
-    # default). One authfile holds both, and both must decrypt — through
-    # the same key the test owns, so HOME points at a generated key and the
-    # class-level decoder-ring cache starts empty
-    home = tmp_path / "home"
-    (home / ".ssh").mkdir(parents=True)
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    keyfile = home / ".ssh" / "id_rsa"
-    keyfile.write_bytes(
-        key.private_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PrivateFormat.TraditionalOpenSSL,
-            encryption_algorithm=serialization.NoEncryption(),
-        )
-    )
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setattr(RSAES_OAEP_Text, "_decoder_rings", {})
+    # default). One authfile holds both, and both must decrypt.
+    keyfile = _home_with_rsa_key(tmp_path, monkeypatch)
 
     modern = PKCS_OAEP(str(keyfile)).encrypt("modern-pw")  # default: sha256
     legacy = PKCS_OAEP(str(keyfile), oaep_hash="sha1").encrypt("legacy-pw")
@@ -156,3 +161,95 @@ def test_unreadable_authfile_logs_an_error(tmp_path, caplog):
     blocker.chmod(0o600)
     AuthManager(default_user="u", auth_file=str(blocker), try_auth_none=False)
     assert any("could not be read" in r.getMessage() for r in caplog.records)
+
+
+def test_two_field_pkcs_line_registers_as_the_default_password(tmp_path, monkeypatch):
+    # Claims (authfile-format.md): "The one-field and two-field forms both
+    # register as default passwords; the three-field form's filter scopes
+    # the entry to matching hosts." A two-field encrypted line landing in
+    # the scoped list instead would try it only on filter matches.
+    keyfile = _home_with_rsa_key(tmp_path, monkeypatch)
+    ciphertext = PKCS_OAEP(str(keyfile)).encrypt("cluster-pw")
+    authfile = tmp_path / "auth"
+    authfile.write_text(f"PKCSOAEP256|{ciphertext}\n")
+    authfile.chmod(0o600)
+
+    manager = AuthManager(default_user="u", auth_file=str(authfile), try_auth_none=False)
+    assert str(manager.default_passwords[None]) == "cluster-pw"
+    assert manager.passwords == []
+
+
+def test_keyfile_three_field_line_scopes_the_key(tmp_path):
+    # Claims (authfile-format.md): the middle field of a three-field line
+    # is the filter - the documented "keyfile|db*|..." shape must key the
+    # entry to that filter, not offer the key to every host.
+    keyfile = tmp_path / "id_ed25519"
+    keyfile.write_bytes(b"never parsed: keyfile load is deferred")
+    authfile = tmp_path / "auth"
+    authfile.write_text(f"keyfile|db*|{keyfile}\n")
+    authfile.chmod(0o600)
+
+    manager = AuthManager(default_user="u", auth_file=str(authfile), try_auth_none=False)
+    assert manager.keys == [("db*", str(keyfile))]
+    assert str(keyfile) in manager.deferred_keys
+
+
+def test_pipe_inside_a_password_splits_as_documented(tmp_path):
+    # Claims (authfile-format.md): "a | inside a password silently becomes
+    # part of the filter... password|p@ss|word is indistinguishable from a
+    # scoped entry" - a documented misparse, pinned so it can't drift.
+    authfile = tmp_path / "auth"
+    authfile.write_text("password|p@ss|word\n")
+    authfile.chmod(0o600)
+
+    manager = AuthManager(default_user="u", auth_file=str(authfile), try_auth_none=False)
+    assert [(scope, str(pw)) for scope, pw in manager.passwords] == [("p@ss", "word")]
+    assert not manager.default_passwords
+
+
+def test_non_utf8_authfile_is_skipped_whole(tmp_path):
+    # Claims (authfile-format.md, Security notes): "A file that isn't valid
+    # UTF-8 is skipped whole with a warning... rather than loading a prefix
+    # of its credentials" - the good first line must NOT load.
+    authfile = tmp_path / "auth"
+    authfile.write_bytes(b"good-prefix-pw\npassword|neptune|\xff\xfe\n")
+    authfile.chmod(0o600)
+
+    with pytest.warns(RuntimeWarning, match="not valid UTF-8"):
+        manager = AuthManager(default_user="u", auth_file=str(authfile), try_auth_none=False)
+    assert not manager.passwords
+    assert not manager.default_passwords
+
+
+def test_unsupported_three_field_type_never_lands_in_a_password_slot(tmp_path):
+    # Purpose: a typo'd type on a scoped line must warn and load nothing -
+    # falling through to a password slot would try "bogus" fleet-wide.
+    authfile = tmp_path / "auth"
+    authfile.write_text("bogus|neptune|value\n")
+    authfile.chmod(0o600)
+
+    with pytest.warns(RuntimeWarning, match="Unsupported auth type"):
+        manager = AuthManager(default_user="u", auth_file=str(authfile), try_auth_none=False)
+    assert not manager.passwords
+    assert not manager.default_passwords
+
+
+@pytest.mark.parametrize(("plaintext", "expected"), [(b"", ""), (b"secret", "secret")])
+def test_encrypted_password_decodes_once_even_when_empty(monkeypatch, plaintext, expected):
+    # History: __str__ cached on "is None" - an empty decrypted password is
+    # falsy, and caching on truthiness re-ran the decrypt on every call.
+    # The bytes-to-str decode is load-bearing too: the TypeError from
+    # returning bytes was swallowed by try_auth's "Unusable password
+    # value" skip, silently failing every PKCSOAEP entry.
+    calls = []
+
+    class _Ring:
+        def decrypt_binary(self, ciphertext):
+            calls.append(ciphertext)
+            return plaintext
+
+    monkeypatch.setattr(RSAES_OAEP_Text, "decoder_ring", property(lambda self: _Ring()))
+    entry = RSAES_OAEP_Text("eA==")
+    assert str(entry) == expected
+    assert str(entry) == expected  # second call must hit the cache
+    assert len(calls) == 1
