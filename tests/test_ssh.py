@@ -2381,10 +2381,11 @@ def test_update_connections_force_tty_signon_flow(monkeypatch, tmp_path):
 
 
 def test_run_command_submits_wires_and_collects(monkeypatch):
-    # The submit tuple is the whole contract to exec_command: transport,
-    # command, quota, stream queue identity, encoding, initial input, and
-    # the cluster's own abort event - across stream and buffer modes, with
-    # disabled hosts skipped and the returned dict kept as last_result
+    # The submit tuple is the whole contract to the back end's exec_command:
+    # transport, command, quota, stream queue identity, encoding, initial
+    # input, and the cluster's own abort event - across stream and buffer
+    # modes, with disabled hosts skipped and the returned dict kept as
+    # last_result
 
     def build(mode, hosts=("h1", "h2")):
         cluster = ssh.Cluster([], defaults={"ssh_config": "", "output_mode": mode})
@@ -2404,7 +2405,7 @@ def test_run_command_submits_wires_and_collects(monkeypatch):
     assert set(result) == {"h1", "h2"}
     assert cluster.last_result is result
     fn, args = disp.submits[0]
-    assert fn is ssh.exec_command
+    assert fn == cluster.backend.exec_command
     # the whole tuple, position by position
     assert args == (
         "h1",

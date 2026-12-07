@@ -32,7 +32,7 @@ import time
 import uuid
 from collections.abc import Iterable, Iterator, Sequence
 from types import TracebackType
-from typing import Any
+from typing import Any, Protocol
 
 import paramiko
 
@@ -798,6 +798,79 @@ def close_connection(t: Any, signoff: str = "") -> None:
         t.close()
 
 
+class TransportBackend(Protocol):
+    """The dispatch-job surface a transport back end provides.
+
+    ParamikoBackend is the default and the floor. An optional back end (the
+    Mitogen item in docs/TODO.md) replaces these four operations; session
+    introspection elsewhere in Cluster (update_connections, status, retry
+    classification) is still paramiko-shaped and is that item's next seam.
+    """
+
+    def connect(
+        self, host: str, conn: Any, auth: AuthManager, sshconfig: dict[str, Any] | None = None
+    ) -> Any:
+        """Return an authenticated session for host, or raise."""
+        ...
+
+    def exec_command(
+        self,
+        host: str,
+        session: Any,
+        cmd: str,
+        quota: Quota,
+        streamQ: queue.Queue[Any] | None,
+        encoding: str = "UTF-8",
+        initial_input: str | None = None,
+        abort_event: threading.Event | None = None,
+    ) -> CommandResult:
+        """Run cmd on session and return its captured result."""
+        ...
+
+    def uses_persistent_session(self, session: Any) -> bool:
+        """True when initial_input must be withheld (a force_tty shell)."""
+        ...
+
+    def close(self, session: Any, signoff: str = "") -> None:
+        """Sign off and close session."""
+        ...
+
+
+class ParamikoBackend:
+    """The default back end: this module's paramiko transport functions.
+
+    Calls bind late, so monkeypatching the module functions drives the same
+    path the cluster submits.
+    """
+
+    def connect(
+        self, host: str, conn: Any, auth: AuthManager, sshconfig: dict[str, Any] | None = None
+    ) -> Any:
+        return connection_worker(host, conn, auth, sshconfig)
+
+    def exec_command(
+        self,
+        host: str,
+        session: Any,
+        cmd: str,
+        quota: Quota,
+        streamQ: queue.Queue[Any] | None,
+        encoding: str = "UTF-8",
+        initial_input: str | None = None,
+        abort_event: threading.Event | None = None,
+    ) -> CommandResult:
+        # Pure forward: the B601 rationale lives at the real channel call
+        return exec_command(  # nosec B601
+            host, session, cmd, quota, streamQ, encoding, initial_input, abort_event
+        )
+
+    def uses_persistent_session(self, session: Any) -> bool:
+        return _uses_persistent_session(session)
+
+    def close(self, session: Any, signoff: str = "") -> None:
+        close_connection(session, signoff)
+
+
 class Cluster:
     """SSH Cluster"""
 
@@ -808,6 +881,7 @@ class Cluster:
         console: RadSSHConsole | None = None,
         mux: dict[str, Any] | None = None,
         defaults: dict[str, Any] | None = None,
+        backend: TransportBackend | None = None,
     ) -> None:
         """Create a Cluster object from a list of host entries"""
         hostlist = list(hostlist)  # generators would be consumed by the connect loop
@@ -826,6 +900,7 @@ class Cluster:
         else:
             self.console = RadSSHConsole(new_console_queue(len(hostlist)))
             self.console.quiet(True)
+        self.backend: TransportBackend = backend if backend is not None else ParamikoBackend()
         # A caller-supplied dict may be partial: fill in anything it omits
         # so later direct lookups (max_threads, output_mode, ...) cannot
         # KeyError. Fill a copy — setdefault must not write into the dict
@@ -935,13 +1010,15 @@ class Cluster:
                     self.host_specs[mux_label] = conn
                     self.pending[
                         self.dispatcher.submit(
-                            connection_worker, mux_label, conn, self.auth, conn_config
+                            self.backend.connect, mux_label, conn, self.auth, conn_config
                         )
                     ] = mux_label
                     self.mux[mux_label] = mux_var
             else:
                 self.pending[
-                    self.dispatcher.submit(connection_worker, label, conn, self.auth, conn_config)
+                    self.dispatcher.submit(
+                        self.backend.connect, label, conn, self.auth, conn_config
+                    )
                 ] = label
         self.update_connections()
         # Transient connect failures (reset/EOF while a fleet is still booting)
@@ -1093,7 +1170,7 @@ class Cluster:
         return bad
 
     def _submit_connects(self, labels: Iterable[str], auth: AuthManager) -> None:
-        """Queue a fresh connection_worker job per label, using its original spec."""
+        """Queue a fresh backend connect job per label, using its original spec."""
         for label in labels:
             spec = self.host_specs.get(label)
             stale = self.connections.pop(label, None)
@@ -1101,7 +1178,7 @@ class Cluster:
                 stale.close()
             self.pending[
                 self.dispatcher.submit(
-                    connection_worker, label, spec, auth, self.get_ssh_config(label, spec)
+                    self.backend.connect, label, spec, auth, self.get_ssh_config(label, spec)
                 )
             ] = label
 
@@ -1237,7 +1314,7 @@ class Cluster:
             if new_auth is not self.auth:
                 conn_config["identityfile"] = []
             self.pending[
-                self.dispatcher.submit(connection_worker, k, hostname, new_auth, conn_config)
+                self.dispatcher.submit(self.backend.connect, k, hostname, new_auth, conn_config)
             ] = k
         self.update_connections()
 
@@ -1452,7 +1529,7 @@ class Cluster:
             for k in chunk:
                 t = self.connections[k]
                 host_input = initial_input
-                if host_input and _uses_persistent_session(t):
+                if host_input and self.backend.uses_persistent_session(t):
                     self.console.message(
                         f"{k}: input not sent - persistent tty session would echo it back"
                     )
@@ -1469,7 +1546,7 @@ class Cluster:
                 streamq = self.console.q if self.output_mode == "stream" else None
                 self.pending[
                     self.dispatcher.submit(
-                        exec_command,
+                        self.backend.exec_command,
                         k,
                         t,
                         cmd,
@@ -1830,7 +1907,9 @@ class Cluster:
                 # Lent to us: signoff/close would hit the giver's sessions.
                 # star_add's explicit migration transfers ownership instead
                 continue
-            self.dispatcher.submit(close_connection, t, self.defaults.get("force_tty.signoff", ""))
+            self.dispatcher.submit(
+                self.backend.close, t, self.defaults.get("force_tty.signoff", "")
+            )
         # Bound the drain: dispatcher.wait() is inQ.join(), which never
         # returns while one close job is parked on an interactive password
         # prompt or a socket with no timeout. On timeout the stragglers are
