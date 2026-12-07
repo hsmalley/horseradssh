@@ -99,6 +99,12 @@ class KeepAlive:
         m.add_byte(struct.pack("b", paramiko.common.MSG_GLOBAL_REQUEST))
         m.add_string("keepalive@openssh.com")
         m.add_boolean(True)
+        # Drop any late ACK from a previous ping before sending: only a reply
+        # to the request sent below may count for this ping. (Residual: a
+        # reply landing between clear() and the send still sets the event
+        # once - closing that needs a per-ping Event in the slot, not worth
+        # it for a one-cycle detection delay.)
+        self.transport.completion_event.clear()
         self.transport._send_user_message(m)
         self.transport.completion_event.wait(0.1)
         if self.transport.completion_event.is_set():
