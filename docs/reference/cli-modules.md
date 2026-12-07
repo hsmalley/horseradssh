@@ -1,6 +1,6 @@
 # CLI modules reference
 
-RadSSH ships seven command-line modules, each invoked as `python -m radssh.<module>`. The install also provides one console script, `horseradssh` (it maps to `radssh.cli:main` in `pyproject.toml`): with no recognized tool word it starts the interactive shell, and `horseradssh <module> ...` runs the module the same way `python -m radssh.<module> ...` does—same `__main__` guards, arguments, and exit codes. The standalone binary from the GitHub Releases page accepts the same tool words; it ships no interpreter for `-m`. Dispatch matches the first command-line word exactly, so a host named like a tool word (`shell`, `config`, `setup`, `pkcs`, `authmgr`, `plugins`, `info`) can't come first: give another host first, or type the list at the connection prompt when no arguments are given.
+RadSSH ships seven tool modules, each invoked as `python -m radssh.<module>` (`radssh.console` and `radssh.streambuffer` also run under `-m`, but as self-test demos rather than tools). The install also provides one console script, `horseradssh` (it maps to `radssh.cli:main` in `pyproject.toml`): with no recognized tool word it starts the interactive shell, and `horseradssh <module> ...` runs the module the same way `python -m radssh.<module> ...` does—same `__main__` guards, arguments, and exit codes. The standalone binary from the GitHub Releases page accepts the same tool words; it ships no interpreter for `-m`. Dispatch matches the first command-line word exactly, so a host named like a tool word (`shell`, `config`, `setup`, `pkcs`, `authmgr`, `plugins`, `info`) can't come first: give another host first, or type the list at the connection prompt when no arguments are given.
 
 Run these on Python 3.14 or newer with Paramiko 4 or 5; see [How-to → Install](../how-to/install.md#supported-python-versions) for the version matrix. Digital Signature Algorithm (DSA) key paths (`ssh-dss`) are unavailable on Paramiko 4 and 5, which removed the DSA key class; RadSSH skips those paths instead of failing.
 
@@ -49,10 +49,10 @@ Validate an AuthFile and print a summary of its contents (entry types, filters, 
 
 > **Warning:** When given an authfile path, this command prints every stored password to stdout in cleartext. don't run it on a shared screen, in a session recorder, or in any log you intend to keep. With no arguments it prints usage only.
 
-## `python -m radssh.plugins list`
+## `python -m radssh.plugins list [<directory>]`
 
-List loaded plugins (and any that didn't load, with the error).
+List loaded plugins (and any that didn't load, with the error), and report each plugin's `init()`, `lookup()`, and `*commands`. With no directory argument it lists the bundled plugin directory.
 
-## `python -m radssh.plugins install <plugin> [<dest>]`
+## `python -m radssh.plugins install <plugin>...`
 
-Install a plugin `.py` file into the system plugins directory. Writes outside your home directory, so run it as administrator/root.
+Install a plugin file, or every plugin in a directory, into `~/.radssh/plugins`, created `0700` when it doesn't exist. Each file is import-checked first and refused with the reason when it fails to import. Add that directory to the `plugins` setting to load the installed plugins at startup. There is no destination argument.
