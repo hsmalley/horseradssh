@@ -16,8 +16,6 @@
 from collections.abc import Iterable
 from typing import Any
 
-import paramiko
-
 import radssh.ssh as ssh
 
 
@@ -61,7 +59,7 @@ def star_drop(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
         implied = {
             k
             for k, v in cluster.connections.items()
-            if not isinstance(v, paramiko.Transport) or not v.is_authenticated()
+            if not ssh.is_session(v) or not v.is_authenticated()
         }
         implied.update(cluster.disabled)
         hosts = implied

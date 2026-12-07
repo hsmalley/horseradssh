@@ -798,13 +798,32 @@ def close_connection(t: Any, signoff: str = "") -> None:
         t.close()
 
 
+def is_session(obj: Any) -> bool:
+    """True for an established back end's session, not a parked failure.
+
+    The two predicates every back end's session must answer for Cluster's
+    introspection. The full surface those sites also read: get_username(),
+    set_keepalive(), close(), the remote_version string (force_tty matching,
+    %ssh_version%), and radssh_peer (peer_address()'s far end). Paramiko's
+    Transport satisfies all of it, as does a duck-typed session such as the
+    optional Mitogen back end's MitogenSession.
+
+    A connect that failed parks an Exception in connections - no such
+    methods - and tunnel_connections parks a raw socket there - also none -
+    so neither is mistaken for a live session.
+    """
+    return callable(getattr(obj, "is_active", None)) and callable(
+        getattr(obj, "is_authenticated", None)
+    )
+
+
 class TransportBackend(Protocol):
     """The dispatch-job surface a transport back end provides.
 
     ParamikoBackend is the default and the floor. An optional back end (the
-    Mitogen item in docs/TODO.md) replaces these four operations; session
-    introspection elsewhere in Cluster (update_connections, status, retry
-    classification) is still paramiko-shaped and is that item's next seam.
+    Mitogen item in docs/TODO.md) replaces these four operations; Cluster's
+    session introspection (update_connections, status, retry classification)
+    reads the session surface is_session() checks instead of a class.
     """
 
     def connect(
@@ -940,9 +959,7 @@ class Cluster:
         # Transports handed to us (multiplex(), external API callers): the
         # giver owns the socket. Closing here used to kill the parent
         # cluster's sessions with the derived cluster's bookkeeping
-        self._borrowed: set[int] = {
-            id(conn) for _, conn in hostlist if isinstance(conn, paramiko.Transport)
-        }
+        self._borrowed: set[int] = {id(conn) for _, conn in hostlist if is_session(conn)}
         self.connect_timings: dict[str, float] = {}
         self.mux = {}
         self.reverse_port: dict[str, int] = {}
@@ -1157,7 +1174,7 @@ class Cluster:
         """
         bad = []
         for label, transport in self.connections.items():
-            if isinstance(transport, paramiko.Transport):
+            if is_session(transport):
                 if transport.is_active() and transport.is_authenticated():
                     continue
                 # Live but unauthenticated is a credential problem; a dead
@@ -1174,7 +1191,10 @@ class Cluster:
         for label in labels:
             spec = self.host_specs.get(label)
             stale = self.connections.pop(label, None)
-            if isinstance(stale, paramiko.Transport):
+            if is_session(stale):
+                # Sessions close themselves: a dead Mitogen session must
+                # release its target interpreter here too, not only via the
+                # backend's sign-off path
                 stale.close()
             self.pending[
                 self.dispatcher.submit(
@@ -1235,7 +1255,7 @@ class Cluster:
         """
         counts: dict[str, int] = {}
         for transport in self.connections.values():
-            if isinstance(transport, paramiko.Transport):
+            if is_session(transport):
                 if transport.is_active() and transport.is_authenticated():
                     continue
                 name = "NotAuthenticated" if transport.is_active() else "ConnectionClosed"
@@ -1287,9 +1307,9 @@ class Cluster:
             self._retired_auth.append(new_auth)
 
         for k, t in self.connections.items():
-            if isinstance(t, paramiko.Transport) and t.is_authenticated():
+            if is_session(t) and t.is_authenticated():
                 continue
-            if isinstance(t, paramiko.Transport):
+            if is_session(t):
                 t.close()
             spec = self.host_specs.get(k)
             if spec is not None and not isinstance(spec, str):
@@ -1478,10 +1498,10 @@ class Cluster:
             "%host%": str(target),
             # Bandit B104: "0.0.0.0" is the %ip% display fallback for a
             # transport that never connected, not a socket bind
-            "%ip%": peer_address(t)[0] if isinstance(t, paramiko.Transport) else "0.0.0.0",  # nosec B104
-            "%ssh_version%": t.remote_version
-            if isinstance(t, paramiko.Transport) and t.remote_version
-            else "No Connection",
+            "%ip%": peer_address(t)[0] if is_session(t) else "0.0.0.0",  # nosec B104
+            "%ssh_version%": (
+                t.remote_version if is_session(t) and t.remote_version else "No Connection"
+            ),
             "%uuid%": str(self.uuid),
         }
         if self.mux:
@@ -1821,7 +1841,7 @@ class Cluster:
         for k in self:
             t = self.connections[k]
             connect_time = self.connect_timings.get(k, -1)
-            if isinstance(t, paramiko.Transport):
+            if is_session(t):
                 if not t.is_active():
                     bad.append((k, f"({connect_time:7.3f}s) Not connected"))
                 elif not t.is_authenticated():
@@ -1854,7 +1874,7 @@ class Cluster:
         """Determine counts of various connection statuses"""
         ready = disabled = failed_auth = failed_connect = dropped = 0
         for k, t in self.connections.items():
-            if isinstance(t, paramiko.Transport):
+            if is_session(t):
                 if not t.is_active():
                     dropped += 1
                 elif not t.is_authenticated():

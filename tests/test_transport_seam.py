@@ -10,26 +10,44 @@ import radssh.config as config
 import radssh.shell as shell_mod
 import radssh.ssh as ssh
 from radssh.console import RadSSHConsole, monochrome
+from radssh.plugins.add_drop import star_drop
 
 HOSTS = [("huey.test", "192.0.2.10"), ("dewey.test", "192.0.2.11")]
 
 
 class _FakeSession:
-    """A back end's session object, as update_connections() reads it."""
+    """A back end's session object, as update_connections() reads it.
 
-    def __init__(self, host):
+    Duck-typed: paramiko.Transport's introspection surface, none of its
+    class - which is what is_session() has to work with for any back end
+    that is not paramiko.
+    """
+
+    def __init__(self, host, conn=None):
         self.host = host
         self.remote_version = "TestSSH-1.0"
         self.keepalives = []
+        # peer_address() reads radssh_peer before it falls back to
+        # getpeername(), which a non-paramiko session does not have
+        self.radssh_peer = (str(conn if conn else host), 22)
+        self.authenticated = True
+        self.active = True
+        self.closed = False
 
     def is_authenticated(self):
-        return True
+        return self.authenticated
 
     def is_active(self):
-        return True
+        return self.active
 
     def set_keepalive(self, interval):
         self.keepalives.append(interval)
+
+    def get_username(self):
+        return "tester"
+
+    def close(self):
+        self.closed = True
 
 
 class _FakeBackend:
@@ -44,7 +62,13 @@ class _FakeBackend:
         self.persistent = persistent
 
     def connect(self, host, conn, auth, sshconfig=None):
-        session = _FakeSession(host)
+        if ssh.is_session(conn):
+            # A session lent in from another cluster is adopted, not
+            # re-dialled: the paramiko path reuses an established Transport
+            # the same way
+            self.connects.append((host, conn))
+            return conn
+        session = _FakeSession(host, conn)
         self.sessions.append(session)
         self.connects.append((host, conn))
         return session
@@ -175,3 +199,153 @@ def test_shell_loop_command_line_reaches_the_transport_seam(monkeypatch):
         defaults=config.load_default_settings(),
     )
     assert backend.execs == [("huey.test", "uname -n", None)]
+
+
+def test_is_session_tells_a_session_from_a_parked_failure():
+    # Purpose: the introspection seam's only discriminator.
+    # History: connections[] holds an established session, an Exception
+    # (failed or Ctrl-C-aborted connect), or a raw socket
+    # (tunnel_connections).
+    backend = _FakeBackend()
+    cluster = _cluster(backend, hosts=[("huey.test", "192.0.2.10")])
+    try:
+        assert ssh.is_session(cluster.connections["huey.test"])
+        assert not ssh.is_session(Exception("Failed to connect/Ctrl-C"))
+        assert not ssh.is_session("192.0.2.10")
+    finally:
+        cluster.close_connections()
+
+
+def test_a_healthy_session_reports_ready_in_every_introspection_readout():
+    # History: status/summary/retry each keyed on isinstance(paramiko),
+    # which filed any other back end's healthy session as a failed connect.
+    backend = _FakeBackend()
+    cluster = _cluster(backend)
+    try:
+        assert cluster.connection_summary() == (2, 0, 0, 0, 0)
+        assert cluster.unhealthy_connections() == []
+        assert cluster.unhealthy_connections(transient_only=True) == []
+        assert cluster.failure_reasons() == {}
+        rows = dict(cluster.status())
+        assert "Authenticated as tester to 192.0.2.10" in rows["huey.test"]
+        assert "Authenticated as tester to 192.0.2.11" in rows["dewey.test"]
+    finally:
+        cluster.close_connections()
+
+
+def test_a_dead_session_counts_as_dropped_and_stays_retryable():
+    backend = _FakeBackend()
+    cluster = _cluster(backend)
+    try:
+        cluster.connections["huey.test"].active = False
+        assert cluster.connection_summary() == (1, 0, 0, 0, 1)
+        assert cluster.failure_reasons() == {"ConnectionClosed": 1}
+        # A dead session lost the transport, which is worth another attempt
+        assert cluster.unhealthy_connections(transient_only=True) == ["huey.test"]
+        assert "Not connected" in dict(cluster.status())["huey.test"]
+    finally:
+        cluster.close_connections()
+
+
+def test_a_live_unauthenticated_session_is_not_a_retry_candidate():
+    # History: transient retries skip a live session - retrying a credential
+    # rejection hammers the server without ever fixing it.
+    backend = _FakeBackend()
+    cluster = _cluster(backend)
+    try:
+        cluster.connections["huey.test"].authenticated = False
+        assert cluster.connection_summary() == (1, 0, 1, 0, 0)
+        assert cluster.failure_reasons() == {"NotAuthenticated": 1}
+        assert cluster.unhealthy_connections() == ["huey.test"]
+        assert cluster.unhealthy_connections(transient_only=True) == []
+        assert "not authenticated" in dict(cluster.status())["huey.test"]
+    finally:
+        cluster.close_connections()
+
+
+def test_reauth_redials_only_the_sessions_that_need_it(monkeypatch):
+    # Purpose: *auth must not disturb a session that is already up.
+    # History: reauth() skips authenticated sessions and closes the rest
+    # before redialing through the backend.
+    backend = _FakeBackend()
+    cluster = _cluster(backend)
+    monkeypatch.setattr(cluster, "_resolve_hostname", lambda hostname: hostname)
+    try:
+        stale = cluster.connections["dewey.test"]
+        stale.authenticated = False
+        cluster.reauth(None)
+        # huey stayed authenticated: never reconnected, never closed
+        assert [host for host, _ in backend.connects] == [
+            "huey.test",
+            "dewey.test",
+            "dewey.test",
+        ]
+        assert stale.closed
+        healthy = cluster.connections["huey.test"]
+        assert not healthy.closed
+    finally:
+        cluster.close_connections()
+
+
+def test_replacing_a_stale_session_closes_it_first():
+    # History: _submit_connects() closes what it is about to replace, or
+    # the old session's resources outlive the reconnect.
+    backend = _FakeBackend()
+    cluster = _cluster(backend)
+    try:
+        stale = cluster.connections["huey.test"]
+        cluster._submit_connects(["huey.test"], cluster.auth)
+        assert stale.closed
+        cluster.update_connections()
+        assert cluster.connections["huey.test"] is not stale
+    finally:
+        cluster.close_connections()
+
+
+def test_a_lent_session_is_not_closed_by_the_borrowing_cluster():
+    # History: _borrowed records the sessions a hostlist lent in, and
+    # close_connections() leaves those to their owner.
+    lender_backend = _FakeBackend()
+    lender = _cluster(lender_backend, hosts=[("huey.test", "192.0.2.10")])
+    session = lender.connections["huey.test"]
+    borrower_backend = _FakeBackend()
+    borrower = ssh.Cluster(
+        [("huey.test", session)],
+        console=RadSSHConsole(formatter=monochrome),
+        defaults={"ssh_config": ""},
+        backend=borrower_backend,
+    )
+    try:
+        assert borrower.connections["huey.test"] is session
+        borrower.close_connections()
+        assert borrower_backend.closes == []
+    finally:
+        lender.close_connections()
+    assert len(lender_backend.closes) == 1
+
+
+def test_prep_command_reads_the_sessions_own_far_end_and_version():
+    # History: %ip%/%ssh_version% were guarded by isinstance(paramiko),
+    # which answered 0.0.0.0 / No Connection for every other back end.
+    backend = _FakeBackend()
+    cluster = _cluster(backend, hosts=[("huey.test", "192.0.2.10")])
+    try:
+        assert cluster.prep_command("echo %ip%", "huey.test") == "echo 192.0.2.10"
+        assert cluster.prep_command("echo %ssh_version%", "huey.test") == "echo TestSSH-1.0"
+    finally:
+        cluster.close_connections()
+
+
+def test_drop_without_args_keeps_an_authenticated_session(capsys):
+    # History: *drop with no arguments drops disabled and unauthenticated
+    # connections - a healthy session of any back end is neither.
+    backend = _FakeBackend()
+    cluster = _cluster(backend)
+    cluster.connections["dewey.test"].authenticated = False
+    try:
+        star_drop(cluster, None, "*drop")
+        assert "huey.test" in cluster.connections
+        assert "dewey.test" not in cluster.connections
+        assert "Dropping 1 disabled/unauthenticated connections" in capsys.readouterr().out
+    finally:
+        cluster.close_connections()
