@@ -9,6 +9,11 @@
 #   ./benchmarks/sshd_fleet.sh up    [count] [base_port]   # default 1000 22000
 #   ./benchmarks/sshd_fleet.sh down
 #
+# WITH_PYTHON=1 adds python3 to the image (Mitogen's bootstrap needs a Python
+# on the target; docs/planning/06-mitogen-spike.md). The default image keeps
+# python3 out on purpose: a target with no Python is the degraded-host
+# fixture the transport evaluation calls for, and it must stay pristine.
+#
 # TEST HARNESS ONLY. The container sshd runs StrictModes=no, the harness
 # connects with StrictHostKeyChecking=no and PasswordAuthentication=no, and
 # every key is a throwaway created on first "up" (private key 0600, never in
@@ -17,7 +22,16 @@
 set -euo pipefail
 
 NAME="horseradssh-fleet"
-IMAGE="localhost/horseradssh-sshd-fleet"
+WITH_PYTHON="${WITH_PYTHON:-0}"
+if [ "$WITH_PYTHON" = "1" ]; then
+    # Separate tag so the no-Python image stays cached and uncontaminated;
+    # flipping the flag must never require rebuilding the other variant.
+    IMAGE="localhost/horseradssh-sshd-fleet-py"
+    PKGS="openssh-server openssh-client python3"
+else
+    IMAGE="localhost/horseradssh-sshd-fleet"
+    PKGS="openssh-server openssh-client"
+fi
 KEY_DIR="${KEY_DIR:-/tmp/horseradssh-bench}"
 
 action="${1:-up}"
@@ -73,9 +87,10 @@ exec tail -f /dev/null
 ENTRY
 chmod +x "$KEY_DIR/entrypoint.sh"
 
-cat > "$KEY_DIR/Containerfile" <<'CONTAINER'
+# Unquoted on purpose: $PKGS and $KEY_DIR are this shell's, not the container's.
+cat > "$KEY_DIR/Containerfile" <<CONTAINER
 FROM docker.io/library/alpine:latest
-RUN apk add --no-cache openssh-server openssh-client
+RUN apk add --no-cache $PKGS
 COPY entrypoint.sh /entrypoint.sh
 ENTRYPOINT ["/entrypoint.sh"]
 CONTAINER
@@ -85,13 +100,15 @@ podman build -q -t "$IMAGE" -f "$KEY_DIR/Containerfile" "$KEY_DIR"
 
 podman rm -f "$NAME" >/dev/null 2>&1 || true
 # pids must scale with count: the N listener processes are live before any
-# client connects, and each session costs 2 more (verified 2026-12-04: a fixed
-# 16384 with N=10000 left 6375 free and capped every run at exactly 3188
-# sessions, 10009 idle + 2*3188 = 16385 — forks failing at the limit, which
-# also starved the readiness loop below). 3*count + headroom covers listeners
-# plus two pids per concurrent session.
+# client connects, and each session costs more (measured 2026-12-07 at the
+# 1000-listener fleet: a held Paramiko/OpenSSH session = 2 pids, a Mitogen
+# session = 4.03 pids — 2 sshd plus its resident target interpreter — and the
+# old 3*count+1024 therefore capped Mitogen at ~727 connected hosts, with
+# sshd refusing `exec` at the ceiling. 5*count + headroom covers listeners
+# plus either back end, plus in-flight handshakes; pid_max on the host is
+# 4194304, so the ceiling is a safety net, not a budget).
 podman run -d --name "$NAME" \
-    --pids-limit="$((count * 3 + 1024))" \
+    --pids-limit="$((count * 5 + 1024))" \
     --security-opt label=disable \
     -v "$KEY_DIR:/keys:ro" \
     -e BASE_PORT="$base_port" \

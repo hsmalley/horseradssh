@@ -33,6 +33,17 @@ dependencies = [
     "paramiko>=4,<6",
 ]
 
+# Optional execution back end under evaluation (D5: candidate, not mandatory
+# transport; docs/planning/02-transport-evaluation.md). Never a core
+# dependency: the base layer must run on hosts with no Python at all, so
+# `pip install .[mitogen]` is the only way this lands in an environment.
+[project.optional-dependencies]
+mitogen = [
+    # BSD-3-Clause, same family as this package. 0.3.x is the maintained line
+    # (mitogen-hq); the 0.2.x line on some distros is the abandoned upstream.
+    "mitogen>=0.3.55,<0.4",
+]
+
 [project.urls]
 Homepage = "https://github.com/hsmalley/horseradssh"
 Repository = "https://github.com/hsmalley/horseradssh"
