@@ -1,9 +1,53 @@
 # Mitogen back-end spike
 
-Recorded 2026-12-07. This executes the spike scoped in
+Recorded 2026-12-07. This records the spike scoped in
 [02-transport-evaluation.md](02-transport-evaluation.md) for the candidate
 back end (D5 in [00-vision-and-decisions.md](00-vision-and-decisions.md)).
 The comparison baseline is [the Paramiko scale baseline](baseline.md).
+
+Status: executed—all five exit criteria recorded below; decision as
+[D11](00-vision-and-decisions.md); the build work it triggers lives in
+[docs/TODO.md](../TODO.md).
+
+## Decision (D11): Paramiko default, Mitogen opt-in
+
+**Decided 2026-12-07:** Paramiko stays the default and the floor;
+Mitogen ships as an opt-in execution back end for sessions that act
+repeatedly on held connections. Neither kill criterion in
+[02](02-transport-evaluation.md) fired—Mitogen won the 10-step
+remediation and the fallback covered every degraded fixture.
+
+Why, in one line each:
+
+- **Paramiko default** (verified): it wins one-shot work, runs on
+  hosts without Python, costs the target ~a third of the PIDs and
+  ~an eighth of the memory, and names its failures precisely.
+- **Mitogen opt-in** (verified): steady-state commands cost 0.096 s
+  against Paramiko's 0.548 s at N=1000 (6.6x at N=2000) once a session
+  passes step ~21, and the control node stays flat at 36 threads while
+  Paramiko pays one per connection.
+- **Trigger: explicit per session**, not a heuristic—the crossover
+  (~21-22 steps, measured at N=1000 and N=2000) is recorded in case a
+  default-on policy is wanted later.
+
+Acceptance criteria for the build (each is a defect this spike caught,
+so each needs a test):
+
+1. Abrupt exit leaves no interpreter on any target (killed runs here
+   leaked 79).
+2. Mitogen errors are translated to RadSSH's specific messages—it
+   reports `PasswordError` for every auth failure and one generic
+   sentence for both changed and unknown host keys.
+3. The ~6 PID / ~18.4 MB per-host footprint is documented where users
+   will see it.
+4. Caller `ssh_args` can't weaken Mitogen's host-key modes (BatchMode
+   turned `accept` into a refusal twice).
+5. Fallback is per host by pre-flight `command -v python3`, never by
+   matching error text.
+
+Scope first: exec + streaming (both measured, Phase A gated). File
+transfer and the `sudo`/`via`/`kubectl` methods ride only with their
+own tests.
 
 Mitogen is an optional extra only: `pip install .[mitogen]`, never a core
 dependency. The base layer must run against hosts with no Python at all.
@@ -434,7 +478,12 @@ uv run python benchmarks/scale_baseline.py --counts 10               # 10/10
 Timing lives in `benchmarks/`, never in `tests/`. Each N runs in its own
 worker process so broker state never leaks between rows.
 
-## Open (next)
+## Deferred (recorded, not blocking D11)
+
+Both items below were skipped by decision on 2026-12-07—not failures,
+not forgotten. Run them before claiming N greater than 2000 on the
+Mitogen path or any external validity. The build work lives in
+[docs/TODO.md](../TODO.md).
 
 1. N=5000: the flat thread count makes Mitogen the plausible candidate for
    the size the Paramiko thread ceiling blocked. The 2000 row above is the

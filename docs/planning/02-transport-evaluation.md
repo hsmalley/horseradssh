@@ -1,6 +1,6 @@
 # Transport evaluation
 
-Status: decided in principle—the two-back-end recommendation below stands, conditional on the one-week spike, which hasn't** been run. Q1 (baseline) is answered; see [baseline.md](baseline.md).
+Status: decided 2026-12-07—the spike ran (all five exit criteria, neither kill criterion fired) and the two-back-end recommendation below stands as decided, recorded in [00](00-vision-and-decisions.md) D11 with measurements in [06-mitogen-spike.md](06-mitogen-spike.md). Q1 (baseline) is answered; see [baseline.md](baseline.md).
 
 Decides D4 and D5: what carries commands to hosts, and whether Paramiko is replaced. Nothing here is approved until the Phase 2.4 baseline from [01-modernization.md](01-modernization.md) exists.
 
@@ -55,7 +55,7 @@ Weighted by the session answers (1: keep parallel shell; 2: dozens to thousands;
 
 ## Recommendation
 
-**Opinion, conditional on the spike:** a two-back-end design.
+**Decided (2026-12-07, D11):** a two-back-end design.
 
 - **Base back end—Paramiko (or asyncssh if the baseline shows a ceiling).** Carries the parallel shell, `*tty`, degraded-host diagnosis. Requires only `sshd`.
 - **Optional back end—Mitogen.** Carries runbooks and multi-step remediation where per-step cost dominates. Skipped automatically when the target lacks Python, with the runbook falling back to shell-command execution per host.
@@ -63,6 +63,8 @@ Weighted by the session answers (1: keep parallel shell; 2: dozens to thousands;
 This honors answer 5 without betting the shell on a bootstrap that can't start on a broken node.
 
 ## Spike (time-boxed: One week)
+
+Status: executed 2026-12-07. All five exit criteria ran and are recorded in [06-mitogen-spike.md](06-mitogen-spike.md), together with the three harness defects the runs exposed. Neither kill criterion fired: Mitogen won the 10-step remediation (2.5x at N=1000, 6.6x per warm step at N=2000) and the no-Python fixture removed only Mitogen while Paramiko ran 10/10—the fallback the recommendation below requires.
 
 Exit criteria—record numbers, then decide:
 
@@ -74,8 +76,8 @@ Exit criteria—record numbers, then decide:
 
 Kill criteria: if Mitogen shows no material win at step 3, or fails degraded targets at step 4 in ways the fallback can't cover, ship Paramiko-only and keep the interface for later.
 
-## Open dependencies
+## Dependencies (both resolved)
 
-- Q1 (baseline) blocks the spike.
-- Q4 (target Python floor) sets the fixtures for spike tests.
+- Q1 (baseline)—answered; see [baseline.md](baseline.md).
+- Q4 (target Python floor)—answered: Python 3.6; see [00](00-vision-and-decisions.md).
 - Phase 1.3 (single package layout) should land before code for the back end is added, so plugins import one path.

@@ -25,7 +25,7 @@ Design points:
 
 ## K3—pod exec transport
 
-If the back end for Mitogen arrives ([02](02-transport-evaluation.md)), pod exec is largely pre-built: **Verified fact:** Mitogen exposes `Router.kubectl(pod, kubectl_path, kubectl_args)`, bootstrapping its Python interpreter inside the container through `kubectl exec`. That path requires Python in the container image.
+If the Mitogen back end ships (decided as [D11](00-vision-and-decisions.md) 2026-12-07; build in [docs/TODO.md](../TODO.md)), pod exec is largely pre-built: **Verified fact:** Mitogen exposes `Router.kubectl(pod, kubectl_path, kubectl_args)`, bootstrapping its Python interpreter inside the container through `kubectl exec`. That path requires Python in the container image.
 
 If Paramiko remains the only back end, pod exec needs one of:
 
