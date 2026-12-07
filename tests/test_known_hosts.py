@@ -1245,3 +1245,17 @@ def test_from_line_wraps_a_malformed_key_keeping_the_context():
     reason, got_line, got_lineno, got_file = excinfo.value.args
     assert reason.startswith("Invalid known_hosts line (")
     assert (got_line, got_lineno, got_file) == (line, 11, "kh-file")
+
+
+def test_load_survives_a_non_utf8_known_hosts(tmp_path):
+    # Pre-fix: a Latin-1 byte in a comment raised UnicodeDecodeError during
+    # line iteration, escaped the OSError-only handler in module load(), and
+    # failed the connect with a traceback unrelated to the host key. OpenSSH
+    # reads known_hosts byte-oriented: a garbage comment must not poison the
+    # trust store
+    import radssh.known_hosts as kh
+
+    path = tmp_path / "known_hosts"
+    path.write_bytes(b"# caf\xe9 comment\n")
+    store = kh.load(str(path))
+    assert list(store.matching_keys("h.test", 22)) == []

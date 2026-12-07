@@ -76,7 +76,12 @@ def load(filename: str) -> KnownHosts:
         if cached is None or _loaded_stats.get(filename) != stat_key:
             try:
                 _loaded_files[filename] = KnownHosts(filename)
-            except OSError as e:
+            except (OSError, UnicodeDecodeError) as e:
+                # A non-UTF-8 byte raised UnicodeDecodeError DURING line
+                # iteration and escaped the OSError-only handler, failing the
+                # connect with a traceback unrelated to the host key; OpenSSH
+                # reads known_hosts byte-oriented and would see a garbage
+                # comment only
                 logging.getLogger("radssh.keys").info(
                     f"Unable to load known_hosts from {filename}: {str(e)}"
                 )
