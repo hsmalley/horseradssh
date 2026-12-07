@@ -28,14 +28,24 @@ def star_add(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
         else:
             print(f"Host {host} already connected")
     if new_hosts:
-        # Share the live console: a throwaway one would leak a blocked
-        # output thread per *add call
+        # Share the live console and the transport back end: a throwaway
+        # console would leak a blocked output thread per *add call, and a
+        # throwaway back end would start a second Mitogen broker (and arm
+        # its exit hooks again) whose sessions the parent's close never
+        # counts down.
         new_cluster = ssh.Cluster(
-            new_hosts, auth=cluster.auth, console=cluster.console, defaults=cluster.defaults
+            new_hosts,
+            auth=cluster.auth,
+            console=cluster.console,
+            defaults=cluster.defaults,
+            backend=cluster.backend,
         )
         for k, v in new_cluster.connections.items():
             cluster.connections[k] = v
-            cluster.connect_timings[k] = new_cluster.connect_timings[k]
+            # .get, as status() reads it: a connect abandoned by Ctrl-C
+            # parks in connections with no timing recorded, and a [k] read
+            # died mid-merge with a KeyError over half-added hosts
+            cluster.connect_timings[k] = new_cluster.connect_timings.get(k, -1)
             # *retry/*auth redial through host_specs: a merged host that
             # kept only its label would fall back to dialing the bare name,
             # losing the user@host:port addressing it was added with

@@ -246,15 +246,21 @@ def test_add_merges_a_new_subcluster_and_skips_known_hosts(cluster, capsys, monk
         dispatcher=SimpleNamespace(terminate=lambda: None),
     )
     made = []
+    shared = []
 
-    def fake_cluster(hosts, auth=None, console=None, defaults=None):
+    def fake_cluster(hosts, auth=None, console=None, defaults=None, backend=None):
         made.append(list(hosts))
+        shared.append(backend)
         return sub
 
     monkeypatch.setattr(ssh, "Cluster", fake_cluster)
 
     star_add(cluster, None, "*add", "new1")
     assert made == [[("new1", None)]]
+    # the parent's back end, as *mux and *tunnel hand it over: a second
+    # MitogenBackend per *add starts a second broker and arms its exit
+    # hooks again, and the merged sessions never count down its _live set
+    assert shared == [cluster.backend]
     assert "new1" in cluster.connections
     # the original addressing survives the merge: *retry/*auth dial
     # user@host:port through host_specs, not the bare label
@@ -265,6 +271,25 @@ def test_add_merges_a_new_subcluster_and_skips_known_hosts(cluster, capsys, monk
     star_add(cluster, None, "*add", "new1")
     assert "Host new1 already connected" in capsys.readouterr().out
     assert len(made) == 1  # no second sub-cluster for a known host
+
+
+def test_add_merges_a_host_whose_connect_was_abandoned(cluster, monkeypatch):
+    # History: a Ctrl-C during the sub-cluster's connect parks the host in
+    # connections with no connect_timings entry, and the merge read the
+    # timing with [k] - KeyError mid-merge, half the hosts already added.
+    # The fallback is status()'s own -1.
+    sub = SimpleNamespace(
+        connections={"new1": Exception("Failed to connect/Ctrl-C")},
+        connect_timings={},
+        host_specs={"new1": "new1.example"},
+        status=lambda: [("new1", "(   -1.000s) Failed to connect/Ctrl-C")],
+        dispatcher=SimpleNamespace(terminate=lambda: None),
+    )
+    monkeypatch.setattr(ssh, "Cluster", lambda *args, **kwargs: sub)
+
+    star_add(cluster, None, "*add", "new1")
+    assert "new1" in cluster.connections
+    assert cluster.connect_timings["new1"] == -1
 
 
 def test_drop_without_args_takes_disabled_and_named_hosts_close(cluster, capsys):
