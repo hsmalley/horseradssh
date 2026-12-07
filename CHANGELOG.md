@@ -17,18 +17,21 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
   connection" - the wrong condition) and closes what it dialed, never what
   it borrowed. Remote path completion names the real condition too:
   "needs a paramiko session (`transport_backend=mitogen`)" instead of "No
-  authenticated connections" against a fully connected cluster. The config
-  comment and the settings row now say what happens: transfer dials paramiko
+  authenticated connections" against a fully connected cluster, and `*tty`
+  skips a live one with "needs a paramiko session" where "(not
+  connected)" was meant for a parked failure. The config comment and the
+  settings row now say what happens:
+  transfer dials paramiko
   per host. The design went to the System One classifier (`clef:cloud`): the
   per-host dial beat building Mitogen's FileService transfer at 0.96, reuse
-  over new surface with no measured case for bulk bytes. Six tests pin the
-  three session shapes, the dial failure, the completion message, and the
-  three `*propagate` paths. Live evidence: a `transport_backend=mitogen`
+  over new surface with no measured case for bulk bytes. Seven tests pin
+  the three session shapes, the dial failure, the completion and `*tty`
+  messages, and the three `*propagate` paths. Live evidence: a `transport_backend=mitogen`
   shell against a 2-host `WITH_PYTHON` fleet landed identical content on
   both hosts through `*sftp` and `*propagate`, with the exec marker after;
   the one EXCEPTION was the fixture's documented shared-filesystem
   confirm-stat race (one container behind every port), which plain paramiko
-  hits too. `star_sweep`: 45 passed, 0 failed, 1 skipped. Suite: 830 passed.
+  hits too. `star_sweep`: 45 passed, 0 failed, 1 skipped. Suite: 831 passed.
 
 - **The optional Mitogen back end item closes:** exec + streaming, the
   session-introspection seam, the exit-path teardown with all four
@@ -102,8 +105,8 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
   settings test; verified live by the same lifetime run (5/5 connected
   through the scripted config pair).
 
-- **The Mitogen item's four acceptance criteria close:** all ticked in
-  `docs/TODO.md`, each against its test - the error mapping and the `ssh_args`
+- **The Mitogen item's four acceptance criteria close:** all ticked,
+  each against its test - the error mapping and the `ssh_args`
   hardening carried theirs already (re-verified), the abrupt-exit one rides
   the lifetime mode, and the footprint now sits where users look: the
   `transport_backend` row of the settings reference carries the ~6 PID /
@@ -117,7 +120,7 @@ The itemized record of work done between releases, in [Keep a Changelog](https:/
 
 - **The mutation survivors triaged at 2.2.2 are closed:** each named gap died to a test that asserts the exact message, row, or file line—substring asserts pass mutmut's XX-marker mutants, so every log and error oracle here compares whole messages. `run_local_command`'s never-traversed `PermitLocalCommand` body: 0 of 94 killed → 86, the 8 left equivalent (default-value variants that all still read `!= "yes"`, `usedforsecurity` on/off, `UTF8`/`utf8`); `_resolve_hostname`'s `gaierror`/search-suffix branches: 23/23; `conditional_add`'s unobserved `hash_hostname` default: 45 of 53 plus 7 prompt-loop timeouts and 1 equivalent, with ask-mode + `hashknownhosts` now pinned end to end; the blind `limit_transport_algorithms` oracle, which initialized the transport to the tuple it then asserted, now starts outside the config's answer: 56/56. The map-of-gaps closed beside them: `dump_auth` 90/91 (1 equivalent), `_importKey` 87/87 with a logger oracle per path, `_dsa_key` 7/7, `Cluster.status` 26/26 (every state row exact), and `setup.py`'s untested TUI behind a scripted-screen harness—module no-tests 569 → 0, kill rate 32% → 72%, `run_tui` 20/20, `setup.py` coverage 56% → 94%. Full rerun: 10,135 mutants, 6,891 killed (61% → 68%), no-tests 681 → 112, security modules `authmgr` 73% → 86%, `ssh` 67% → 75%, `known_hosts` 70% → 73%; suite 729 passed (+45 since 2.2.2), combined coverage 86% → 90%. One gate fix rode along: the audit could no longer collect, because `tests/test_mutant_histogram.py` reads `scripts/mutant_histogram.py` beside itself and `scripts/` was never in mutmut's `also_copy` (added after the last full audit).
 
-- **Transport calls route through a back end seam:** the optional Mitogen back end (open item in `docs/TODO.md`) had nowhere to plug in—`Cluster` called the paramiko module functions directly at its connect, exec, persistent-session, and close dispatch sites, so a second transport meant editing every site, and the connect/exec flow couldn't be driven without a live paramiko `Transport`. A `TransportBackend` protocol now owns those four dispatch-job operations; `ParamikoBackend` delegates to the unchanged functions (late-bound, so tests that replace them still drive the same path), and `Cluster` takes an optional `backend=`. Session introspection outside the seam (`update_connections`, `status`, retry classification) stays paramiko-shaped—that item's next seam. Pinned by `tests/test_transport_seam.py`: a real `Cluster` against a recording back end (connect/adopt, exec/collection, initial-input withholding, signoff/close), the facade's delegation, and the shell loop's line-to-transport path. Suite: 743 passed.
+- **Transport calls route through a back end seam:** the optional Mitogen back end had nowhere to plug in—`Cluster` called the paramiko module functions directly at its connect, exec, persistent-session, and close dispatch sites, so a second transport meant editing every site, and the connect/exec flow couldn't be driven without a live paramiko `Transport`. A `TransportBackend` protocol now owns those four dispatch-job operations; `ParamikoBackend` delegates to the unchanged functions (late-bound, so tests that replace them still drive the same path), and `Cluster` takes an optional `backend=`. Session introspection outside the seam (`update_connections`, `status`, retry classification) stays paramiko-shaped—that item's next seam. Pinned by `tests/test_transport_seam.py`: a real `Cluster` against a recording back end (connect/adopt, exec/collection, initial-input withholding, signoff/close), the facade's delegation, and the shell loop's line-to-transport path. Suite: 743 passed.
 
 - **The authfile line formats land as tests:** `read_auth_file`'s surviving mutants concentrate in line formats beyond the paths the dump tests reach (`docs/TODO.md`'s second-round item). Tests now pin the parses where a mistake changes authentication outcomes: a two-field `PKCSOAEP256` line registers as the default password (not a scoped one), a three-field `keyfile` line scopes the key to its filter, the documented wrong split of `password|p@ss|word` stays exactly as documented, a non-UTF-8 authfile is skipped whole so its good first line never loads, and a mistyped type on a scoped line warns instead of landing in a password slot. `RSAES_OAEP_Text.__str__` rides along: bytes decode to str, and the decrypt caches on `is None` so an empty decrypted password decrypts once, not on every call. Suite: 750 passed.
 
