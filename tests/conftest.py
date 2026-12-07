@@ -10,9 +10,25 @@ start like a fresh process. Autouse fixture rather than pytest_sessionstart
 so the timing does not depend on when this conftest is loaded.
 """
 
+import logging
+
 import pytest
 
 import radssh.known_hosts as kh
+
+
+@pytest.fixture(autouse=True)
+def restore_root_log_level():
+    # radssh_shell_main sets the ROOT logger level from its loglevel
+    # setting - right for a real shell, but a test that runs it with
+    # loglevel=ERROR would otherwise leave WARNING records from every
+    # later test unlogged, failing plain-caplog assertions on whoever
+    # happens to run next (file order hid it; mutmut's subset order
+    # exposed it). Restore per test, like the cache reset below.
+    root = logging.getLogger()
+    level = root.level
+    yield
+    root.setLevel(level)
 
 
 @pytest.fixture(scope="session", autouse=True)
