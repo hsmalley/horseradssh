@@ -33,8 +33,8 @@ dependencies = [
     "paramiko>=4,<6",
 ]
 
-# Optional execution back end under evaluation (D5: candidate, not mandatory
-# transport; docs/planning/02-transport-evaluation.md). Never a core
+# Optional execution back end under evaluation: a candidate, not a mandatory
+# transport. Never a core
 # dependency: the base layer must run on hosts with no Python at all, so
 # `pip install .[mitogen]` is the only way this lands in an environment.
 [project.optional-dependencies]

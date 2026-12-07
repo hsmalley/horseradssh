@@ -32,18 +32,10 @@ HorseradSSH is a fork of RadSSH because upstream stopped receiving updates; this
 - ~~CI pipeline~~ Delivered: GitHub Actions runs ruff, mypy, and the pytest suite across a Python 3.14/3.15 x Paramiko 4/5 matrix. A packaging check and the full pre-commit hook suite run on every pull request.
 - ~~Mark `hostkey.py` deprecated~~ Warned since 1.1, removed in the fork.
 - ~~Rest of Phase 2~~ Delivered: `*sh` runs `subprocess.run` on an explicit argument list (`$SHELL`, falling back to `bash`), and `KnownHosts.save()` writes 0600. `AuthManager.read_auth_file` refuses a group- or world-accessible authfile on Portable Operating System Interface (POSIX) systems—warning, then the non-fatal skip a missing file gets.
-- All non-phase items are closed; `CHANGELOG.md` carries the itemized record and `RELEASE_NOTES.md` the release highlights. Further feature work follows the sequence in [Planning → 03](https://github.com/hsmalley/horseradssh/blob/main/docs/planning/03-features-remediation-and-agents.md).
+- All non-phase items are closed; `CHANGELOG.md` carries the itemized record and `RELEASE_NOTES.md` the release highlights.
 
 ## Compatibility notes
 
 - Verified on Python 3.14.10 with Paramiko 5.1.0; the supported range is Python 3.14+ with Paramiko 4 or 5, declared in `pyproject.toml` (`requires-python`, `paramiko>=4,<6`).
-- Pre-modernization checkouts (the audit's subject) don't run on Python 3.12+ or Paramiko 4/5: they import `imp` and read `paramiko.__version_info__`/`DSSKey`. Those fixes are Phase 0 of [the modernization plan](https://github.com/hsmalley/horseradssh/blob/main/docs/planning/01-modernization.md).
+- Pre-modernization checkouts (the audit's subject) don't run on Python 3.12+ or Paramiko 4/5: they import `imp` and read `paramiko.__version_info__`/`DSSKey`. Those fixes were the first modernization work in this fork.
 - Older 1.x versions work on Python 3.3+ and should be considered unmaintained.
-
-## Modernization plan
-
-The phased plan, with the evidence for each item, is in [Planning → Modernization](https://github.com/hsmalley/horseradssh/blob/main/docs/planning/01-modernization.md).
-
-## Next steps
-
-- [Modernization plan](https://github.com/hsmalley/horseradssh/blob/main/docs/planning/01-modernization.md)—the phased plan, delivered, with exit tests

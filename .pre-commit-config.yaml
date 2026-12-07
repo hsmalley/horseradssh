@@ -25,9 +25,9 @@ repos:
       - id: debug-statements
       - id: detect-private-key
         # Excluded files quote PEM header *strings* (format detection in
-        # pkcs.py, a table in the modernization plan, key-format fixtures
-        # in the PKCS and authmgr-keys tests) - none contain an actual key.
-        exclude: '(^radssh/pkcs\.py$|^docs/planning/01-modernization\.md$|^tests/test_pkcs\.py$|^tests/test_authmgr_keys\.py$)'
+        # pkcs.py, key-format fixtures in the PKCS and authmgr-keys tests)
+        # - none contain an actual key.
+        exclude: '(^radssh/pkcs\.py$|^tests/test_pkcs\.py$|^tests/test_authmgr_keys\.py$)'
 
   # Secret scanning beyond detect-private-key's PEM-only check: tokens, API
   # keys, high-entropy strings in any format. Findings are fingerprinted in

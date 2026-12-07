@@ -11,12 +11,9 @@ repo_name: hsmalley/horseradssh
 edit_uri: edit/main/docs/
 
 # Internal working notes stay in git but off the published site: the
-# planning tree and the open-work list are repo artifacts, not user
-# documentation. Pages that would link into them link to github.com
-# instead (docs/README.md, docs/explanation/migration-and-roadmap.md),
-# which keeps `mkdocs build --strict` link-clean.
+# open-work list is a repo artifact, not user documentation, so
+# `mkdocs build --strict` stays link-clean.
 exclude_docs: |
-  planning/
   TODO.md
 
 theme:

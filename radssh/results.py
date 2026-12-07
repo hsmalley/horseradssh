@@ -1,14 +1,14 @@
 """Frozen per-host result records — the engine's result model.
 
-Sequencing step 1 of docs/planning/03: one record per (operation, host)
-so scripts, runbooks, and the deferred MCP server read results as data
+One record per (operation, host)
+so scripts and the deferred MCP server read results as data
 instead of branching on JobSummary.completed and hoping .result carries
 a CommandResult. The wire types (JobSummary, CommandResult) are
 unchanged; this module is a read layer over them.
 
-The status vocabulary is "ok" | "failed" | "unreachable" — the same words
-the runbook format uses per (host, step). "skipped" stays a runbook-level
-state: a raw command either ran or it did not.
+The status vocabulary is "ok" | "failed" | "unreachable": a raw command
+either ran to a normal ending or it did not, so a "skipped" completion
+marker records as "failed", never as a state of its own.
 """
 
 import os

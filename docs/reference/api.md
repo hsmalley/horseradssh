@@ -134,12 +134,12 @@ Exception raised by `async_results()` when results stop arriving from the queue;
 
 ## `radssh.results.HostResult`
 
-Frozen per-host record: the result model for scripts, runbooks, and the deferred MCP server. Built from a `(host, JobSummary)` pair with `HostResult.from_job(host, job)`; the wire types are unchanged.
+Frozen per-host record: the result model for scripts and the deferred MCP server. Built from a `(host, JobSummary)` pair with `HostResult.from_job(host, job)`; the wire types are unchanged.
 
 | Field         | Meaning                                                                                                  |
 | ------------- | -------------------------------------------------------------------------------------------------------- |
 | `host`        | Target label                                                                                             |
-| `status`      | `ok`, `failed`, or `unreachable`—the runbook vocabulary                                                  |
+| `status`      | `ok`, `failed`, or `unreachable`                                                                         |
 | `command`     | Command as prepared for the host; empty for a job that raised before producing one                       |
 | `return_code` | Remote exit status, or `None` when none was obtained (job raised, aborted, or never started)             |
 | `stdout`      | Captured output as bytes; a `str` result (SFTP transfer note) is encoded                                 |
