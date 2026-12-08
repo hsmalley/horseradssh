@@ -278,6 +278,19 @@ def test_main_ignores_a_non_numeric_socket_timeout(main_env, monkeypatch, capsys
     assert 'Ignoring non-numeric socket.timeout "soon"' in capsys.readouterr().out
 
 
+def test_main_survives_a_non_numeric_histsize(main_env, monkeypatch, capsys, tmp_path):
+    # $HISTSIZE is the user's environment, not a validated setting: an
+    # exported empty string or a word must not end the session at startup
+    # with a ValueError before the first prompt. History is still enabled.
+    main_env["historyfile"] = str(tmp_path / "history")
+    monkeypatch.setenv("HISTSIZE", "unlimited")
+    monkeypatch.setattr(sys, "argv", ["radssh", "box1.example.com"])
+    shell_mod.radssh_shell_main()
+    out = capsys.readouterr().out
+    assert 'Ignoring non-numeric HISTSIZE "unlimited"; using 1000 entries' in out
+    assert "Shell exiting" in out
+
+
 def test_make_console_uses_the_named_plugin_formatter():
     plugin = SimpleNamespace(colorize=lambda tag, text: iter(["ok\n"]))
     console = shell_mod._make_console(queue.Queue(1), "myplugin.colorize", {"myplugin": plugin}, 0)

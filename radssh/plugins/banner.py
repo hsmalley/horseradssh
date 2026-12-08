@@ -23,7 +23,7 @@ from typing import Any
 import paramiko
 
 from radssh.dispatcher import JobSummary
-from radssh.ssh import CommandResult
+from radssh.ssh import CommandResult, is_session
 
 if not hasattr(paramiko.Transport, "get_banner"):
     raise RuntimeError("Paramiko >= 1.13 required for get_banner()")
@@ -44,6 +44,11 @@ def banner(cluster: Any, logdir: str | None, cmd: str, *args: str) -> None:
             text, on_stderr = (
                 (banner_text, False) if banner_text else ("No SSH Banner Received", True)
             )
+        elif is_session(conn):
+            # A live session on another back end (the Mitogen ssh client) is
+            # connected, not failed: it exposes no identification string, so
+            # name the condition instead of printing an object repr.
+            text, on_stderr = "*banner needs a paramiko session", True
         else:
             text, on_stderr = str(conn), True
         # stdout is the banner; a miss or an unconnected host goes to stderr,

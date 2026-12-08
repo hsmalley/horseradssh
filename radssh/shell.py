@@ -137,10 +137,32 @@ def _session_complete() -> None:
     raise SystemExit(0)
 
 
-# sudo options that take a separate value (Linux sudo(8)); glued forms
-# like -uroot start with "-" and fall through as flags. An option missing
-# from this set errs toward over-prompting, never under-prompting.
+# sudo options that take a value (Linux sudo(8)). GNU sudo also accepts them
+# glued to a cluster of short flags ("-iu root", "-uroot") and spelled long
+# ("--user root", "--user=root"), so the scan below reproduces getopt's
+# reading of all three shapes. The table has to cover every value-taking
+# option: one that is missing reads as a flag, and the scan then stops at its
+# value as if that were the command - hiding the real one from the
+# forbidden/restricted lists.
 _SUDO_VALUE_OPTIONS = frozenset({"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-r", "-U"})
+# Long spellings that take a value. Options with an OPTIONAL value
+# (--preserve-env, --debug) stay out: consuming the next word for one of
+# those would hide the command instead.
+_SUDO_LONG_VALUE_OPTIONS = frozenset(
+    {
+        "--user",
+        "--group",
+        "--host",
+        "--prompt",
+        "--close-from",
+        "--chdir",
+        "--chroot",
+        "--role",
+        "--type",
+        "--other-user",
+        "--command-timeout",
+    }
+)
 
 
 def _safeguard_target(args: list[str]) -> str:
@@ -148,19 +170,33 @@ def _safeguard_target(args: list[str]) -> str:
 
     Steps past `sudo` and its options: `sudo -u root reboot` resolves to
     `reboot`, so an option-bearing sudo line still reaches the
-    restricted-command prompt.
+    restricted-command prompt. Option clusters and long spellings resolve
+    the same way: `sudo -iu root reboot` and `sudo --user root reboot` also
+    resolve to `reboot`, instead of stopping at the option's value.
     """
     tokens = args
     if os.path.basename(args[0]) == "sudo":
         tokens = args[1:]
         i = 0
-        while i < len(tokens) and tokens[i].startswith("-") and tokens[i] != "--":
-            if tokens[i] in _SUDO_VALUE_OPTIONS and i + 1 < len(tokens):
-                i += 2
-            else:
+        while i < len(tokens) and tokens[i].startswith("-"):
+            arg = tokens[i]
+            if arg == "--":
                 i += 1
-        if tokens[i : i + 1] == ["--"]:
-            i += 1
+                break
+            if arg.startswith("--"):
+                # --name=value carries its value; a bare --name takes the
+                # next argument when sudo's table says it needs one
+                i += 2 if arg in _SUDO_LONG_VALUE_OPTIONS else 1
+                continue
+            # A short cluster: the first value-taking letter takes the rest of
+            # the token with it ("-uroot") or, when it is last, the next
+            # argument ("-iu root"); no such letter is a bare flag.
+            tail = arg[1:]
+            value_at = next(
+                (at for at, letter in enumerate(tail) if f"-{letter}" in _SUDO_VALUE_OPTIONS),
+                None,
+            )
+            i += 2 if value_at == len(tail) - 1 else 1
         tokens = tokens[i:]
         if not tokens:
             return os.path.basename(args[0])  # bare `sudo`: match the verb
@@ -871,7 +907,16 @@ def radssh_shell_main() -> None:
         histfile = os.path.expanduser(defaults["historyfile"])
         with contextlib.suppress(OSError):
             readline.read_history_file(histfile)
-        readline.set_history_length(int(os.environ.get("HISTSIZE", 1000)))
+        # $HISTSIZE is bash's name for the same limit, but it is the user's
+        # environment, not a validated setting: an exported empty string or a
+        # word ("unlimited") must not end the session at startup
+        raw_length = os.environ.get("HISTSIZE", "1000")
+        try:
+            history_length = int(raw_length)
+        except ValueError:
+            print(f'Ignoring non-numeric HISTSIZE "{raw_length}"; using 1000 entries')
+            history_length = 1000
+        readline.set_history_length(history_length)
         atexit.register(readline.write_history_file, histfile)
 
     # Add TAB completion for *commands, aliases, and remote file paths

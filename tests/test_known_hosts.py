@@ -912,6 +912,29 @@ def test_add_at_the_default_port_writes_host_and_address_on_one_line(tmp_path):
     assert user.read_text().splitlines() == [_line(key, "new.example.org,198.51.100.4")]
 
 
+def test_a_comma_joined_entry_is_found_by_the_session_that_wrote_it(tmp_path):
+    # CheckHostIP=yes records "host,address" on one line. add() indexed the
+    # whole string as a single name, so the cached table load() hands back
+    # until the file changes could not find either name: the next connect in
+    # the same process prompted again (or refused under strict=yes) and
+    # appended a duplicate line. Both names must resolve, and a second
+    # verification must add nothing.
+    import radssh.known_hosts as kh
+
+    key = paramiko.RSAKey.generate(2048)
+    user = tmp_path / "known_hosts"
+    user.write_text("")
+    config = _sshconfig(str(user), str(tmp_path / "no_sys_file"), strict="no", checkhostip="yes")
+    kh.verify_transport_key(_fake_transport(key), "new.example.org", 22, config)
+
+    for name in ("new.example.org", "198.51.100.4"):
+        entry = _first_key(name, user)
+        assert entry is not None, name
+        assert entry.key.get_base64() == key.get_base64()
+    kh.verify_transport_key(_fake_transport(key), "new.example.org", 22, config)
+    assert len(user.read_text().splitlines()) == 1
+
+
 def test_an_omitted_checkhostip_never_adds_an_address_line(tmp_path):
     # default for checkhostip is no: one line, host only - and this is the
     # only test whose config omits the key, so a deleted default (a bare
@@ -953,6 +976,10 @@ def test_hashknownhosts_records_host_and_address_separately(tmp_path):
     lines = user.read_text().splitlines()
     assert len(lines) == 2
     assert all(line.startswith("|1|") for line in lines)
+    # a hashed entry is only findable through the hashed scan: the session
+    # that wrote it must be able to look it up again
+    entry = _first_key("hashed.example.org", user)
+    assert entry is not None and entry.key.get_base64() == key.get_base64()
 
 
 def test_strict_missing_address_logs_the_ip_before_refusing(tmp_path, caplog):

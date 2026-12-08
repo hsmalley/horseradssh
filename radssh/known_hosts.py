@@ -320,23 +320,23 @@ class KnownHosts:
             lineno = len(self._lines)
             keyval = key.get_base64()
             keytype = key.get_name()
+            # One line may name several hosts: "host,address" is what
+            # CheckHostIP records, and load() indexes each. Indexing the whole
+            # string left the entry this session just wrote unfindable, so a
+            # second connect prompted again (or refused) and duplicated it.
             if hash_hostname and not hostname.startswith("|"):
-                # Index the unhashed hostname, but write the line hashed
-                plain_name: str | None = hostname
                 hostname = paramiko.HostKeys.hash_host(hostname)
-            else:
-                plain_name = None
             # Append the line before any index entry points at it: an index
             # pointing past the end of _lines would raise IndexError in a
             # concurrent host-key lookup.
             new_line = f"{hostname} {keytype} {keyval}"
             self._lines.append(new_line)
-            if plain_name is not None:
-                self._index[plain_name].append(lineno)
-            elif hostname.startswith("|"):
+            if hostname.startswith("|"):
+                # A hashed name is only findable through the hashed scan
                 self._hashed_hosts.append((hostname, lineno))
             else:
-                self._index[hostname].append(lineno)
+                for name in hostname.split(","):
+                    self._index[name].append(lineno)
             self._match_memo.clear()
             # Remembered until save() persists it: if the file changed under
             # us, save() rebuilds from disk and must re-apply this line.

@@ -8,6 +8,8 @@ rewrite still reaches dispatch, and that *cd's prefix does not hide sudo
 from prepare_sudo (-S + stdin password).
 """
 
+import pytest
+
 import radssh.plugins.star_cd as star_cd_plugin
 import radssh.shell
 from radssh import config
@@ -102,6 +104,27 @@ def test_sudo_bare_flags_do_not_eat_the_command(monkeypatch, capsys):
     run_calls = _run_shell(monkeypatch, ["sudo -n rm -rf /", ""], restricted="rm")
     out = capsys.readouterr().out
     assert 'STOP! "rm"' in out
+    assert run_calls == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "sudo -iu root reboot",  # clustered flags: -u takes the next argument
+        "sudo --user root reboot",  # long spelling, value in the next argument
+        "sudo -uroot reboot",  # value glued to the flag
+        "sudo -- reboot",  # end-of-options marker
+    ],
+)
+def test_sudo_option_shapes_do_not_hide_the_command(monkeypatch, capsys, line):
+    # An option's VALUE is not the command: reading "-iu" as one flag stopped
+    # the scan at "root" and skipped the prompt for reboot entirely. If the
+    # line does dispatch, prepare_sudo asks for a password - stub it so a
+    # regression reads as the run_calls assertion, not a real prompt.
+    monkeypatch.setattr(radssh.shell, "user_password", lambda prompt: "")
+    run_calls = _run_shell(monkeypatch, [line, ""], restricted="reboot")
+    out = capsys.readouterr().out
+    assert 'STOP! "reboot"' in out
     assert run_calls == []
 
 

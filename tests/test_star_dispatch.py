@@ -600,6 +600,26 @@ def test_banner_reports_absence_only_when_nothing_was_offered(cluster):
     assert result.stderr == b"No SSH Banner Received"
 
 
+def test_banner_names_a_live_session_on_another_back_end(cluster):
+    # A Mitogen session is connected, not failed, but it exposes no
+    # identification string: naming that beats the object repr the
+    # not-a-Transport fallback used to print as if the host had errored.
+    class _OtherBackendSession:
+        def is_active(self):
+            return True
+
+        def is_authenticated(self):
+            return True
+
+    cluster.connections["mitogenhost"] = _OtherBackendSession()
+
+    banner_plugin.banner(cluster, None, "*banner")
+
+    result = cluster.last_result["mitogenhost"].result
+    assert result.stdout == b""
+    assert result.stderr == b"*banner needs a paramiko session"
+
+
 # The *genders command and genders: resolver live in tests/test_genders_plugin.py,
 # on a stub of the optional module - the old importorskip here skipped itself
 # in every environment that ever ran CI.
