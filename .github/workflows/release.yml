@@ -291,7 +291,7 @@ jobs:
       # pattern: only the two binary artifacts (package-dists stays out).
       # No merge-multiple: both artifacts contain a file named `horseradssh`
       # and would clobber each other - each lands in its own directory.
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: binary-*
       - name: Attach binaries and extend SHA256SUMS
